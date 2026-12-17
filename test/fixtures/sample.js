@@ -9,7 +9,7 @@ const DAY = 24 * HOUR;
 const rank = (tier, rr, wins, games, peak) => ({ tier, rr, wins, games, peak: peak || tier });
 const player = (name, tag, agent, level, r, form, extra = {}) =>
   Object.assign(
-    { isSelf: false, inParty: false, hidden: false, name, tag, agent: { name: agent, icon: null }, state: 'locked', level, rank: r, form, group: null, ref: null, suspect: null },
+    { isSelf: false, inParty: false, hidden: false, name, tag, agent: { name: agent, icon: null }, state: 'locked', level, rank: r, form, group: null, ref: null },
     extra
   );
 
@@ -300,70 +300,30 @@ function withStats(list) {
   return list;
 }
 
-// The suspect check, worked out the same way as the real one (src/riot/suspect.js): flagged only
-// when all three are true over their ranked games this act (the last 10, or fewer if that's all
-// they have): K/D < 0.8, win rate < 40% and ADR < 120. Having few games flags nobody.
-function withSuspect(list) {
-  for (const p of list) {
-    if (p.isSelf) {
-      p.suspect = null;
-      continue;
-    }
-    if (p.suspectLoading) {
-      delete p.suspectLoading;
-      p.suspect = { status: 'loading', flagged: false, reason: null, games: p.rank.games, kd: null, wr: null, adr: null, sample: 0 };
-      continue;
-    }
-    const st = p.stats;
-    const games = p.rank.games;
-    const wr = st.games ? st.wins / st.games : null;
-    const reason = st.games && st.kd < 0.8 && wr < 0.4 && st.adr < 120 ? 'stats' : null;
-    p.suspect = { status: 'ready', flagged: !!reason, reason, games, kd: round2(st.kd), wr, adr: Math.round(st.adr), sample: Math.min(games, st.games) };
-  }
-  return list;
-}
-
 const mine = { n: 0, size: 2, mine: true };
 const groupA = { n: 1, size: 3, mine: false };
 
 // `ref` is the opaque profile ref of visible players you have met (the same refs as src/demo-search.js).
-const ally = withSuspect(
-  withStats([
+const ally = withStats([
     player('PaperLantern', 'moth', 'Sova', 142, rank(14, 47, 31, 58, 16), [-15, 0, 16, 24, -12, -17, 19, 22, -14, 18], { isSelf: true, group: mine }), // the same games as your sample ranked history
     player('quietmango', '0421', 'Omen', 97, rank(13, 82, 24, 41, 14), [-16, 20, 18, -14, 23, 19, 21, -15, 22, 17], { inParty: true, group: mine, ref: 'demo-ref-4' }),
     player('Brackish', 'tide', 'Jett', 211, rank(15, 12, 40, 77, 19), [21, 18, -17, 22, 19, -18, -16, 20, -13, -19], {}),
     player('Killjoy', '', 'Killjoy', null, rank(14, 66, 19, 36, 15), [-17, 20, 22, -15, 19, 16, -12, 23, 18, 0], { hidden: true }),
-    player('ovenmitt', 'NA1', 'Sage', 63, rank(12, 91, 12, 27, 12), [18, -19, 22, -17, -13, -20, 17, -14, -16, 21], { ref: 'demo-ref-3', suspectLoading: true }),
-  ])
-);
+    player('ovenmitt', 'NA1', 'Sage', 63, rank(12, 91, 12, 27, 12), [18, -19, 22, -17, -13, -20, 17, -14, -16, 21], { ref: 'demo-ref-3' }),
+  ]);
 
-const enemy = withSuspect(
-  withStats([
+const enemy = withStats([
     player('Tessellate', 'hex', 'Reyna', 188, rank(15, 54, 44, 80, 22), [23, -14, 21, 25, 18, 22, 19, 24, -11, 20], { group: groupA, ref: 'demo-ref-5' }),
     player('noodlearm', '7777', 'Cypher', 120, rank(14, 20, 28, 55, 15), [-15, 20, 22, -16, 24, 18, 21, 17, -13, 19], { group: groupA, ref: 'demo-ref-2' }),
-    // a hidden player far below their rank in all 6 ranked games they have this act:
-    // K/D 0.62, 2 of 6 won (33%), ADR 98. (The four oldest rating changes are from the act before.)
+    // a hidden player having a rough act: 6 ranked games, K/D 0.62, ADR 98
     player('Raze', '', 'Raze', null, rank(16, 8, 2, 6, 18), [22, 19, -14, 20, -16, -18, 21, -15, -19, 17], {
       hidden: true,
       weak: { k: [9, 11, 8, 12, 10, 10], d: [17, 15, 18, 16, 14, 17], adr: [92, 105, 88, 110, 97, 96] },
     }),
-    // a visible player whose last 10 games are far below their rank
+    // a visible player on a losing streak
     player('Half Past Six', 'late', 'Viper', 74, rank(13, 39, 17, 33, 13), [-13, 17, -15, -19, -16, -14, -18, 16, -12, -20], { group: groupA, ref: 'demo-ref-6', weak: true }),
     player('gravel', 'road', 'Breach', 156, rank(14, 73, 26, 49, 17), [19, -17, 21, -14, 17, 20, -16, 18, 22, -13], { ref: 'demo-ref-7' }),
-  ])
-);
-
-function alertFor(teams) {
-  const players = [];
-  for (const [team, list] of teams) {
-    for (const p of list) {
-      if (!p.suspect || p.suspect.status !== 'ready' || !p.suspect.flagged) continue;
-      const s = p.suspect;
-      players.push({ name: p.hidden ? p.agent.name : p.tag ? `${p.name}#${p.tag}` : p.name, agent: p.agent.name, team, reason: s.reason, games: s.games, kd: s.kd, wr: s.wr, adr: s.adr, sample: s.sample });
-    }
-  }
-  return players.length ? { key: 'demo-alert-1', players } : null;
-}
+  ]);
 
 function pregameTeam() {
   const states = ['locked', 'locked', 'selected', 'locked', ''];
@@ -427,7 +387,6 @@ const store = {
 const lives = {
   menus: {
     phase: 'menus',
-    alert: null,
     lobby: {
       queue: 'Competitive',
       queueing: false,
@@ -446,7 +405,6 @@ const lives = {
     mode: 'Competitive',
     side: 'You defend first',
     teams: [{ key: 'ally', title: 'Your team', players: pregameTeam() }],
-    alert: null,
   },
   ingame: {
     phase: 'ingame',
@@ -458,7 +416,6 @@ const lives = {
       { key: 'ally', title: 'Your team', players: ally },
       { key: 'enemy', title: 'Enemy team', players: enemy },
     ],
-    alert: alertFor([['ally', ally], ['enemy', enemy]]),
   },
 };
 

@@ -1,0 +1,52 @@
+/* ==========================================================================
+   Aim routines page (aimroutines.js). Design tokens from style.css, so it follows
+   the light and dark themes. Nothing animates.
+   ========================================================================== */
+.ar-root { display: flex; flex-direction: column; gap: 14px; max-width: 1180px; }
+.ar-count { font-size: 12.5px; }
+.ar-intro { margin: 0; font-size: 13px; }
+.ar-bar { gap: 8px; }
+.ar-select {
+  padding: 8px 12px;
+  border-radius: var(--pill);
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  max-width: 220px;
+}
+.ar-select:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+
+.ar-how { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 14px; font-size: 13px; }
+.ar-how summary { cursor: pointer; font-weight: 600; }
+.ar-how summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.ar-steps { margin: 10px 0 4px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
+.ar-tip { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; }
+
+.ar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+.ar-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); min-width: 0; }
+.ar-card-head { display: flex; align-items: center; gap: 12px; }
+.ar-avatar {
+  flex: none; width: 38px; height: 38px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent-strong);
+  font-weight: 700; font-size: 13px; letter-spacing: 0.02em;
+}
+.ar-who { min-width: 0; flex: 1; }
+.ar-player { margin: 0; font-size: 15px; font-weight: 650; }
+.ar-meta { display: flex; align-items: center; gap: 6px; font-size: 12.5px; flex-wrap: wrap; }
+.ar-team { font-weight: 550; }
+.ar-dot { color: var(--faint); }
+.ar-cc { font-size: 10.5px; font-weight: 700; padding: 0 5px; border-radius: 4px; background: var(--surface-2); color: var(--muted); letter-spacing: 0.04em; }
+.ar-card-head .ar-copy { flex: none; }
+
+.ar-codes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ar-code { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 0; }
+.ar-code + .ar-code { border-top: 1px solid var(--line-soft); }
+.ar-game { font-size: 10.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.ar-code-text { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 11.5px; overflow-wrap: anywhere; line-height: 1.35; user-select: all; }
+.ar-tag { font-size: 11px; padding: 0 8px; }
+.ar-copy { padding: 4px 12px; font-size: 12px; min-width: 64px; }
+.ar-copy.ar-copied { color: var(--good-ink); }
+.ar-empty { grid-column: 1 / -1; }

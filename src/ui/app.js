@@ -206,7 +206,7 @@
   // ---------- state ----------
   let snap = null;
   let view = 'live';
-  let settings = null; // { alerts, tabInOnMatch, dodgeButton, theme, themeResolved, discord, discordStatus }
+  let settings = null; // { tabInOnMatch, closeToTray, dodgeButton, theme, themeResolved, discord, discordStatus }
   const $view = document.getElementById('view');
   const $top = document.getElementById('top');
   const $conn = document.getElementById('conn');
@@ -224,6 +224,7 @@
     ['board', 'Strategy board', 'Draw plays on the maps.'],
     ['reaction', 'Reaction test', 'Reaction and aim tests.'],
     ['crosshair', 'Crosshair', 'Make a crosshair and copy its code.'],
+    ['aimroutines', 'Aim routines', 'Aim-trainer playlists pros use, with share codes to copy.'],
     ['accounts', 'Accounts', 'Your saved accounts and their match history.'],
     ['friends', 'Friends', 'Who’s online and what they’re doing. Reads only while the page is open.'],
     ['store', 'Store', 'Daily offers and the Night Market.'],
@@ -261,6 +262,7 @@
     dodgelog: { js: ['dodgelog.js'], css: ['dodgelog.css'] },
     reaction: { js: ['rush.js', 'reaction.js'], css: ['reaction.css'] },
     crosshair: { js: ['crosshair.js'], css: ['crosshair.css'] },
+    aimroutines: { js: ['aimroutines-data.js', 'aimroutines.js'], css: ['aimroutines.css'] },
     board: { js: ['draw.js', 'board.js'], css: ['board.css'] },
     replays: { js: ['draw.js', 'replay.js'], css: ['replay.css'] },
     autopause: { js: ['autopause.js'], css: ['autopause.css'] },
@@ -427,6 +429,28 @@
     return chip;
   }
 
+  // A small picture of a map (valorant-api.com's list-view art) for match rows. Fixed size, so rows
+  // don't grow; loaded lazily; the map's initials on a tinted tile show until it loads, or if it can't.
+  const MAP_IDS = {
+    Ascent: '7eaecc1b-4337-bbf6-6ab9-04b8f06b3319', Split: 'd960549e-485c-e861-8d71-aa9d1aed12a2', Fracture: 'b529448b-4d60-346e-e89e-00a4c527a405',
+    Bind: '2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba', Breeze: '2fb9a4fd-47b8-4e7d-a969-74b4046ebd53', Abyss: '224b0a95-48b9-f703-1bd8-67aca101a61f',
+    Lotus: '2fe4ed3a-450a-948b-6d6b-e89a78e680a9', Sunset: '92584fbe-486a-b1b2-9faa-39b0f486b498', Pearl: 'fd267378-4d1d-484f-ff52-77821ed10dc2',
+    Summit: '756da597-416b-c0f2-f47b-afbdf28670bc', Icebox: 'e2ad5c54-4114-a870-9641-8ea21279579a', Corrode: '1c18ab1f-420d-0d8b-71d0-77ad3c439115',
+    Haven: '2bee0dc9-4ffe-519b-1cbd-7fbe763a6047',
+  };
+  function mapThumb(name) {
+    const label = typeof name === 'string' && name.trim() ? name.trim() : '';
+    const tile = h('span', { class: 'map-thumb', 'aria-hidden': 'true' }, h('span', { class: 'map-thumb-initials', text: label ? label.slice(0, 2).toUpperCase() : '?' }));
+    const id = MAP_IDS[label];
+    if (id) {
+      const img = h('img', { src: `https://media.valorant-api.com/maps/${id}/listviewicon.png`, alt: '', loading: 'lazy', decoding: 'async' });
+      img.addEventListener('error', () => img.remove());
+      img.addEventListener('load', () => tile.classList.add('map-thumb-loaded'));
+      tile.append(img);
+    }
+    return tile;
+  }
+
   // Shared with the other window scripts (matches.js, search.js). go and render are
   // function declarations further down, so they already exist here.
   // statsCard(player) is the expanded player card from Live match (Friends reuses it);
@@ -435,7 +459,16 @@
   // tabOn(key) says whether a tab is on in Settings → Tabs;
   // view() is the page on screen now, and a 'scout:view' event on window says when it changes
   // ('scout:tabs' when a tab is turned on or off).
-  window.ScoutUI = { h, icon, rankPill, tierIcon, agentChip, tierInfo, ago, fmtDate, num, countdown, go, render, statsCard, formPips, idIcons, rrText, leaderboardPos, tabOn, openSettings: (section) => openSettings(section), snap: () => snap, view: () => view };
+  // The one-time note after the first close to the tray (no Windows notification).
+  if (typeof api.onTrayNote === 'function') {
+    api.onTrayNote(() => {
+      const note = h('div', { class: 'tray-note', role: 'status' }, h('span', { text: tr('tray.note', null, 'Scoutboard is still running in the tray.') }), h('span', { class: 'muted', text: ' Quit from the tray icon’s menu, or turn off Close to tray in Settings.' }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'OK', onclick: () => note.remove() }));
+      document.body.append(note);
+      setTimeout(() => note.remove(), 12000);
+    });
+  }
+
+  window.ScoutUI = { h, icon, rankPill, tierIcon, agentChip, mapThumb, tierInfo, ago, fmtDate, num, countdown, go, render, statsCard, formPips, idIcons, rrText, leaderboardPos, tabOn, openSettings: (section) => openSettings(section), snap: () => snap, view: () => view };
   // A new language: the sidebar is re-labelled by i18n.js; the top bar and page are drawn again.
   window.addEventListener('scout:lang', () => {
     try {
@@ -489,109 +522,6 @@
       'span',
       { class: 'form', role: 'img', title: `Rating change in the last ${form.length} ranked games, oldest first: ${words}`, 'aria-label': `Last ${form.length} ranked games: ${words}` },
       form.map((v) => h('span', { class: 'pip ' + (v > 0 ? 'pip-up' : v < 0 ? 'pip-down' : 'pip-flat') }))
-    );
-  }
-
-  // ---------- suspicious activity ----------
-  const SUSPECT_TITLE = 'Suspicious activity possibly detected';
-  const SUSPECT_RULE = 'Under 0.8 K/D, under 40% win rate and under 120 ADR across their ranked games this act (up to the last 10).';
-  /** The numbers behind a flag, in one line. Works for a player's `suspect` and an alert entry. */
-  function suspectWhy(s) {
-    if (!s) return '';
-    // `sample` is how many games the numbers cover; older data only has the act total.
-    const n = s.sample > 0 ? s.sample : s.games > 0 ? Math.min(FORM_GAMES, s.games) : 0;
-    const over = n ? ` over ${n} game${n === 1 ? '' : 's'} this act` : ' this act';
-    return `K/D ${fmt1(s.kd)} · Win rate ${pct(s.wr)} · ADR ${s.adr == null ? '–' : Math.round(s.adr)}${over}`;
-  }
-  const isFlagged = (p) => !!(p && p.suspect && p.suspect.status === 'ready' && p.suspect.flagged);
-
-  const dismissedAlerts = new Set(); // alert keys the user dismissed (this session only)
-  const seenAlerts = new Set(); // alert keys already shown once
-  const alertsWanted = () => !(settings && settings.alerts && settings.alerts.enabled === false);
-
-  /** The alert to show right now, or null. */
-  function activeAlert() {
-    if (!snap || snap.status !== 'connected' || !snap.live) return null;
-    const a = snap.live.alert;
-    if (!a || !a.key || !a.players || !a.players.length) return null;
-    if (dismissedAlerts.has(a.key) || !alertsWanted()) return null;
-    return a;
-  }
-
-  function syncAlert() {
-    const a = activeAlert();
-    document.body.classList.toggle('alert-mode', !!a);
-    if (a && !seenAlerts.has(a.key)) {
-      seenAlerts.add(a.key);
-      // A new warning: show the live match, unless the user is typing somewhere.
-      const el = document.activeElement;
-      const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
-      if (view !== 'live' && !typing && !sheetOpen()) {
-        view = 'live';
-        $view.scrollTop = 0;
-      }
-    }
-  }
-
-  function alertBanner(live) {
-    const a = activeAlert();
-    if (!a) {
-      if (live.alert && live.alert.key && dismissedAlerts.has(live.alert.key) && alertsWanted()) {
-        return h(
-          'div',
-          { class: 'alert-dismissed' },
-          icon('warning'),
-          h('span', { text: `${SUSPECT_TITLE}: ${live.alert.players.length} player${live.alert.players.length === 1 ? '' : 's'} in this match.` }),
-          h('button', {
-            class: 'linklike',
-            type: 'button',
-            text: 'Show warning',
-            onclick: () => {
-              dismissedAlerts.delete(live.alert.key);
-              syncAlert();
-              render();
-            },
-          })
-        );
-      }
-      return null;
-    }
-    const agentName = (x) => (typeof x === 'string' ? x : x && x.name) || '';
-    return h(
-      'section',
-      { class: 'alert-banner', role: 'alert' },
-      h('div', { class: 'alert-mark' }, icon('warning')),
-      h(
-        'div',
-        { class: 'alert-body' },
-        h('h2', { class: 'alert-title', text: SUSPECT_TITLE }),
-        h('p', { class: 'alert-sub', text: SUSPECT_RULE }),
-        h(
-          'ul',
-          { class: 'alert-list' },
-          a.players.map((p) => {
-            const agent = agentName(p.agent);
-            return h(
-              'li',
-              { class: 'alert-item' },
-              h('span', { class: 'alert-team alert-team-' + (p.team === 'ally' ? 'ally' : 'enemy'), text: p.team === 'ally' ? 'Your team' : 'Enemy' }),
-              h('strong', { class: 'alert-name', text: p.name }),
-              agent && agent !== p.name ? h('span', { class: 'alert-agent', text: agent }) : null,
-              h('span', { class: 'alert-why', text: suspectWhy(p) })
-            );
-          })
-        )
-      ),
-      h('button', {
-        class: 'btn alert-dismiss',
-        type: 'button',
-        text: 'Dismiss',
-        onclick: () => {
-          dismissedAlerts.add(a.key);
-          syncAlert();
-          render();
-        },
-      })
     );
   }
 
@@ -740,12 +670,11 @@
     const r = p.rank;
     return h(
       'div',
-      { class: 'pcard' + (isFlagged(p) ? ' pcard-suspect' : '') },
+      { class: 'pcard' },
       h(
         'div',
         { class: 'pcard-head' },
-        h('span', { class: 'muted', text: `Last ${st.games} competitive game${st.games === 1 ? '' : 's'}` }),
-        isFlagged(p) ? h('span', { class: 'pcard-why', text: `${SUSPECT_TITLE} · ${suspectWhy(p.suspect)}` }) : null
+        h('span', { class: 'muted', text: `Last ${st.games} competitive game${st.games === 1 ? '' : 's'}` })
       ),
       h(
         'div',
@@ -801,10 +730,8 @@
 
   function playerRow(p, showState, rowKey) {
     const badges = [];
-    const flagged = isFlagged(p);
     if (p.isSelf) badges.push(h('span', { class: 'badge badge-you', text: 'You' }));
     if (p.hidden) badges.push(h('span', { class: 'badge badge-hidden', title: 'This player hides their name, so it stays hidden here too', text: 'Name hidden' }));
-    if (flagged) badges.push(h('span', { class: 'badge badge-suspect', title: `${SUSPECT_TITLE}. ${suspectWhy(p.suspect)}.` }, icon('warning'), 'Suspect'));
     const stateText = p.state === 'locked' ? 'Locked in' : p.state === 'selected' ? 'Picking' : 'Not picked';
     const agentName = !p.agent ? 'No agent yet' : p.agent.name !== p.name || showState ? p.agent.name : null;
     const sub = [];
@@ -824,7 +751,7 @@
     const row = h(
       'div',
       {
-        class: 'row row-click' + (p.isSelf ? ' row-self' : '') + (flagged ? ' row-suspect' : '') + (open ? ' row-open' : ''),
+        class: 'row row-click' + (p.isSelf ? ' row-self' : '') + (open ? ' row-open' : ''),
         role: 'row',
         tabindex: '0',
         'aria-expanded': open ? 'true' : 'false',
@@ -856,7 +783,6 @@
   }
 
   function teamTable(team, showState) {
-    const flagged = team.players.filter(isFlagged).length;
     return h(
       'div',
       { class: 'team team-' + team.key },
@@ -864,7 +790,6 @@
         'div',
         { class: 'team-head' },
         h('h3', { text: !window.ScoutI18n || window.ScoutI18n.lang() === 'en' ? team.title : team.key === 'ally' ? tr('page.yourTeam', null, team.title) : team.key === 'enemy' ? tr('page.enemyTeam', null, team.title) : team.title }),
-        flagged ? h('span', { class: 'badge badge-suspect', text: `${flagged} suspect${flagged === 1 ? '' : 's'}` }) : null,
         h('span', { class: 'muted team-hint', text: `${team.players.length} players · click a player for stats` })
       ),
       h(
@@ -1114,7 +1039,7 @@
       dodgeEl.status.textContent = 'You lose RR and get a queue timeout, as with any dodge.';
       dodgeEl.status.classList.remove('dodge-err');
     }
-    const out = [alertBanner(live), head, (live.teams || []).map((t) => teamTable(t, pregame))];
+    const out = [head, (live.teams || []).map((t) => teamTable(t, pregame))];
     if (pregame) out.push(h('p', { class: 'note', text: 'The enemy team appears once the match loads. The game does not share it during agent select.' }));
     return out;
   }
@@ -1182,7 +1107,7 @@
       return h(
         'div',
         props,
-        h('div', { class: 'cell' }, h('strong', { text: m.map }), m.afkPenalty ? h('span', { class: 'badge badge-hidden', text: 'AFK penalty' }) : null),
+        h('div', { class: 'cell rh-mapcell' }, mapThumb(m.map), h('strong', { text: m.map }), m.afkPenalty ? h('span', { class: 'badge badge-hidden', text: 'AFK penalty' }) : null),
         h('div', { class: 'cell muted', title: when ? when.toLocaleString() : '', text: when ? `${ago(m.at)} · ${when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : '–' }),
         // rank and rating after the game, together
         h('div', { class: 'cell rank-after' }, rankPill({ tier: m.tierAfter }), m.tierAfter >= 3 ? h('span', { class: 'rr muted', text: `${m.rrAfter} RR` }) : null),
@@ -1209,6 +1134,7 @@
     dodgelog: ['ScoutDodgeLog', 'The dodge log is not available', 'The dodge log did not load. Restart Scoutboard to try again.'],
     reaction: ['ScoutReaction', 'The reaction test is not available', 'The reaction test did not load. Restart Scoutboard to try again.'],
     crosshair: ['ScoutCrosshair', 'Crosshair is not available', 'The crosshair page did not load. Restart Scoutboard to try again.'],
+    aimroutines: ['ScoutAimRoutines', 'Aim routines are not available', 'The aim routines page did not load. Restart Scoutboard to try again.'],
     friends: ['ScoutFriends', 'Friends are not available', 'The friends list did not load. Restart Scoutboard to try again.'],
     board: ['ScoutBoard', 'The strategy board is not available', 'The strategy board did not load. Restart Scoutboard to try again.'],
     replays: ['ScoutReplay', 'Replays are not available', 'The replays page did not load. Restart Scoutboard to try again.'],
@@ -1586,9 +1512,7 @@
   }
 
   function buildSheetBody(body) {
-    const st = settings || { alerts: { enabled: true, popup: true }, tabInOnMatch: false };
-    const alerts = Object.assign({ enabled: true, popup: true }, st.alerts || {});
-    const canAlerts = typeof api.setAlerts === 'function';
+    const st = settings || { tabInOnMatch: false };
 
     // Appearance: Light / Dark / Match Windows
     const canTheme = typeof api.setTheme === 'function';
@@ -1659,21 +1583,6 @@
       return row.el;
     });
 
-    // Alerts
-    const alertsWarn = switchRow(tr('set.alertsWarn', null, 'Warn me about suspicious activity'), 'Turns the window red and lists the players when someone in your match is under 0.8 K/D, under 40% win rate and under 120 ADR across their ranked games this act (up to the last 10).', alerts.enabled, (on) => setAlerts({ enabled: on, popup: alerts.popup }), !canAlerts);
-    const alertsFront = switchRow(tr('set.alertsFront', null, 'Bring Scoutboard to the front when that happens'), 'Opens the Scoutboard window over your other windows when that warning appears.', alerts.popup, (on) => setAlerts({ enabled: alerts.enabled, popup: on }), !canAlerts || !alerts.enabled);
-    async function setAlerts(next) {
-      try {
-        const r = await api.setAlerts(next);
-        settings = Object.assign({}, settings, r && r.alerts ? r : { alerts: next });
-      } catch {
-        settings = Object.assign({}, settings, { alerts: next });
-      }
-      syncAlert();
-      render();
-      drawBody(body, next.enabled !== alerts.enabled ? 'alertsWarn' : 'alertsFront');
-    }
-
     // Match found: come to the front as soon as agent select starts. Off unless the user turns it on.
     const canTabIn = typeof api.setTabIn === 'function';
     const tabIn = switchRow(
@@ -1691,6 +1600,25 @@
         drawBody(body, 'tabIn');
       },
       !canTabIn
+    );
+
+    // Close to tray (on by default): the window's X hides Scoutboard in the tray.
+    const canTray = typeof api.setCloseToTray === 'function';
+    const trayRow = switchRow(
+      tr('set.closeToTray', null, 'Close to tray'),
+      'The window’s X keeps Scoutboard running in the system tray. Quit from the tray icon’s menu.',
+      canTray && st.closeToTray !== false,
+      async (on, input) => {
+        input.disabled = true;
+        try {
+          const r = await api.setCloseToTray(on);
+          settings = Object.assign({}, settings, r && typeof r === 'object' && 'closeToTray' in r ? r : { closeToTray: on });
+        } catch {
+          /* nothing was saved */
+        }
+        drawBody(body, 'closeToTray');
+      },
+      !canTray
     );
 
     // Dodge button in agent select (on while it is being tested).
@@ -1871,9 +1799,8 @@
       !canUpdates || !repo
     );
 
-    alertsWarn.input.dataset.focus = 'alertsWarn';
-    alertsFront.input.dataset.focus = 'alertsFront';
     tabIn.input.dataset.focus = 'tabIn';
+    trayRow.input.dataset.focus = 'closeToTray';
     dodgeSwitch.input.dataset.focus = 'dodge';
     discordOn.input.dataset.focus = 'discordOn';
     showRank.input.dataset.focus = 'discordRank';
@@ -1887,7 +1814,6 @@
       settingsSection([tr('set.appearance', null, 'Appearance'), 'Appearance'], appearance, h('p', { class: 'set-desc muted', text: canTheme ? tr('set.themeNote', null, 'Match Windows follows the light or dark mode you picked in Windows.') : 'Themes are not available in this version.' })),
       settingsSection([tr('set.language', null, 'Language'), 'Language'], languagePick(body), h('p', { class: 'set-desc muted', text: tr('set.languageNote', null, 'Agent, map and weapon names stay as the game shows them. Some pages are still in English.') })),
       settingsSection([tr('set.tabs', null, 'Tabs'), 'Tabs'], h('div', { class: 'set-tabs' }, tabRows), h('p', { class: 'set-desc muted', text: tr('set.tabsNote', null, 'A tab that’s off leaves the sidebar, isn’t loaded and does nothing in the background. Changes apply straight away. Live match is always on.') })),
-      settingsSection([tr('set.alerts', null, 'Alerts'), 'Alerts'], alertsWarn.el, alertsFront.el, canAlerts ? null : h('p', { class: 'set-desc muted', text: 'Alert settings are not available in this version.' })),
       settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : 'Off by default. This setting is not available in this version.' })),
       settingsSection([tr('set.agentSelect', null, 'Agent select'), 'Agent select'], dodgeSwitch.el, h('p', { class: 'set-desc muted', text: canDodge ? 'On for testing. Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.' : 'This setting is not available in this version.' })),
       settingsSection(
@@ -1912,7 +1838,7 @@
         ),
         fold)
       ),
-      settingsSection([tr('set.startup', null, 'Startup'), 'Startup'], startWin.el, startMin ? startMin.el : null, h('p', { class: 'set-desc muted', text: !canStartup ? 'Off by default. This setting is not available in this version.' : startup.available === false ? 'Off by default. It takes effect in the installed app, not in this development copy.' : 'Off by default.' })),
+      settingsSection([tr('set.startup', null, 'Startup'), 'Startup'], trayRow.el, startWin.el, startMin ? startMin.el : null, h('p', { class: 'set-desc muted', text: !canStartup ? 'Off by default. This setting is not available in this version.' : startup.available === false ? 'Off by default. It takes effect in the installed app, not in this development copy.' : 'Off by default.' })),
       settingsSection(
         [tr('set.updates', null, 'Updates'), 'Updates'],
         updates.el,
@@ -2298,14 +2224,10 @@
       kids.push(h('div', { class: 'me' }, h('span', { class: 'muted me-off', text: tr('top.notConnected', null, 'Not connected') })));
     }
     const tools = [];
-    const alert = activeAlert();
-    if (alert && view !== 'live') {
-      tools.push(h('button', { class: 'alert-chip', type: 'button', onclick: () => go('live') }, icon('warning'), `${SUSPECT_TITLE} · ${tr('top.view', null, 'View')}`));
-    }
     const note = updateNote();
     if (note) tools.push(note);
     if (tools.length) {
-      // right-hand group: alert, update note (top right)
+      // right-hand group: update note (top right)
       if (!$topTools) {
         $topTools = h('div', { class: 'top-tools' });
       }
@@ -2339,7 +2261,7 @@
   }
 
   // These pages draw themselves and keep their own state.
-  const SELF_DRAWN = new Set(['friends', 'accounts', 'sync', 'dodgelog', 'reaction', 'crosshair', 'board', 'replays', 'autopause']);
+  const SELF_DRAWN = new Set(['friends', 'accounts', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause']);
   // Pages that show something about the signed-in account: drawn again when it changes.
   const ACCOUNT_PAGES = new Set(['accounts', 'sync', 'dodgelog', 'friends']);
   let mounted = null; // the view that is in the page right now
@@ -2414,7 +2336,6 @@
       if (lastSource !== null && source !== lastSource) sourceChanged = true;
       lastSource = source;
     }
-    syncAlert();
     render({ fromSnapshot: true });
   }
 

@@ -24,7 +24,6 @@ const api = {
   // or friend ref, a visible "Name#TAG", or a player object ({ ref, name, tag }). Never hidden players.
   copyRiotId: (player) => ipcRenderer.invoke('player:copyId', playerArg(player)),
   openTracker: (player) => ipcRenderer.invoke('player:tracker', playerArg(player)),
-  setAlerts: (obj) => ipcRenderer.invoke('settings:alerts', obj),
   // Appearance: 'light' | 'dark' | 'system'. onTheme gets 'light' | 'dark' whenever the look changes.
   setTheme: (t) => ipcRenderer.invoke('settings:theme', t),
   onTheme: (cb) => {
@@ -49,6 +48,10 @@ const api = {
   storeWorth: () => ipcRenderer.invoke('store:worth'),
   // Game mode (on by default): while in a match only Live match is read. Returns the settings view.
   setGameMode: (on) => ipcRenderer.invoke('settings:gameMode', on === true),
+  setCloseToTray: (on) => ipcRenderer.invoke('settings:closeToTray', on === true),
+  onTrayNote: (cb) => {
+    ipcRenderer.on('tray-note', () => cb());
+  },
   // Auto-pause: { ok, available, reason?, settings: { enabled, when, resume, skip }, apps, last? }.
   autoPauseStatus: () => ipcRenderer.invoke('autopause:status'),
   setAutoPause: (partial) => ipcRenderer.invoke('autopause:set', partial),

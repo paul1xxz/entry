@@ -367,11 +367,16 @@
       h('span', { class: 'gm-cell gm-agent' }, agentChip(m.agent, m.agent ? m.agent.name : '?')),
       h(
         'span',
-        { class: 'gm-cell gm-map' },
-        h('strong', { text: m.map || 'Unknown map' }),
-        h('span', { class: 'muted gm-mode', text: m.mode || '' }),
-        m.remake === true ? h('span', { class: 'gm-ach gm-ach-remake', title: 'This match ended early by a remake vote', text: 'Remake' }) : null,
-        achievementBadges(m.achievements)
+        { class: 'gm-cell gm-map gm-map-th' },
+        UI().mapThumb ? UI().mapThumb(m.map) : null,
+        h(
+          'span',
+          { class: 'gm-map-text' },
+          h('strong', { text: m.map || 'Unknown map' }),
+          h('span', { class: 'muted gm-mode', text: m.mode || '' }),
+          m.remake === true ? h('span', { class: 'gm-ach gm-ach-remake', title: 'This match ended early by a remake vote', text: 'Remake' }) : null,
+          achievementBadges(m.achievements)
+        )
       ),
       h('span', { class: 'gm-cell gm-score' }, h('span', { class: 'gm-res', text: RESULT_SHORT[m.result] || '' }), h('span', { class: 'gm-score-num', text: scoreText(m.score) })),
       h('span', { class: 'gm-cell gm-num', title: `${whole(m.k)} kills, ${whole(m.d)} deaths` }, h('span', { class: gc('kd', m.kd), text: two(m.kd) })),

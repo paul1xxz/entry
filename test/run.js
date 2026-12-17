@@ -170,8 +170,8 @@ function ok(name) {
     {
       const enemies = s.live.teams[1].players;
       assert.ok(enemies.every((p) => p.stats.status !== 'ready'));
-      assert.ok(enemies.every((p) => p.suspect.status === 'loading' && p.suspect.flagged === false));
-      assert.equal(s.live.alert, null);
+      assert.ok(enemies.every((p) => !('suspect' in p)));
+      assert.ok(!('alert' in s.live));
       delays.push(['match, loading', service.nextDelay()]);
       const reads = presenceReads();
       await service.tick();
@@ -228,12 +228,10 @@ function ok(name) {
     ok('shows K/D, ACS, ADR, HS% and recent games for every player, reading shared matches once');
 
     // 7e. everyone has 20+ ranked games and fine numbers here: decided, and nobody flagged
-    assert.ok(ps.slice(1).every((p) => p.suspect && p.suspect.status === 'ready' && p.suspect.flagged === false && p.suspect.reason === null));
-    assert.equal(ps[0].suspect, null); // never you
-    assert.deepEqual([ps[9].suspect.sample, ps[9].suspect.flagged], [0, false]); // no ranked matches to measure
-    assert.equal(s.live.alert, null);
+    // The suspicious-account flag is vaulted (vault/suspect-alert): nothing about it in the snapshot.
+    assert.ok(ps.every((p) => !('suspect' in p)) && !('alert' in s.live));
     assert.ok(!('watched' in s.live) && ps.every((p) => !('watch' in p)));
-    ok('suspects are decided once stats arrive; no watchlist data in the snapshot');
+    ok('no suspect flags or watchlist data in the snapshot');
 
     // 7f. match settled: slower passes, no party re-reads, nothing sent while nothing changes
     {

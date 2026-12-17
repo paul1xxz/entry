@@ -5,6 +5,7 @@ directories:
   output: dist
 files:
   - src/**
+  - build/icon.ico
   - package.json
 win:
   target:

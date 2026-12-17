@@ -48,11 +48,10 @@ app.whenReady().then(async () => {
     if (hit) (checks.sampleWording = checks.sampleWording || []).push(`${where}: ${hit}`);
   };
 
-  // Live match: red alert, with the settings-sync offer bar under the top bar
-  await shot('01-live-alert');
+  // Live match, with the settings-sync offer bar under the top bar
+  await shot('01-live');
   checks.syncOfferBar = await text('#syncOffer');
-  checks.alertMode = await run(`document.body.classList.contains('alert-mode')`);
-  checks.alertTitle = await text('.alert-title');
+  checks.noAlert = !(await has('.alert-banner, .alert-chip, body.alert-mode, .badge-suspect'));
   checks.formHeader = await text('.team .row-head .cell:last-child');
   checks.navTimer = await has('.nav-item[data-view="store"] .nav-timer');
   checks.removedNav = await run(`[...document.querySelectorAll('.nav-item')].map((b) => b.dataset.view).filter((v) => ['lineups', 'proto', 'about'].includes(v))`);
@@ -61,11 +60,9 @@ app.whenReady().then(async () => {
   await click('.team-enemy .row-click', 3);
   await wait(200);
   await run(`document.querySelector('.pcard').scrollIntoView({ block: 'center' })`);
-  await shot('02-suspect-player-card');
+  await shot('02-player-card');
   await click('.team-enemy .row-click', 3);
   await top();
-  await click('.alert-dismiss');
-  await shot('03-live-dismissed');
 
   await phase('pregame');
   await shot('04-agent-select');

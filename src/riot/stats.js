@@ -1,8 +1,8 @@
 'use strict';
 // Recent competitive stats for the players in your match, like a tracker's
 // in-game view: K/D, ACS, ADR, headshot % and recent win rate over the last
-// 10 competitive games. The same per-match numbers feed the suspect check
-// (see suspect.js), which needs each match's act (seasonId).
+// 10 competitive games. The per-match numbers (with each match's act, seasonId) also fed the
+// suspect check, now in vault/suspect-alert.
 //
 // For each player we read their recent competitive match list, then open each
 // match once (teammates often share matches, so each match is fetched one
@@ -180,7 +180,7 @@ class StatsLoader {
   }
 
   /**
-   * The player's own numbers per match, newest first, for the suspect check:
+   * The player's own numbers per match, newest first (used by the vaulted suspect check):
    * [{ id, at, seasonId, k, d, rounds, dmg, won }]. Empty until ready.
    */
   matchesFor(id) {

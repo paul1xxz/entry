@@ -14,47 +14,6 @@ const {
 
 const ok = (name) => console.log('ok', name);
 
-// ---- decideEffects ----
-const alertSnap = (key, n = 1) => ({
-  live: { alert: { key, players: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, team: 'enemy', reason: 'stats' })) } },
-});
-{
-  const on = { enabled: true, popup: true };
-  let d = decideEffects(null, alertSnap('m1'), on, 1000000);
-  assert.deepEqual(d, { popup: true, tabIn: false, remember: { alertKey: 'm1', popupAt: 1000000, matchKey: null } });
-  d = decideEffects({ alertKeys: ['m1'] }, alertSnap('m1'), on);
-  assert.equal(d.popup, false);
-  assert.equal(d.remember.alertKey, null);
-  d = decideEffects({ alertKeys: ['m1'] }, alertSnap('m2'), on);
-  assert.equal(d.popup, true);
-  ok('popup once per alert key');
-
-  // A second suspect found seconds later updates the banner but doesn't pop the window again.
-  d = decideEffects({ alertKeys: ['m1'], lastPopupAt: 1000000 }, alertSnap('m2'), on, 1000000 + 20000);
-  assert.deepEqual(d, { popup: false, tabIn: false, remember: { alertKey: 'm2', popupAt: null, matchKey: null } });
-  d = decideEffects({ alertKeys: ['m1'], lastPopupAt: 1000000 }, alertSnap('m2'), on, 1000000 + 61000);
-  assert.equal(d.popup, true);
-  ok('popups are at least a minute apart');
-
-  assert.equal(decideEffects(null, { live: { alert: null } }, on).popup, false);
-  assert.equal(decideEffects(null, { live: null }, on).popup, false);
-  assert.equal(decideEffects(null, null, on).popup, false);
-  assert.equal(decideEffects(null, alertSnap('m3', 0), on).popup, false);
-  assert.equal(decideEffects(null, { live: { alert: { key: '', players: [{}] } } }, on).popup, false);
-  ok('no popup without a real alert');
-
-  d = decideEffects(null, alertSnap('m4'), { enabled: false, popup: true });
-  assert.equal(d.popup, false);
-  assert.equal(d.remember.alertKey, 'm4');
-  d = decideEffects(null, alertSnap('m4'), { enabled: true, popup: false });
-  assert.equal(d.popup, false);
-  assert.equal(decideEffects(null, alertSnap('m5'), null).popup, false);
-  ok('settings switch the popup off but the key is still handled');
-
-  assert.deepEqual(Object.keys(decideEffects(null, alertSnap('m6'), on)).sort(), ['popup', 'remember', 'tabIn']);
-  ok('no notification effects are decided');
-}
-
 // ---- decideEffects: bring the window forward when a match is found ----
 {
   const matchSnap = (matchKey, phase = 'pregame', alert = null) => ({ live: { phase, matchKey, alert } });
@@ -65,13 +24,12 @@ const alertSnap = (key, n = 1) => ({
   for (const settings of [off, null, undefined, {}, { tabInOnMatch: 'yes' }, { tabInOnMatch: 1 }]) {
     const d = decideEffects(null, matchSnap('mabc12345'), settings, 5000);
     assert.equal(d.tabIn, false);
-    assert.equal(d.popup, false);
     assert.equal(d.remember.matchKey, 'mabc12345');
   }
   ok('tab-in is off by default, and the match is remembered anyway');
 
   let d = decideEffects(null, matchSnap('mabc12345'), on, 5000);
-  assert.deepEqual(d, { popup: false, tabIn: true, remember: { alertKey: null, popupAt: null, matchKey: 'mabc12345' } });
+  assert.deepEqual(d, { tabIn: true, remember: { matchKey: 'mabc12345' } });
   ok('tab-in when a new match is found and the setting is on');
 
   // The whole flow through the memory: agent select, then the same match in game, then menus, then a new match.
@@ -110,19 +68,10 @@ const alertSnap = (key, n = 1) => ({
   assert.equal(decideEffects(null, null, on).tabIn, false);
   ok('no tab-in without a match key');
 
-  // Both at once, and each keeps its own rules.
-  const alert = { key: 'k1', players: [{ name: 'P', team: 'enemy', reason: 'stats' }] };
-  d = decideEffects(null, matchSnap('m9', 'ingame', alert), on, 100000);
-  assert.deepEqual(d, { popup: true, tabIn: true, remember: { alertKey: 'k1', popupAt: 100000, matchKey: 'm9' } });
-  d = decideEffects({ matchKeys: ['m9'], alertKeys: [], lastPopupAt: 0 }, matchSnap('m9', 'ingame', alert), on, 100000);
-  assert.equal(d.tabIn, false);
-  assert.equal(d.popup, true);
-  d = decideEffects(null, matchSnap('m10', 'pregame', alert), { enabled: false, popup: true, tabInOnMatch: true }, 100000);
-  assert.deepEqual([d.popup, d.tabIn], [false, true]);
-  // Tab-in is not held back by the one-minute gap between alert popups.
-  d = decideEffects({ lastPopupAt: 100000 }, matchSnap('m11'), on, 100500);
-  assert.equal(d.tabIn, true);
-  ok('tab-in and the suspect popup are decided independently');
+  // An old snapshot that still carries an alert changes nothing: only tab-in is decided.
+  d = decideEffects(null, matchSnap('m9', 'ingame', { key: 'k1', players: [{ name: 'P' }] }), on, 100000);
+  assert.deepEqual(d, { tabIn: true, remember: { matchKey: 'm9' } });
+  ok('no suspicious-account popup any more (vaulted)');
 }
 
 // ---- decideSyncOffer ----
@@ -151,16 +100,10 @@ const alertSnap = (key, n = 1) => ({
 // ---- EffectState ----
 {
   const st = new EffectState(3);
-  for (const k of ['a', 'b', 'a', 'c', 'd']) st.apply({ alertKey: k });
-  st.apply({ alertKey: null });
-  st.apply(null);
-  assert.deepEqual(st.alertKeys, ['b', 'c', 'd']);
   for (const k of ['m1', 'm2', 'm2', 'm3', 'm4']) st.apply({ matchKey: k });
-  st.apply({ matchKey: null, alertKey: null });
+  st.apply({ matchKey: null });
+  st.apply(null);
   assert.deepEqual(st.matchKeys, ['m2', 'm3', 'm4']);
-  assert.deepEqual(st.alertKeys, ['b', 'c', 'd']);
-  st.apply({ popupAt: 1234 });
-  assert.equal(st.lastPopupAt, 1234);
   ok('effect memory is bounded and deduplicated');
 }
 
@@ -495,7 +438,7 @@ const fakeFetch = (overrides = {}) => async (url) => {
     // ---- tabs ----
     const f10 = path.join(dir, 'settings10.json');
     const tb = new Settings(f10);
-    assert.equal(TAB_IDS.length, 12);
+    assert.equal(TAB_IDS.length, 13);
     assert.ok(TAB_IDS.every((t) => tb.getTabs()[t] === true));
     tb.setTabs({ friends: 'no', nope: false, live: false });
     assert.equal(fs.existsSync(f10), false);

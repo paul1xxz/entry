@@ -3,6 +3,16 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '0.9.0',
+    items: [
+      'New Aim routines tab: KovaaK\'s playlists from VALORANT pros, with copy buttons.',
+      'Neon Rush is now endless, with a Switch mode, obstacles from 1:00, milestones, frenzy and a dancing robot.',
+      'Small map pictures on Matches and Ranked history.',
+      'Closing the window now sends Scoutboard to the tray (Settings → Close to tray).',
+      'The suspicious-account warning has been removed for now.',
+    ],
+  },
+  {
     version: '0.8.0',
     items: [
       'Replays now play every round to its real end: defuse, detonation, time-out or the last kill.',

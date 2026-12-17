@@ -11,7 +11,7 @@ const THEMES = Object.freeze(['light', 'dark', 'system']);
 const DISCORD_DEFAULTS = Object.freeze({ enabled: false, appId: '', showRank: true, showMatch: true });
 const DISMISS_LIMIT = 100;
 // Tabs that can be turned off in Settings → Tabs. Live match and Settings are always there.
-const TAB_IDS = Object.freeze(['games', 'matches', 'friends', 'accounts', 'store', 'sync', 'dodgelog', 'reaction', 'crosshair', 'board', 'replays', 'autopause']);
+const TAB_IDS = Object.freeze(['games', 'matches', 'friends', 'accounts', 'store', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause']);
 // Everything is on unless turned off (none of these tabs is experimental-by-default).
 const TAB_DEFAULTS = Object.freeze(Object.fromEntries(TAB_IDS.map((t) => [t, true])));
 const AUTOPAUSE_WHEN = Object.freeze(['found', 'loads']);
@@ -473,6 +473,32 @@ class Settings {
       this.write();
     }
     return this.getSeenVersion();
+  }
+
+  /** Close to tray (on by default): the window's X hides Scoutboard to the system tray instead of quitting. */
+  getCloseToTray() {
+    return this.data.closeToTray !== false;
+  }
+
+  setCloseToTray(on) {
+    if (typeof on === 'boolean' && on !== this.getCloseToTray()) {
+      this.data.closeToTray = on;
+      this.write();
+    }
+    return this.getCloseToTray();
+  }
+
+  /** The one-time "still running in the tray" note: shown once, ever. */
+  getTrayNoteShown() {
+    return this.data.trayNoteShown === true;
+  }
+
+  markTrayNoteShown() {
+    if (!this.getTrayNoteShown()) {
+      this.data.trayNoteShown = true;
+      this.write();
+    }
+    return true;
   }
 
   /** Game mode (on by default): while you are in a match, background work other than Live match pauses. */

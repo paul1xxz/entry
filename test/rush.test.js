@@ -116,6 +116,120 @@ test('results: one best per game, kept and read back; odd ones dropped', () => {
   assert.equal(S.parseStore('{"best":{"rush:flick":{"mode":"rush","game":"track","score":5}}}').best['rush:flick'], null);
 });
 
+// ---------- Endless, Switch, hype ----------
+test('modes: Endless is first (the default), Switch next, the timed three after', () => {
+  assert.deepEqual(N.GAMES, ['endless', 'switch', 'flick', 'track', 'micro']);
+  assert.deepEqual(N.TIMED, ['flick', 'track', 'micro']);
+  assert.equal(N.isEndless('endless'), true);
+  assert.equal(N.isEndless('switch'), true);
+  assert.equal(N.isEndless('flick'), false);
+  assert.equal(S.emptyStore ? S.emptyStore().game : 'endless', 'endless');
+});
+
+test('endless curve: everything only gets harder; obstacles from 1:00, easy, then hard by 5:00', () => {
+  let prev = N.endlessAt(0);
+  for (let s = 5; s <= 900; s += 5) {
+    const c = N.endlessAt(s);
+    assert.ok(c.rate >= prev.rate && c.speed >= prev.speed && c.size <= prev.size && c.escape >= prev.escape && c.points >= prev.points, 'at ' + s);
+    assert.ok(c.obstacles.dps >= prev.obstacles.dps && c.obstacles.count >= prev.obstacles.count, 'obstacles at ' + s);
+    prev = c;
+  }
+  assert.equal(N.endlessAt(59).obstacles.count, 0, 'none before 1:00');
+  const early = N.endlessAt(60).obstacles;
+  assert.equal(early.count, 1);
+  assert.ok(early.dps <= 2, 'barely scratches at 1:00');
+  const hard = N.endlessAt(300).obstacles;
+  assert.ok(hard.count >= 4 && hard.dps >= 12 && hard.speed >= 15, 'hard by 5:00');
+  assert.ok(N.endlessAt(900).size >= 0.55, 'shapes never shrink to nothing');
+  assert.equal(N.endlessAt(-5).rate, N.endlessAt(0).rate);
+  assert.equal(N.endlessAt(NaN).rate, N.endlessAt(0).rate);
+});
+
+test('tuning: modelled players survive about 0:40, 1:45 and 5:00; 10:00 is only for the very best', () => {
+  const beginner = N.survivalSim({ kill: 1.35, clean: 0.85, dodge: 0.2 });
+  const decent = N.survivalSim({ kill: 0.95, clean: 0.92, dodge: 0.45 });
+  const good = N.survivalSim({ kill: 0.68, clean: 0.96, dodge: 0.7 });
+  const great = N.survivalSim({ kill: 0.56, clean: 0.97, dodge: 0.8 });
+  const elite = N.survivalSim({ kill: 0.47, clean: 0.985, dodge: 0.88 });
+  assert.ok(beginner >= 30 && beginner <= 55, 'beginner ' + beginner);
+  assert.ok(decent >= 90 && decent <= 125, 'decent ' + decent);
+  assert.ok(good >= 250 && good <= 340, 'good ' + good);
+  assert.ok(great < 600, 'a great player still falls short of 10:00: ' + great);
+  assert.ok(elite >= 600 && elite <= 700, 'elite just past 10:00: ' + elite);
+  // a slightly worse player never lasts longer
+  assert.ok(N.survivalSim({ kill: 0.7, clean: 0.96, dodge: 0.7 }) <= good);
+  assert.ok(N.survivalSim({ kill: 0.68, clean: 0.96, dodge: 0.4 }) <= good, 'getting hit by spikes costs time');
+});
+
+test('time points grow, milestones at 1, 2, 5 and 10 minutes, clock text', () => {
+  assert.equal(N.timePoints(0), 10);
+  assert.ok(N.timePoints(300) > N.timePoints(60));
+  assert.equal(N.milestoneCrossed(59, 60), 60);
+  assert.equal(N.milestoneCrossed(60, 61), null);
+  assert.equal(N.milestoneCrossed(299, 301), 300);
+  assert.equal(N.milestoneCrossed(599, 600), 600);
+  assert.deepEqual(N.MILESTONES, [60, 120, 300, 600]);
+  assert.equal(N.fmtClock(0), '0:00');
+  assert.equal(N.fmtClock(105000), '1:45');
+  assert.equal(N.fmtClock(600999), '10:00');
+});
+
+test('switch: harder over time, bonus for quick kill-to-kill, wasted shots right after a kill', () => {
+  const a = N.switchAt(0);
+  const b = N.switchAt(300);
+  assert.equal(a.alive, 3);
+  assert.ok(b.alive > a.alive && b.hp > a.hp && b.speed > a.speed && b.escape > a.escape);
+  assert.ok(N.switchAt(9999).alive <= 7 && N.switchAt(9999).hp <= 7);
+  assert.equal(N.switchBonus(0), 200);
+  assert.equal(N.switchBonus(600), 100);
+  assert.equal(N.switchBonus(1200), 0);
+  assert.equal(N.switchBonus(5000), 0);
+  assert.equal(N.switchBonus(-1), 0);
+  assert.ok(N.switchBonus(300) > N.switchBonus(900), 'faster switches earn more');
+  assert.equal(N.isWasted(1100, 1000), true);
+  assert.equal(N.isWasted(1300, 1000), false);
+  assert.equal(N.isWasted(900, 1000), false);
+  assert.equal(N.isWasted(1000, null), false);
+});
+
+test('hype fills with pops (perfects more), frenzy at full; combo colour tiers', () => {
+  let h = 0;
+  let n = 0;
+  while (h < 1 && n < 100) {
+    h = N.hypeAfter(h, false);
+    n++;
+  }
+  assert.equal(n, 13, 'about a dozen pops in a row fill it');
+  assert.ok(N.hypeAfter(0, true) > N.hypeAfter(0, false));
+  assert.equal(N.hypeAfter(0.99, true), 1);
+  assert.ok(N.FRENZY_MS >= 4000 && N.FRENZY_MS <= 10000);
+  assert.deepEqual([0, 9, 10, 24, 25, 49, 50, 500].map(N.comboTier), [0, 0, 1, 1, 2, 2, 3, 3]);
+});
+
+test('endless results: time survived kept, best time and the 10:00 badge saved once', () => {
+  const sum = N.summarizeRush({ game: 'endless', survived: 125000, shots: 50, hits: 30, pops: 25, score: 4000, bestCombo: 12 });
+  assert.equal(sum.survived, 125000);
+  assert.equal(sum.seconds, null);
+  let r = S.addResult(null, { mode: 'rush', at: 1, ...sum });
+  assert.equal(r.newBestTime, true);
+  assert.equal(r.store.times.endless, 125000);
+  assert.equal(r.badge, false);
+  r = S.addResult(r.store, { mode: 'rush', at: 2, ...N.summarizeRush({ game: 'endless', survived: 90000, shots: 5, score: 9000 }) });
+  assert.equal(r.newBestTime, false, 'shorter run: time kept');
+  assert.equal(r.newBest, true, 'but the higher score is the best score');
+  r = S.addResult(r.store, { mode: 'rush', at: 3, ...N.summarizeRush({ game: 'switch', survived: 601000, shots: 5, score: 100, switches: 4, wasted: 2 }) });
+  assert.equal(r.badge, true);
+  assert.deepEqual(r.store.badges, ['10min']);
+  assert.equal(r.store.recent[0].switches, 4);
+  r = S.addResult(r.store, { mode: 'rush', at: 4, ...N.summarizeRush({ game: 'switch', survived: 700000, shots: 5, score: 100 }) });
+  assert.equal(r.badge, false, 'the badge is earned once');
+  const back = S.parseStore(JSON.stringify(r.store));
+  assert.equal(back.times.switch, 700000);
+  assert.deepEqual(back.badges, ['10min']);
+  assert.deepEqual(S.parseStore(JSON.stringify({ badges: ['hacked', '10min'], times: { endless: -5, switch: 'x' } })).badges, ['10min']);
+  assert.equal(S.parseStore('{}').game, 'endless');
+});
+
 if (failed) {
   console.error('\nrush tests FAILED');
   process.exitCode = 1;

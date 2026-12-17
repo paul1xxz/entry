@@ -71,6 +71,8 @@ button.gm-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 }
 
 .gm-map, .gm-score { display: flex; flex-direction: column; line-height: 1.35; }
+.gm-map.gm-map-th { flex-direction: row; align-items: center; gap: 10px; min-width: 0; }
+.gm-map-text { display: flex; flex-direction: column; min-width: 0; }
 .gm-map strong, .gm-mode, .gm-res, .gm-score-num { overflow: hidden; text-overflow: ellipsis; }
 .gm-mode { font-size: 12.5px; }
 .gm-res { font-size: 10.5px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }

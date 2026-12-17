@@ -77,7 +77,9 @@
   const BOT_KINDS = ['stand', 'strafe', 'popup'];
   const BOTS_AT_ONCE = 3;
   const DEG = Math.PI / 180;
-  const RUSH_GAMES = ['flick', 'track', 'micro'];
+  const RUSH_GAMES = ['endless', 'switch', 'flick', 'track', 'micro'];
+  const RUSH_ENDLESS = ['endless', 'switch'];
+  const BADGE_MS = 600000; // 10:00 survived in Endless or Switch: the major achievement
 
   /**
    * Where bullet number `n` of a spray (0 = the first shot) goes relative to the aim,
@@ -195,7 +197,7 @@
   }
 
   function emptyStore() {
-    return { v: 1, best: { reaction: null, targets: null, 'rush:flick': null, 'rush:track': null, 'rush:micro': null }, recent: [], sens: 1, seconds: 30, game: 'flick' };
+    return { v: 1, best: { reaction: null, targets: null, 'rush:endless': null, 'rush:switch': null, 'rush:flick': null, 'rush:track': null, 'rush:micro': null }, times: { endless: 0, switch: 0 }, badges: [], recent: [], sens: 1, seconds: 30, game: 'endless' };
   }
 
   /** Read what localStorage held. Anything odd is dropped, never trusted. */
@@ -216,6 +218,9 @@
       out.best['rush:' + gm] = b && b.game === gm ? b : null;
     }
     if (RUSH_GAMES.includes(data.game)) out.game = data.game;
+    const times = data.times && typeof data.times === 'object' ? data.times : {};
+    for (const gm of RUSH_ENDLESS) if (isNum(times[gm]) && times[gm] > 0) out.times[gm] = Math.min(864e5, round(times[gm]));
+    if (Array.isArray(data.badges)) out.badges = data.badges.filter((b) => b === '10min');
     if (Array.isArray(data.recent)) out.recent = data.recent.map((r) => cleanResult(r && r.mode, r)).filter(Boolean).slice(0, RECENT_MAX);
     if (isNum(data.sens)) out.sens = Math.max(0.2, Math.min(3, Math.round(data.sens * 20) / 20));
     if (data.seconds === 60) out.seconds = 60;
@@ -235,7 +240,14 @@
       if (!isNum(r.score) || r.score < 0 || !RUSH_GAMES.includes(r.game)) return null;
       const rate = (v) => (isNum(v) ? Math.max(0, Math.min(1, v)) : null);
       const cnt = (v) => (isNum(v) && v >= 0 ? round(v) : 0);
-      return { mode, at, game: r.game, score: round(r.score), pops: cnt(r.pops), bestCombo: cnt(r.bestCombo), accuracy: rate(r.accuracy), perfectRate: rate(r.perfectRate), seconds: r.seconds === 60 ? 60 : 30 };
+      const endless = RUSH_ENDLESS.includes(r.game);
+      return {
+        mode, at, game: r.game, score: round(r.score), pops: cnt(r.pops), bestCombo: cnt(r.bestCombo), accuracy: rate(r.accuracy), perfectRate: rate(r.perfectRate),
+        seconds: endless ? null : r.seconds === 60 ? 60 : 30,
+        survived: endless ? Math.min(864e5, cnt(r.survived)) : null,
+        switches: cnt(r.switches),
+        wasted: cnt(r.wasted),
+      };
     }
     if (!isNum(r.average) || r.average < 0) return null;
     if (mode === 'reaction') return { mode, at, average: round(r.average), best: isNum(r.best) ? round(r.best) : null };
@@ -269,7 +281,18 @@
     const key = bestKey(r);
     const newBest = isBetter(r, s.best[key]);
     if (newBest) s.best[key] = r;
-    return { store: s, newBest };
+    // Endless and Switch also keep the longest time survived, and the 10:00 badge
+    let newBestTime = false;
+    let badge = false;
+    if (r.mode === 'rush' && RUSH_ENDLESS.includes(r.game) && r.survived > 0) {
+      newBestTime = r.survived > (s.times[r.game] || 0);
+      if (newBestTime) s.times[r.game] = r.survived;
+      if (r.survived >= BADGE_MS) {
+        badge = !s.badges.includes('10min');
+        if (badge) s.badges.push('10min');
+      }
+    }
+    return { store: s, newBest, newBestTime, badge };
   }
 
   const Scoring = {
@@ -304,6 +327,8 @@
     addResult,
     bestKey,
     RUSH_GAMES,
+    RUSH_ENDLESS,
+    BADGE_MS,
   };
   if (typeof module === 'object' && module && module.exports) module.exports = Scoring;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -486,6 +511,10 @@
           store.sens = v;
           save();
         },
+        getBests: (gm) => {
+          const b = store.best['rush:' + gm];
+          return { score: b ? b.score : 0, time: store.times[gm] || 0, badge: RUSH_ENDLESS.includes(gm) && store.badges.includes('10min') };
+        },
         onPrefs: (p) => {
           store.game = p.game;
           store.seconds = p.seconds;
@@ -544,7 +573,7 @@
     $.intro.textContent =
       mode === 'reaction'
         ? `The box is white. When it turns green, click it or press Space as fast as you can. ${TRIES} tries; clicking too soon doesn't count.`
-        : 'Neon Rush: pop the shapes streaming down the tunnel. Hold to fire (infinite ammo, no reload); the first shot is exact, a long spray spreads. Every 5 pops in a row raise your multiplier, up to x8. Your mouse is captured while you play; Esc frees it.';
+        : 'Neon Rush: survive the tunnel in Endless (spikes from 1:00, 10:00 is a major achievement), chain fast kills in Switch, or play a short Flick, Track or Micro round. Hold to fire (infinite ammo); every 5 pops in a row raise your multiplier, and a full hype meter starts a frenzy. Your mouse is captured while you play; Esc frees it, R restarts.';
     $.pad.hidden = mode !== 'reaction';
     $.arena.hidden = mode !== 'targets';
     paintPad();
@@ -596,8 +625,13 @@
     if (rush) rush.paint();
   }
 
-  const RUSH_NAMES = { flick: 'Flick', track: 'Track', micro: 'Micro' };
+  const RUSH_NAMES = { endless: 'Endless', switch: 'Switch', flick: 'Flick', track: 'Track', micro: 'Micro' };
+  const fmtClock = (ms) => {
+    const s = Math.max(0, Math.floor((ms || 0) / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
   function fmtRush(r) {
+    if (RUSH_ENDLESS.includes(r.game)) return `survived ${fmtClock(r.survived)} · ${r.pops} ${r.game === 'switch' ? 'kills' : 'popped'} · best combo ${r.bestCombo}`;
     return `${r.pops} popped · best combo ${r.bestCombo} · ${fmtRate(r.accuracy)} accuracy · ${r.seconds} s`;
   }
   function fmtRun(r) {
@@ -619,12 +653,14 @@
       ),
       ...RUSH_GAMES.map((gm) => {
         const b = store.best['rush:' + gm];
+        const endless = RUSH_ENDLESS.includes(gm);
+        const time = endless ? store.times[gm] : 0;
         return h(
           'div',
           { class: 'rx-stat rx-stat-' + gm + (mode === 'targets' ? ' rx-stat-on' : '') },
           h('span', { class: 'stat-label', text: `Neon Rush · ${RUSH_NAMES[gm]}` }),
-          h('strong', { class: 'rx-stat-value', text: b ? String(b.score) : '–' }),
-          h('span', { class: 'rx-stat-sub muted', text: b ? fmtRush(b) : 'No result yet' })
+          h('strong', { class: 'rx-stat-value', text: endless ? (time ? fmtClock(time) : '–') : b ? String(b.score) : '–' }),
+          h('span', { class: 'rx-stat-sub muted', text: endless ? (b ? `Best time · best score ${b.score}${store.badges.includes('10min') ? ' · ★ 10:00 club' : ''}` : 'No result yet') : b ? fmtRush(b) : 'No result yet' })
         );
       })
     );

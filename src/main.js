@@ -3,7 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, shell, Tray } = require('electron');
 const { RiotClient } = require('./riot/client');
 const { Assets } = require('./riot/assets');
 const { Service } = require('./riot/service');
@@ -387,21 +387,17 @@ function feedDiscord(snap) {
 }
 
 /**
- * Side effects of a snapshot: bring the window forward for a suspicious-account
- * alert or (when that setting is on) for a match that was just found, keep the
+ * Side effects of a snapshot: bring the window forward (when that setting is on)
+ * for a match that was just found, keep the
  * signed-in account on the Accounts page up to date, and feed Discord.
  */
 function onSnapshot(snap) {
   try {
-    const switches = settings
-      ? Object.assign(settings.getAlerts(), { tabInOnMatch: settings.getTabIn() })
-      : { enabled: true, popup: true, tabInOnMatch: false };
-    const d = decideEffects(effects, snap, switches);
+    const d = decideEffects(effects, snap, { tabInOnMatch: settings ? settings.getTabIn() : false });
     effects.apply(d.remember);
-    if ((d.popup || d.tabIn) && win && !win.isDestroyed()) {
+    if (d.tabIn && win && !win.isDestroyed()) {
       if (onTopTimer) clearTimeout(onTopTimer);
-      // An alert stays above other windows long enough to be read; a found match only needs the jump.
-      onTopTimer = bringToFront(win, { ms: d.popup ? 8000 : 1500 });
+      onTopTimer = bringToFront(win, { ms: 1500 });
     }
   } catch {
     /* an effect must never stop snapshots from reaching the window */
@@ -453,6 +449,7 @@ function onSnapshot(snap) {
  */
 function push(force = false) {
   if (!win || win.isDestroyed()) return;
+  if (!win.isVisible() && !win.isMinimized() && tray) return; // hidden in the tray: nothing to redraw
   const snap = current();
   onSnapshot(snap);
   let sig = null;
@@ -817,6 +814,107 @@ function applyTabs() {
   push(true);
 }
 
+
+// ---------- Close to tray ----------
+// With "Close to tray" on (the default), the window's X hides Scoutboard to the system tray.
+// The tray menu has Show Scoutboard and Quit; clicking the icon shows the window. While hidden,
+// nothing is sent to the window (so it has nothing to redraw); Game mode rules still apply.
+let tray = null;
+let quitting = false;
+
+/** The tray picture: the app's icon (build/icon.ico, packaged with the app), else a drawn pink disc. */
+function trayIcon() {
+  try {
+    const img = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.ico'));
+    if (img && !img.isEmpty()) return img.resize({ width: 16, height: 16 });
+  } catch {
+    /* fall back to the drawn disc */
+  }
+  const size = 32;
+  const buf = Buffer.alloc(size * size * 4);
+  const c = (size - 1) / 2;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - c, y - c);
+      const i = (y * size + x) * 4;
+      buf[i] = 0x8c; // BGRA
+      buf[i + 1] = 0x3e;
+      buf[i + 2] = 0xe8;
+      buf[i + 3] = Math.round(255 * Math.max(0, Math.min(1, 15.5 - d)));
+    }
+  }
+  try {
+    return nativeImage.createFromBitmap(buf, { width: size, height: size, scaleFactor: 2 });
+  } catch {
+    return nativeImage.createEmpty();
+  }
+}
+
+function showWindow() {
+  if (!win || win.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  push(true); // nothing was sent while hidden
+}
+
+function quitApp() {
+  quitting = true;
+  app.quit();
+}
+
+function ensureTray() {
+  if (tray) return true;
+  try {
+    tray = new Tray(trayIcon());
+    tray.setToolTip('Scoutboard');
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: 'Show Scoutboard', click: () => showWindow() },
+        { type: 'separator' },
+        { label: 'Quit', click: () => quitApp() },
+      ])
+    );
+    tray.on('click', () => showWindow());
+    tray.on('double-click', () => showWindow());
+    return true;
+  } catch {
+    tray = null; // no tray on this desktop: the X then quits as usual
+    return false;
+  }
+}
+
+function dropTray() {
+  if (!tray) return;
+  try {
+    tray.destroy();
+  } catch {
+    /* already gone */
+  }
+  tray = null;
+}
+
+/** The tray follows the setting: there while Close to tray is on. */
+function applyTray() {
+  if (settings && settings.getCloseToTray()) ensureTray();
+  else dropTray();
+}
+
+/** The window's X: hide to the tray (and say so once), or close as usual. */
+function onWindowClose(e) {
+  if (quitting || !settings || !settings.getCloseToTray() || !ensureTray()) return;
+  e.preventDefault();
+  win.hide();
+  if (!settings.getTrayNoteShown()) {
+    settings.markTrayNoteShown();
+    trayNotePending = true; // shown in the window the next time it opens
+  }
+}
+let trayNotePending = false;
+
 function createWindow({ minimized = false } = {}) {
   const theme = themeResolved();
   lastTheme = theme;
@@ -881,6 +979,13 @@ function createWindow({ minimized = false } = {}) {
       if ((ev === 'show' || ev === 'restore') && friendsState.on) pushFriends();
     });
   }
+  win.on('close', onWindowClose);
+  win.on('show', () => {
+    if (trayNotePending && win && !win.isDestroyed()) {
+      trayNotePending = false;
+      win.webContents.send('tray-note');
+    }
+  });
   win.on('closed', () => {
     win = null;
     lastSent = null;
@@ -892,8 +997,10 @@ function createWindow({ minimized = false } = {}) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (win) showWindow();
+  // Opening Scoutboard again shows the running one (also when it is hidden in the tray).
+  app.on('second-instance', () => showWindow());
+  app.on('before-quit', () => {
+    quitting = true;
   });
 
   app.whenReady().then(() => {
@@ -979,7 +1086,7 @@ if (!app.requestSingleInstanceLock()) {
 
     ipcMain.handle('snapshot:get', () => {
       const snap = current();
-      // First load of the window: an alert already present still brings it forward.
+      // First load of the window: a match already found still counts as handled.
       setImmediate(() => onSnapshot(snap));
       return snap;
     });
@@ -1110,7 +1217,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     const settingsView = () => ({
       gameMode: settings.getGameMode(),
-      alerts: settings.getAlerts(),
+      closeToTray: settings.getCloseToTray(),
       tabInOnMatch: settings.getTabIn(),
       dodgeButton: settings.getDodge(),
       region: settings.getRegion(),
@@ -1138,6 +1245,12 @@ if (!app.requestSingleInstanceLock()) {
       if (typeof on === 'boolean') settings.setGameMode(on);
       if (service && typeof service.setGameMode === 'function') service.setGameMode(settings.getGameMode());
       push(true);
+      return settingsView();
+    });
+    // Close to tray (on by default).
+    ipcMain.handle('settings:closeToTray', (_e, on) => {
+      if (typeof on === 'boolean') settings.setCloseToTray(on);
+      applyTray();
       return settingsView();
     });
     // Bring Scoutboard to the front when a match is found (off unless switched on).
@@ -1251,15 +1364,6 @@ if (!app.requestSingleInstanceLock()) {
         };
         return { ok: false, code, message: messages[code] || 'Riot did not accept the dodge. Close the game to leave instead.' };
       }
-    });
-    ipcMain.handle('settings:alerts', (_e, arg) => {
-      const next = {};
-      if (arg && typeof arg === 'object') {
-        if (typeof arg.enabled === 'boolean') next.enabled = arg.enabled;
-        if (typeof arg.popup === 'boolean') next.popup = arg.popup;
-      }
-      settings.setAlerts(next);
-      return settingsView();
     });
 
     // ---------- Dodge log ----------
@@ -2003,12 +2107,14 @@ if (!app.requestSingleInstanceLock()) {
     applyServiceTabs();
     if (service && typeof service.setGameMode === 'function') service.setGameMode(settings.getGameMode());
     createWindow({ minimized: START_MINIMIZED });
+    applyTray();
     applyDiscord();
     maybeCheckUpdates();
     if (!FIXTURES) service.start();
   });
 
   app.on('window-all-closed', () => {
+    dropTray();
     if (service) service.stop();
     stopDiscord();
     app.quit();

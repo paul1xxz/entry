@@ -93,7 +93,6 @@
   --danger-deep: #d0021b;       /* red fill under white text */
   --danger-deeper: #a80016;     /* ...hovered */
   --danger-line: #f8b4bd;
-  --suspect-tint: #fff0f2;      /* flagged player's row */
   --bad-deep: #c7002e;          /* red fill under white text (6.1:1) */
   --text-2: #3d3745;            /* body text a step softer than --text */
   --placeholder: #8f8898;
@@ -176,7 +175,6 @@
   --danger-deep: #d0021b;
   --danger-deeper: #a80016;
   --danger-line: #6e1f2a;
-  --suspect-tint: #2a1216;
   --bad-deep: #c7002e;
   --text-2: #cfc9d6;
   --placeholder: #8a8392;
@@ -322,6 +320,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .nav-item[data-view='reaction'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2 4 14h7l-1 8 9-12h-7z'/%3E%3C/svg%3E"); }
 /* crosshair: a plus with a gap and a centre dot */
 .nav-item[data-view='crosshair'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v6M12 15v6M3 12h6M15 12h6'/%3E%3Ccircle cx='12' cy='12' r='1' fill='black'/%3E%3C/svg%3E"); }
+/* aim routines: a target with a list mark */
+.nav-item[data-view='aimroutines'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Ccircle cx='12' cy='12' r='0.5' fill='black'/%3E%3C/svg%3E"); }
 
 /* countdown pill beside "Store" during the last two hours before the daily reset */
 .nav-timer {
@@ -926,30 +926,8 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 .pg-res.up { color: var(--good-ink); }
 .pg-res.down { color: var(--bad-ink); }
 
-/* ---------- suspect alert: red state for the whole window ---------- */
-body.alert-mode::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 50;
-  box-shadow: inset 0 0 0 4px var(--danger-deep), inset 0 0 120px rgba(208, 2, 27, 0.25);
-  /* three pulses when the alert appears, then a steady red frame: an endless pulse
-     kept the CPU busy for as long as the alert showed (the window renders on the CPU) */
-  animation: alert-pulse 2.4s ease-in-out 3;
-}
-body.alert-mode .top {
-  background: var(--danger-soft);
-  border-bottom-color: var(--danger-line);
-}
-body.alert-mode .brand-mark { background: linear-gradient(135deg, #ff5a6e, var(--danger-deep)); }
-@keyframes alert-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
-}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; }
-  body.alert-mode::after { animation: none; }
   .spinner { animation-duration: 2s; }
 }
 
@@ -1257,3 +1235,11 @@ body.alert-mode .brand-mark { background: linear-gradient(135deg, #ff5a6e, var(-
 .side { gap: 14px; }
 /* Settings → Language */
 .set-lang { align-self: flex-start; flex: 0 0 auto; width: auto; min-width: 260px; height: 34px; max-height: 34px; padding: 0 12px; border-radius: var(--pill); }
+
+/* small map pictures beside match rows (Matches, Ranked history) */
+.map-thumb { position: relative; flex: none; display: inline-grid; place-items: center; width: 52px; height: 30px; border-radius: 7px; overflow: hidden; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.map-thumb-initials { font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); }
+.map-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.map-thumb-loaded { box-shadow: none; }
+.rh-mapcell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mrow.mrow-ranked { grid-template-columns: minmax(190px, 1.3fr) minmax(160px, 1.2fr) minmax(200px, 1fr) 90px; }
