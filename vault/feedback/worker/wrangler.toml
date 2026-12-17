@@ -1,0 +1,14 @@
+# Entry feedback relay (DRAFT). See ../README.md for the steps.
+name = "entry-feedback"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Per-IP rate-limit counters (hashed IPs, expire after one hour).
+# Create with: npx wrangler kv namespace create RATE   → paste the id it prints below.
+[[kv_namespaces]]
+binding = "RATE"
+id = "PASTE_THE_KV_NAMESPACE_ID_HERE"
+
+# Secrets (never in this file):
+#   npx wrangler secret put GITHUB_TOKEN   (fine-grained token, Issues: read and write, only Paul1xxz/entry)
+#   npx wrangler secret put IP_SALT        (any long random text)

@@ -428,7 +428,7 @@ const fakeFetch = (overrides = {}) => async (url) => {
     assert.equal(discordIdFromPackage({ scoutboard: { discordAppId: BUILT } }), BUILT);
     assert.equal(discordIdFromPackage({ scoutboard: { discordAppId: '12' } }), '');
     assert.equal(discordIdFromPackage(null), '');
-    assert.equal(discordIdFromPackage(require('../package.json')), '', 'no ID is built in yet');
+    assert.match(discordIdFromPackage(require('../package.json')), /^\d{17,20}$/, 'the Entry app ID is built in');
     assert.equal(discordAppIdFor({ appId: '' }, BUILT), BUILT);
     assert.equal(discordAppIdFor({ appId: OWN }, BUILT), OWN);
     assert.equal(discordAppIdFor({ appId: '123' }, BUILT), '', 'a mistyped own ID never falls back silently');

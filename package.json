@@ -1,14 +1,14 @@
 {
   "name": "scoutboard",
   "productName": "Entry",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Entry: a desktop companion for VALORANT: live match, matches, store, accounts, settings sync, dodge log and more.",
   "main": "src/main.js",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "test": "node test/run.js && node test/main-logic.test.js && node test/accounts.test.js && node test/settings-sync.test.js && node test/dodgelog.test.js && node test/discord.test.js && node test/session-info.test.js && node test/reaction.test.js && node test/crosshair.test.js && node test/updates.test.js && node test/servers.test.js && node test/friends.test.js && node test/catalog.test.js && node test/boards.test.js && node test/autopause.test.js && node test/replay.test.js && node test/replays.test.js && node test/live.test.js && node test/grades.test.js && node test/storeinfo.test.js && node test/feedback.test.js && node test/whatsnew.test.js && node test/draw.test.js && node test/rush.test.js && node test/i18n.test.js && node test/aimroutines.test.js && node test/tray.test.js && node test/migrate.test.js && node test/rushlive.test.js && node test/minigames.test.js",
+    "test": "node test/run.js && node test/main-logic.test.js && node test/accounts.test.js && node test/settings-sync.test.js && node test/dodgelog.test.js && node test/discord.test.js && node test/session-info.test.js && node test/reaction.test.js && node test/crosshair.test.js && node test/updates.test.js && node test/servers.test.js && node test/friends.test.js && node test/catalog.test.js && node test/boards.test.js && node test/autopause.test.js && node test/replay.test.js && node test/replays.test.js && node test/live.test.js && node test/grades.test.js && node test/storeinfo.test.js && node test/whatsnew.test.js && node test/draw.test.js && node test/rush.test.js && node test/i18n.test.js && node test/aimroutines.test.js && node test/tray.test.js && node test/migrate.test.js && node test/rushlive.test.js && node test/minigames.test.js",
     "dist": "npx electron-builder --win portable --x64 --publish never"
   },
   "devDependencies": {
@@ -17,6 +17,6 @@
   "author": "Entry",
   "scoutboard": {
     "updateRepo": "Paul1xxz/entry",
-    "discordAppId": ""
+    "discordAppId": "1583171120536748208"
   }
 }

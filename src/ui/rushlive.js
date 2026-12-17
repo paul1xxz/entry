@@ -13,7 +13,7 @@
   // when Neon Rush was the only game, so the settings carry over).
 
   const KEY = 'scoutboard.rushLive';
-  const GAMES = Object.freeze(['rush', 'snake', 'anagram', 'toss', 'merge', 'flap', 'stack', 'echo']);
+  const GAMES = Object.freeze(['rush', 'snake', 'breaker', 'blockfall', 'dodge', 'drift', 'runner', 'lanes', 'orbit']);
   const DEFAULTS = Object.freeze({ show: true, keepInAgentSelect: false, openInQueue: false, game: 'rush' });
 
   /** Settings as stored, anything odd falls back to the default. */

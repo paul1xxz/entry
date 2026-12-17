@@ -1015,24 +1015,26 @@
   const LG_NAMES = {
     rush: ['lg.rush', 'Neon Rush'],
     snake: ['lg.snake', 'Snake'],
-    anagram: ['lg.anagram', 'Anagram rush'],
-    toss: ['lg.toss', 'Paper toss'],
-    merge: ['lg.merge', 'Merge'],
-    flap: ['lg.flap', 'Flap'],
-    stack: ['lg.stack', 'Stack'],
-    echo: ['lg.echo', 'Echo'],
+    breaker: ['lg.breaker', 'Block breaker'],
+    blockfall: ['lg.blockfall', 'Blockfall'],
+    dodge: ['lg.dodge', 'Bullet dodge'],
+    drift: ['lg.drift', 'Drifter'],
+    runner: ['lg.runner', 'Runner'],
+    lanes: ['lg.lanes', 'Lanes'],
+    orbit: ['lg.orbit', 'Orbit'],
   };
   const lgName = (id) => tr(LG_NAMES[id][0], null, LG_NAMES[id][1]);
   // Small original glyphs for the picker (24px grid).
   const LG_ICONS = {
     rush: () => [svg('path', { d: 'M12 3l3 6 6 1-4.5 4.2L18 21l-6-3.3L6 21l1.5-6.8L3 10l6-1z', fill: '#ff4d9d' })],
     snake: () => [svg('path', { d: 'M4 17h6a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h9', fill: 'none', stroke: '#9b7bff', 'stroke-width': '3', 'stroke-linecap': 'round' }), svg('circle', { cx: '19.5', cy: '5', r: '2', fill: '#ffd166' })],
-    anagram: () => [svg('rect', { x: '2', y: '7', width: '9', height: '10', rx: '2', fill: '#ff4d9d' }), svg('rect', { x: '13', y: '7', width: '9', height: '10', rx: '2', fill: '#2fd9ff' })],
-    toss: () => [svg('path', { d: 'M15 9h6l-1.2 11h-3.6z', fill: '#9b7bff' }), svg('circle', { cx: '7', cy: '15', r: '3.5', fill: '#e9dff7', stroke: '#9b7bff', 'stroke-width': '1.5' }), svg('path', { d: 'M8 10c2-5 7-6 10-3', fill: 'none', stroke: '#ffd166', 'stroke-width': '1.6', 'stroke-dasharray': '2 2' })],
-    merge: () => [svg('rect', { x: '3', y: '3', width: '8', height: '8', rx: '2', fill: '#ff4d9d' }), svg('rect', { x: '13', y: '3', width: '8', height: '8', rx: '2', fill: '#9b7bff' }), svg('rect', { x: '3', y: '13', width: '8', height: '8', rx: '2', fill: '#2fd9ff' }), svg('rect', { x: '13', y: '13', width: '8', height: '8', rx: '2', fill: '#ffd166' })],
-    flap: () => [svg('rect', { x: '15', y: '2', width: '4', height: '7', rx: '1', fill: '#ff4d9d' }), svg('rect', { x: '15', y: '15', width: '4', height: '7', rx: '1', fill: '#9b7bff' }), svg('circle', { cx: '8', cy: '12', r: '3', fill: '#2fd9ff' })],
-    stack: () => [svg('rect', { x: '5', y: '16', width: '14', height: '4', rx: '1', fill: '#2fd9ff' }), svg('rect', { x: '6', y: '11', width: '12', height: '4', rx: '1', fill: '#9b7bff' }), svg('rect', { x: '8', y: '6', width: '10', height: '4', rx: '1', fill: '#ff4d9d' })],
-    echo: () => [svg('rect', { x: '3', y: '3', width: '8', height: '8', rx: '3', fill: '#ff4d9d' }), svg('rect', { x: '13', y: '3', width: '8', height: '8', rx: '3', fill: '#9b7bff', opacity: '0.45' }), svg('rect', { x: '3', y: '13', width: '8', height: '8', rx: '3', fill: '#2fd9ff', opacity: '0.45' }), svg('rect', { x: '13', y: '13', width: '8', height: '8', rx: '3', fill: '#ffd166', opacity: '0.45' })],
+    breaker: () => [svg('rect', { x: '3', y: '3', width: '5', height: '3', rx: '1', fill: '#2fd9ff' }), svg('rect', { x: '9.5', y: '3', width: '5', height: '3', rx: '1', fill: '#9b7bff' }), svg('rect', { x: '16', y: '3', width: '5', height: '3', rx: '1', fill: '#ff4d9d' }), svg('rect', { x: '6', y: '7.5', width: '5', height: '3', rx: '1', fill: '#9b7bff' }), svg('circle', { cx: '13', cy: '14', r: '2', fill: '#ffffff' }), svg('rect', { x: '7', y: '19', width: '10', height: '2.5', rx: '1.25', fill: '#ff4d9d' })],
+    blockfall: () => [svg('path', { d: 'M3 15h6v6H3zM9 15h6v6H9z', fill: '#2fd9ff' }), svg('path', { d: 'M15 9h6v12h-6z', fill: '#ff4d9d' }), svg('path', { d: 'M6 3h6v6H6zM12 3h6v6h-6zM9 9h6v6H9z', fill: '#9b7bff' })],
+    dodge: () => [svg('circle', { cx: '12', cy: '13', r: '3', fill: '#ffffff', stroke: '#2fd9ff', 'stroke-width': '2' }), svg('circle', { cx: '4', cy: '5', r: '1.8', fill: '#ff4d9d' }), svg('circle', { cx: '20', cy: '7', r: '1.8', fill: '#ff4d9d' }), svg('circle', { cx: '18', cy: '19', r: '1.8', fill: '#ff4d9d' }), svg('circle', { cx: '5', cy: '19', r: '1.8', fill: '#ff4d9d' }), svg('circle', { cx: '12', cy: '3', r: '1.8', fill: '#ff4d9d' })],
+    drift: () => [svg('path', { d: 'M12 3l5 14-5-3-5 3z', fill: 'none', stroke: '#ffffff', 'stroke-width': '1.8', 'stroke-linejoin': 'round' }), svg('path', { d: 'M17 17l4 2-1 3-4-1z', fill: '#9b7bff' }), svg('circle', { cx: '12', cy: '21', r: '1.5', fill: '#ff8f6b' })],
+    runner: () => [svg('rect', { x: '5', y: '6', width: '5', height: '9', rx: '2', fill: '#ff4d9d' }), svg('path', { d: 'M2 19h20', stroke: '#ff4d9d', 'stroke-width': '2' }), svg('rect', { x: '15', y: '13', width: '4', height: '6', rx: '1', fill: '#2fd9ff' })],
+    lanes: () => [svg('path', { d: 'M8 2v20M16 2v20', stroke: '#ffffff', 'stroke-width': '1.5', 'stroke-dasharray': '3 3', opacity: '0.6' }), svg('rect', { x: '9.5', y: '14', width: '5', height: '7', rx: '1.5', fill: '#ff4d9d' }), svg('rect', { x: '17.5', y: '3', width: '5', height: '7', rx: '1.5', fill: '#9b7bff' }), svg('rect', { x: '1.5', y: '6', width: '5', height: '7', rx: '1.5', fill: '#2fd9ff' })],
+    orbit: () => [svg('circle', { cx: '12', cy: '12', r: '3', fill: '#ffd166' }), svg('circle', { cx: '12', cy: '12', r: '8.5', fill: 'none', stroke: '#9b7bff', 'stroke-width': '1.5' }), svg('circle', { cx: '20.5', cy: '12', r: '2.2', fill: '#2fd9ff' }), svg('circle', { cx: '6', cy: '6', r: '1.8', fill: '#ff4d9d' })],
   };
   const lgIcon = (id) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...LG_ICONS[id]());
   function livePhase() {
@@ -1079,7 +1081,7 @@
     if (rushLive.open && view === 'live') openGames();
   });
   // Screenshots (test fixtures only): put game `id` in a mid-game state.
-  if (typeof api.fixturePhase === 'function') window.__lgDemo = (id) => lgGames[id] && lgGames[id].api._demo && lgGames[id].api._demo();
+  if (typeof api.fixturePhase === 'function') window.__lgDemo = (id, end) => lgGames[id] && lgGames[id].api._demo && (end && lgGames[id].api._demoEnd ? lgGames[id].api._demoEnd() : lgGames[id].api._demo());
   /** Opens the panel on game `id` (or the last one played). */
   function openGames(id) {
     if (RL() && id) RL().save(RL().pick(RL().load(), id));
@@ -1105,7 +1107,7 @@
           { class: 'lg-chip', type: 'button', 'data-game': id, 'aria-pressed': !compact && id === current ? 'true' : 'false', onclick: () => openGames(id) },
           lgIcon(id),
           lgName(id),
-          !compact && bests[id] ? h('span', { class: 'lg-best', text: String(bests[id]) }) : null
+          !compact && bests[id] ? h('span', { class: 'lg-best', text: window.ScoutMiniGames.fmtBest ? window.ScoutMiniGames.fmtBest(id, bests[id]) : String(bests[id]) }) : null
         )
       )
     );
@@ -1345,40 +1347,6 @@
         totalWas > total ? h('strong', { class: 'nm-foot-save', text: `${num(totalWas - total)} VP saved` }) : null
       )
     );
-  }
-
-  // ---------- Feedback (bottom of the sidebar) ----------
-  const feedback = { text: '', status: null, busy: false };
-  function viewFeedback() {
-    const box = h('textarea', { class: 'fb-text', rows: '8', maxlength: '4000', placeholder: 'What should be better, what broke, what would you like? (Don’t paste passwords or anything private.)', 'aria-label': 'Your feedback', 'data-focus': 'feedback' });
-    box.value = feedback.text;
-    box.addEventListener('input', () => {
-      feedback.text = box.value;
-      feedback.status = null;
-      sendBtn.disabled = !box.value.trim() || feedback.busy;
-      copyBtn.disabled = !box.value.trim() || feedback.busy;
-    });
-    const act = async (name, okText) => {
-      if (typeof api[name] !== 'function') return;
-      feedback.busy = true;
-      let r;
-      try {
-        r = await api[name](feedback.text);
-      } catch {
-        r = { ok: false, message: 'Something went wrong. Try Copy instead.' };
-      }
-      feedback.busy = false;
-      feedback.status = r && r.ok ? ['ok', okText] : ['bad', (r && r.message) || 'Something went wrong.'];
-      if (view === 'feedback') render();
-    };
-    const sendBtn = h('button', { class: 'btn btn-primary', type: 'button', text: 'Send', disabled: !feedback.text.trim() || feedback.busy, onclick: () => act('feedbackOpen', 'Opened a new GitHub issue in your browser. Check it and press “Create”.') });
-    const copyBtn = h('button', { class: 'btn btn-quiet', type: 'button', text: 'Copy', disabled: !feedback.text.trim() || feedback.busy, onclick: () => act('feedbackCopy', 'Copied, with the link to open a GitHub issue.') });
-    return [
-      h('div', { class: 'section-head' }, h('h2', { text: 'Feedback' })),
-      h('p', { class: 'muted fb-lead', text: 'Send opens a new issue on GitHub (Paul1xxz/entry) in your browser with your text filled in. Nothing else is added except the app version, and nothing is sent until you press Create on GitHub.' }),
-      box,
-      h('div', { class: 'fb-actions' }, sendBtn, copyBtn, feedback.status ? h('span', { class: 'fb-status fb-' + feedback.status[0], role: 'status', text: feedback.status[1] }) : null),
-    ];
   }
 
   // ---------- What's new: a small card the first time a new version opens ----------
@@ -2433,7 +2401,7 @@
       });
       return;
     }
-    const body = view === 'feedback' ? viewFeedback() : view === 'store' ? viewStore() : OWN_PAGES[view] ? viewOwn(view) : viewLive();
+    const body = view === 'store' ? viewStore() : OWN_PAGES[view] ? viewOwn(view) : viewLive();
     const scroll = $view.scrollTop;
     const kids = [body].flat(3).filter(Boolean);
     const keep = lgPanel && lgPanel.parentNode === $view && kids.includes(lgPanel) ? lgPanel : null;
@@ -2506,8 +2474,6 @@
     });
   }
 
-  const $feedbackNav = document.getElementById('feedbackNav');
-  if ($feedbackNav) $feedbackNav.addEventListener('click', () => go('feedback'));
 
   // The one clock in the window: countdowns on the page and the store timer in the sidebar.
   // It only runs while the window can be seen.

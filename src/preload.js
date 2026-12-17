@@ -38,9 +38,6 @@ const api = {
   discordTest: () => ipcRenderer.invoke('discord:test'),
   // Settings → Tabs: { [tab]: boolean }; a tab that is off stops its background work.
   setTabs: (patch) => ipcRenderer.invoke('settings:tabs', patch),
-  // Feedback tab: opens a pre-filled GitHub issue (or copies the text). { ok, code?, message? }
-  feedbackOpen: (text) => ipcRenderer.invoke('feedback:open', text),
-  feedbackCopy: (text) => ipcRenderer.invoke('feedback:copy', text),
   // What's new: { version, items } once per new version, or null.
   whatsNew: () => ipcRenderer.invoke('whatsnew:get'),
   dismissWhatsNew: () => ipcRenderer.invoke('whatsnew:dismiss'),
