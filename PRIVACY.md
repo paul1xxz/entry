@@ -11,7 +11,7 @@ Entry runs on your PC. It has no server and no account, and it collects no analy
 - The dodge log, tagged per account by a salted hash, never by your Riot ID.
 - Logins you choose to save in Accounts, encrypted with your Windows account (Electron safeStorage). They are never shown in logs and never sent anywhere.
 
-**What it does not store.** Other players. Their names from matches it reads are never saved.
+**What it does not store.** Other players. Names from matches it reads are only kept in memory while you look at them, except in replays you choose to save: a saved replay holds the players' Riot IDs from that match's data, as its scoreboard shows them (no account IDs). Delete the replay to remove them.
 
 **What leaves your PC.**
 

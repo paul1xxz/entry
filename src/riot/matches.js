@@ -2,12 +2,11 @@
 // Your past matches: a paged list across all queues, and a full scoreboard
 // for one match, like a tracker's match page.
 //
-// Hidden names stay hidden. Match details carry every player's name but no
-// flag saying whether they chose to hide it, so a real name is only passed on
-// for you, for players in your party in that match (the game shows those) and
-// for players Entry itself saw with a visible name in that same match.
-// Everyone else is shown as their agent. Account IDs and party IDs never leave
-// this file.
+// Names: "hide my name" (streamer mode) only applies during a live match, so
+// a finished match's scoreboard shows every player's Riot ID from match
+// details, as the game's own Career and trackers do (since 1.2.1). Live match
+// (src/riot/service.js isHidden) still hides them. A player with no name in the
+// data is shown as their agent. Account IDs and party IDs never leave this file.
 
 const { RiotError } = require('./client');
 const { modeLabel } = require('./service');
@@ -35,6 +34,8 @@ const HOW_BY_CODE = {
 };
 
 const isTeamColour = (t) => t === 'Red' || t === 'Blue';
+/** Account IDs compared without regard to letter case (Riot's are lowercase, but not every source promises it). */
+const sameId = (a, b) => typeof a === 'string' && typeof b === 'string' && a !== '' && a.toLowerCase() === b.toLowerCase();
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /** Keep only the parts of a match-details response we use, so the cache stays small. */
@@ -161,7 +162,7 @@ function analyze(raw, selfId) {
     .sort((a, b) => stats.get(b).acs - stats.get(a).acs || stats.get(b).k - stats.get(a).k);
   order.forEach((id, i) => (stats.get(id).placement = i + 1));
 
-  const me = players.find((p) => p.subject === selfId) || null;
+  const me = players.find((p) => sameId(p.subject, selfId)) || null;
   const teamed = !!me && isTeamColour(me.teamId);
   const teams = Array.isArray(raw.teams) ? raw.teams : [];
   const myTeam = teamed ? teams.find((t) => t && t.teamId === me.teamId) || null : null;
@@ -214,15 +215,14 @@ function summarizeScoreboard(raw, selfId, assets, namesInMatch, opts = {}) {
   const row = (p) => {
     const st = a.stats.get(p.subject);
     const agent = agentOf(assets, p.characterId);
-    const isSelf = p.subject === selfId;
+    const isSelf = sameId(p.subject, selfId);
     const inParty = !isSelf && !!myParty && p.partyId === myParty;
     let name = null;
     let tag = '';
-    if (isSelf || inParty || (alsoNamed && String(p.subject).toLowerCase() === alsoNamed)) {
-      if (p.gameName) {
-        name = String(p.gameName);
-        tag = p.tagLine ? String(p.tagLine) : '';
-      }
+    // Every player's Riot ID from the match data (a finished match: names are not hidden after it).
+    if (p.gameName) {
+      name = String(p.gameName);
+      tag = p.tagLine ? String(p.tagLine) : '';
     } else {
       const s = seen.get(p.subject);
       if (s && s.name) {

@@ -102,7 +102,7 @@
 
   // ---------- copy + tracker icons beside a visible name ----------
   // app.js's shared helper when it has one; otherwise the same two tiny buttons made here.
-  // Never called for a hidden name.
+  // Only for a shown name (a player with no name in the match data shows as their agent).
   const SVGNS = 'http://www.w3.org/2000/svg';
   function lineIcon(paths) {
     const box = document.createElementNS(SVGNS, 'svg');
@@ -481,7 +481,7 @@
     else if (p.inParty) badges.push(h('span', { class: 'badge', title: 'In your party in this match', text: 'Party' }));
     let name;
     if (!p.shownName) {
-      // Hidden names stay hidden: no link, no profile, never looked up.
+      // No name in the match data: the agent, with no link or profile.
       name = [h('span', { class: 'pname pname-hidden', title: 'Name not shown', text: p.agent ? p.agent.name : p.name || 'Player' })];
     } else {
       name = [h('span', { class: 'pname', text: p.name }), p.tag ? h('span', { class: 'ptag', text: '#' + p.tag }) : null];

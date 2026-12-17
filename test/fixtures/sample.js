@@ -419,6 +419,22 @@ const lives = {
   },
 };
 
+/** Test runs only: SCOUTBOARD_FIXTURE_QUEUE=hurm (etc.) shows the live match as that mode, with its stats. */
+function asQueue(live) {
+  const q = process.env.SCOUTBOARD_FIXTURE_QUEUE;
+  if (!q || !live || !live.teams) return live;
+  const { statsMode } = require('../../src/riot/stats');
+  const sm = statsMode(q);
+  const withMode = (st) => (st && st.status === 'ready' ? Object.assign({}, st, { queue: sm.queue, mode: sm.label, fields: sm.fields, kpg: st.kpg != null ? st.kpg : Math.round((st.kd || 1) * 18), recent: (st.recent || []).map((g) => Object.assign({ kills: Math.round((g.kd || 1) * 18) }, g)) }) : st);
+  if (sm.queue === 'deathmatch' && live.teams.length > 1) {
+    // Deathmatch: one list of 14 (the fixture's 10, plus four more), no teams
+    const all = live.teams.flatMap((t) => t.players).map((p) => Object.assign({}, p, { group: null, inParty: false }));
+    const more = all.slice(5, 9).map((p, i) => Object.assign({}, p, { name: p.hidden ? p.name : p.name + (i + 2), isSelf: false }));
+    live = Object.assign({}, live, { teams: [{ key: 'all', title: 'Players', players: all.concat(more) }] });
+  }
+  return Object.assign({}, live, { mode: sm.label, statsMode: sm, teams: live.teams.map((t) => Object.assign({}, t, { players: t.players.map((p) => Object.assign({}, p, { stats: withMode(p.stats) })) })) });
+}
+
 function snapshot(phase) {
   return {
     demo: true,
@@ -427,7 +443,7 @@ function snapshot(phase) {
     clientOnly: false,
     message: null,
     account: { name: 'PaperLantern', tag: 'moth', level: 142, rank: rank(14, 47, 31, 58, 16), region: 'na' },
-    live: lives[phase] || lives.ingame,
+    live: asQueue(lives[phase] || lives.ingame),
     matches: { items: matches, updatedAt: started },
     store,
     updatedAt: Date.now(),

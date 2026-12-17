@@ -2,7 +2,7 @@
 // Saved replays: one JSON file per match in userData/replays.
 //
 // A saved replay is the id-free match source from src/riot/replay.js (players are
-// opaque refs p0..p11; names only where the scoreboard showed them) plus your own
+// opaque refs p0..p11; every player's Riot ID from the match data, as the scoreboard shows them) plus your own
 // layer on top: storyboard notes, drawings and moved dots. The match data itself
 // is never changed by edits. Everything that comes from the window or from a file
 // on disk is checked again here before it is kept or handed back.
