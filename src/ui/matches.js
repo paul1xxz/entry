@@ -678,7 +678,14 @@
     return openId ? viewDetail() : viewList();
   }
 
-  return { view, open, reset, clear: () => (clearData(), (openId = null)), isOpen: () => !!openId };
+  /** Your career: back to the list, on the Competitive tab (or the first tab there is). */
+  function career() {
+    openId = null;
+    filter.mode = 'Competitive';
+    filter.agent = '';
+    filter.map = '';
+  }
+  return { view, open, reset, career, clear: () => (clearData(), (openId = null)), isOpen: () => !!openId };
   }
 
   /** Save replay for the signed-in account's own matches, when the app has Replays. */
@@ -696,7 +703,7 @@
       return h(
         'div',
         { class: 'section-head' },
-        h('h2', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.matches', null, 'Matches') : 'Matches') }),
+        h('h2', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.matches', null, 'Career') : 'Career') }),
         info.loaded ? h('span', { class: 'muted', text: `${info.count} loaded` }) : null,
         info.loaded ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', disabled: info.loading, onclick: info.refresh }) : null
       );
@@ -727,5 +734,5 @@
     api.getSnapshot().then(watchSource, () => {});
   }
 
-  window.ScoutMatches = { view: main.view, open: main.open, reset: main.reset, browser: createBrowser, replaySaver };
+  window.ScoutMatches = { view: main.view, open: main.open, reset: main.reset, career: main.career, browser: createBrowser, replaySaver };
 })();

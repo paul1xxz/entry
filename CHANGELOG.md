@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 (unreleased)
+
+- **Live match games:** the Neon Rush button on Live match is now a small games panel with a picker: Neon Rush plus seven quick single-player games, Snake, Anagram rush, Paper toss, Merge (2048-style), Flap, Stack and Echo. Best scores are kept on this PC. Same rules as before: nothing opens unless you press it, the panel closes when agent select starts (or, with "Keep games open in agent select", when the match loads), and it's never open in a match. Settings → Live match can hide it.
+- **Neon Rush:** faster from the first second (more shapes, sooner and quicker), re-tuned so the 1, 2, 5 and 10 minute marks still mean what they did. Kill popups are small, sit in a feed at the top-right edge and fade fast, so they never cover the crosshair; streak calls are smaller too. Noodle (and his dances) are gone; when your health runs out the gorilla charges down the tunnel and punches the screen: cracked glass, K.O.!
+- **Aim routines:** only tier-1 pros now (players on VCT partnered or international-league teams), with their current teams, plus Demon1 as a big aim creator. Free agents, tier-2 players and non-pros were removed.
+- **Languages:** Russian, Polish, Italian, Vietnamese, Thai, Indonesian, Traditional Chinese, Simplified Chinese and Arabic (the whole window switches to right to left).
+- **Career:** the Matches tab is now called Career (like the game's Career page), and clicking your rank in the top bar opens it on the Competitive tab. If Career is turned off in Settings, the rank isn't clickable.
+- **Ranked history removed:** the tab is gone (your rank and RR stay in the top bar, and Career has every competitive game). Its rating read stays on for the top bar's session wins and losses.
+- **Sidebar:** groups are now in the order Play, Account, Practice, Review, Tools.
+
 ## 1.0.0
 
 First public release, and a new name: **Entry** (formerly Scoutboard). The download is now `Entry.exe`.

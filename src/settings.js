@@ -11,7 +11,7 @@ const THEMES = Object.freeze(['light', 'dark', 'system']);
 const DISCORD_DEFAULTS = Object.freeze({ enabled: false, appId: '', showRank: true, showMatch: true });
 const DISMISS_LIMIT = 100;
 // Tabs that can be turned off in Settings → Tabs. Live match and Settings are always there.
-const TAB_IDS = Object.freeze(['games', 'matches', 'friends', 'accounts', 'store', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause']);
+const TAB_IDS = Object.freeze(['games', 'friends', 'accounts', 'store', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause']);
 // Everything is on unless turned off (none of these tabs is experimental-by-default).
 const TAB_DEFAULTS = Object.freeze(Object.fromEntries(TAB_IDS.map((t) => [t, true])));
 const AUTOPAUSE_WHEN = Object.freeze(['found', 'loads']);
@@ -542,6 +542,7 @@ class Settings {
     }
     return this.getAutoPause();
   }
+
 
   /** This install's random salt for friend refs (made once, kept so refs stay the same). */
   friendSalt() {

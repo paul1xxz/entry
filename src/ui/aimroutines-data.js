@@ -28,60 +28,40 @@
   // (Aim Lab's own 2026 articles feature workshop creators, not pros), so there are no Aim Lab
   // entries yet; the page supports them (field `aimlab`) and shows Aim Lab help only when one exists.
   //
+  // 1.1.0 (17 Dec 2026): only tier-1 pros are kept (players on a VCT partnered / international-league
+  // team in 2026 who are still on one, or signed by one for 2027), plus Demon1 as a big aim creator
+  // (about 720k Twitch followers; ENVY in VCT Americas 2026). Free agents, tier-2 players and
+  // non-pros were removed (40 of 56). Teams are as of Dec 2026, checked against Sheep Esports' 2026
+  // roster articles (Americas kickoff, EMEA, Fnatic, Paper Rex, Karmine Corp 2026/2027), THESPIKE's
+  // VCT 2027 rostermania tracker, esports.gg's 2026 teams and 2027 partner lists and Streams Charts.
+  // Moves for 2027: Oxy and Keiko to Sentinels, zekken to NRG, lukxo to LEVIATÁN, Sato to G2 Esports,
+  // Alfajer to Gentle Mates, Jinggg to All Gamers (VCT China), ComeBack to BBL Esports.
+  // Removed because they're off tier-1 rosters now: Purp0 (to Barça eSports), xeus (released by FUT),
+  // Sylvan (left Team Secret), zerona (not on Evil Geniuses in 2026); JUNiOR, Chaza and Haeyoday could
+  // not be found on a 2026 tier-1 roster. The playlists themselves are still hearsay (see above).
+  //
   // Entry: { player, team, country, kovaaks: [{ code, tag? }], aimlab?: [{ code, tag? }] }
   // tag: 'warmup' | 'flick' | 'micro' | a year, as the source gives it.
 
   const K = (code, tag) => (tag ? { code, tag } : { code });
 
   const ROUTINES = [
-    { player: 'A1D', team: 'Free agent', country: 'United States', kovaaks: [K('KovaaKsNamedroppingMidnightblueSecret'), K('KovaaKsImpactingRockyFov')] },
-    { player: 'Add3r', team: 'Free agent', country: 'United States', kovaaks: [K('KovaaKsChokingSeagreenUfo')] },
-    { player: 'Aleksandar', team: 'Free agent', country: 'Russia', kovaaks: [K('KovaaKsUltingBaitedPrecision', '2025'), K('KovaaKsAfkingSunsetorangeSupport', '2024'), K('KovaaKsBuffingSepiaHero', '2023')] },
-    { player: 'Alfajer', team: 'FNATIC', country: 'Türkiye', kovaaks: [K('KovaaKsJigglepeekingRedDoor'), K('KovaaKsTeleportingNastyPayload')] },
-    { player: 'Anima', team: 'Free agent', country: 'Türkiye', kovaaks: [K('KovaaKsAdsingPeriwinkleMilestone')] },
-    { player: 'aura', team: 'Free agent', country: 'Türkiye', kovaaks: [K('KovaaKsCampingJebaitedMount')] },
-    { player: 'Avez', team: 'Free agent', country: 'Egypt', kovaaks: [K('KovaaKsCranking360Automatic')] },
-    { player: 'AvovA', team: 'BONK', country: 'Denmark', kovaaks: [K('KovaaKsExitfraggingJebaitedSmg')] },
-    { player: 'axeddy', team: 'Free agent', country: 'Brazil', kovaaks: [K('KovaaKsVibratingChestnutBomb')] },
-    { player: 'b0nasera', team: '', country: 'Türkiye', kovaaks: [K('KovaaKsDashingMahoganyModifier')] },
-    { player: 'bao', team: '', country: 'Vietnam', kovaaks: [K('KovaaKsFlankingRangedPopcorn')] },
-    { player: 'bucher', team: 'Free agent', country: 'Germany', kovaaks: [K('KovaaKsVibratingMehController')] },
-    { player: 'Chaza', team: 'Karmine Corp', country: 'United Kingdom', kovaaks: [K('KovaaKsBunnyhoppingBoxedChoke')] },
+    { player: 'Alfajer', team: 'Gentle Mates', country: 'Türkiye', kovaaks: [K('KovaaKsJigglepeekingRedDoor'), K('KovaaKsTeleportingNastyPayload')] },
+    { player: 'avez', team: 'Karmine Corp', country: 'Egypt', kovaaks: [K('KovaaKsCranking360Automatic')] },
     { player: 'Chronicle', team: 'Team Vitality', country: 'Russia', kovaaks: [K('KovaaKsPoppingCopperShotgun'), K('KovaaKsRoamingAngelicKillstreak'), K('KovaaKsStrafingPulledPick')] },
-    { player: 'Comeback', team: 'Free agent', country: 'Türkiye', kovaaks: [K('KovaaKsBunnyhoppingRandomFaq')] },
+    { player: 'ComeBack', team: 'BBL Esports', country: 'Türkiye', kovaaks: [K('KovaaKsBunnyhoppingRandomFaq')] },
     { player: 'Cryo', team: '100 Thieves', country: 'United States', kovaaks: [K('KovaaKsPingingVibrantClear')] },
-    { player: 'curry', team: 'Free agent', country: 'United States', kovaaks: [K('KovaaKsPoppingDenimTeleport', 'warmup'), K('KovaaKsBuyingPickedSecret')] },
-    { player: 'd3mur', team: 'Free agent', country: 'Türkiye', kovaaks: [K('KovaaKsPingingVibrantClear', 'warmup'), K('KovaaKsUltingScarletScoutrifle', 'warmup'), K('KovaaKsTrollingScarletBlueberry'), K('KovaaKsVibratingChestnutBomb')] },
-    { player: 'd3nZ', team: 'Free agent', country: 'Russia', kovaaks: [K('KovaaKsPatrollingScaredBot')] },
-    { player: 'Demon1', team: 'Free agent', country: 'United States', kovaaks: [K('KovaaKsCheatingCopperFlashbang')] },
-    { player: 'fred', team: 'Free agent', country: 'Türkiye', kovaaks: [K('KovaaKsDroppingCeruleanSeason')] },
-    { player: 'gloomy', team: 'Free agent', country: 'Türkiye', kovaaks: [K('KovaaKsRocketingHardForcebuy')] },
-    { player: 'Haeyoday', team: 'NRG AC', country: 'China', kovaaks: [K('KovaaKsCrossfiringVibrantStrike'), K('KovaaKsPingingSunsetorangeHip'), K('KovaaKsCrouchingCaffeinatedDoghouse'), K('KovaaKsPickingStaticSeason'), K('KovaaKsBobbingMahoganyBug')] },
-    { player: 'Jingg', team: 'Paper Rex', country: 'Singapore', kovaaks: [K('KovaaKsAfkingSunsetorangeSupport')] },
-    { player: 'JUNiOR', team: 'ZETA DIVISION', country: 'Japan', kovaaks: [K('KovaaKsRaidingSalmonBloom')] },
-    { player: 'Jway', team: 'Free agent', country: 'Brazil', kovaaks: [K('KovaaKsTaggingAntiquebrassFlash')] },
+    { player: 'Demon1', team: 'ENVY', country: 'United States', kovaaks: [K('KovaaKsCheatingCopperFlashbang')] },
+    { player: 'Jingg', team: 'All Gamers', country: 'Singapore', kovaaks: [K('KovaaKsAfkingSunsetorangeSupport')] },
     { player: 'kaajak', team: 'FNATIC', country: 'Poland', kovaaks: [K('KovaaKsRevolvingFlyDoor', 'warmup'), K('KovaaKsBindingThinPayload', 'warmup'), K('KovaaKsTimewarpingWetHero'), K('KovaaKsSneakingJumboGod'), K('KovaaKsSwitchingBrickredEgg'), K('KovaaKsSnipingRareGoat'), K('KovaaKsChokingBlackInfiltration'), K('KovaaKsCrossfiringFlawlessGunsmith')] },
     { player: 'Karon', team: 'Gen.G', country: 'South Korea', kovaaks: [K('KovaaKsQuestingBrightClient'), K('KovaaKsUltingBaitedPrecision')] },
-    { player: 'Keiko', team: 'NRG', country: 'United Kingdom', kovaaks: [K('KovaaKsResettingSepiaXur'), K('KovaaKsWipingClutchClear'), K('KovaaKsStrafingCobaltKillstreak'), K('KovaaKsTimewarpingWetHero')] },
-    { player: 'Kospa1n', team: 'MIR', country: 'Russia', kovaaks: [K('KovaaKsCrouchingTealNano')] },
-    { player: 'kozzy', team: 'Enterprise Esports', country: 'Romania', kovaaks: [K('KovaaKsParachutingScaredBm')] },
-    { player: 'Krejz', team: 'Galions', country: 'Poland', kovaaks: [K('KovaaKsCarryingDandelionStart')] },
-    { player: 'Loita', team: 'BBL', country: 'Türkiye', kovaaks: [K('KovaaKsBouncingInvincibleCatalyst'), K('KovaaKsTrollingViscousTopfrag'), K('KovaaKsMountingSmoothPrism'), K('KovaaKsWipingHugeClan')] },
-    { player: 'lukxo', team: 'LOUD', country: 'Brazil', kovaaks: [K('KovaaKsLosingMahoganyAce')] },
-    { player: 'meL', team: 'Free agent', country: 'United States', kovaaks: [K('KovaaKsPlunderingOrange90s'), K('KovaaKsRoamingMiniJump'), K('KovaaKsDeathballingVibrantDoublepump')] },
-    { player: 'mindfreak', team: 'Free agent', country: 'Indonesia', kovaaks: [K('KovaaKsRevolvingSalmonExitfrag'), K('KovaaKsCheatingFedClear')] },
-    { player: 'Mober', team: 'Free agent', country: 'Spain', kovaaks: [K('KovaaKsLosingRangedBfg')] },
-    { player: 'myoo', team: 'Free agent', country: 'Türkiye', kovaaks: [K('KovaaKsPatrollingJumpyOperator'), K('KovaaKsClearingSlowEngram'), K('KovaaKsBuyingFarEnrage')] },
-    { player: 'Notexxd', team: 'Funhavers', country: 'Bermuda', kovaaks: [K('KovaaKsResettingNerfedTroll')] },
-    { player: 'Oxy', team: 'Cloud9', country: 'United States', kovaaks: [K('KovaaKsTrollingDesertsandGasmask'), K('KovaaKsPullingShamrockFov'), K('KovaaKsVibratingChestnutBomb')] },
-    { player: 'pa1ka', team: 'Free agent', country: 'Russia', kovaaks: [K('KovaaKsGriefingCloseRhombus'), K('KovaaKsEnragingRockyFaction')] },
-    { player: 'Pa1nt', team: 'SaD Esports', country: 'United States', kovaaks: [K('KovaaKsFlickingClearedBinding'), K('KovaaKsPlunderingBuffedGhostpeeker'), K('KovaaKsEntryfraggingAntiquebrassStatus')] },
-    { player: 'Purp0', team: 'Team Liquid', country: 'Russia', kovaaks: [K('KovaaKsCrouchingSlowHero')] },
-    { player: 'Pyroll', team: 'Free agent', country: 'Estonia', kovaaks: [K('KovaaKsDodging10xSuper')] },
-    { player: 'Saiz', team: 'Otakar Esports', country: 'Spain', kovaaks: [K('KovaaKsSneakingCrackedBomb'), K('KovaaKsVibratingSlowPharmercy')] },
+    { player: 'Keiko', team: 'Sentinels', country: 'United Kingdom', kovaaks: [K('KovaaKsResettingSepiaXur'), K('KovaaKsWipingClutchClear'), K('KovaaKsStrafingCobaltKillstreak'), K('KovaaKsTimewarpingWetHero')] },
+    { player: 'Loita', team: 'BBL Esports', country: 'Türkiye', kovaaks: [K('KovaaKsBouncingInvincibleCatalyst'), K('KovaaKsTrollingViscousTopfrag'), K('KovaaKsMountingSmoothPrism'), K('KovaaKsWipingHugeClan')] },
+    { player: 'lukxo', team: 'LEVIATÁN', country: 'Brazil', kovaaks: [K('KovaaKsLosingMahoganyAce')] },
+    { player: 'Oxy', team: 'Sentinels', country: 'United States', kovaaks: [K('KovaaKsTrollingDesertsandGasmask'), K('KovaaKsPullingShamrockFov'), K('KovaaKsVibratingChestnutBomb')] },
     {
       player: 'Sato',
-      team: 'LEVIATÁN',
+      team: 'G2 Esports',
       country: 'Brazil',
       kovaaks: [
         K('KovaaKsBottingCornflowerStart', 'warmup'), K('KovaaKsAdsingCamouflagedBuystation', 'warmup'), K('KovaaKsMountingBrickredBait'),
@@ -91,23 +71,13 @@
         K('KovaaKsGhostpeekingHugeOfftank'), K('KovaaKsGlidingIndigoFaq'), K('KovaaKsGriefingInvincibleCapture'),
       ],
     },
-    { player: 'ScrewFace', team: 'FUSION', country: 'Peru', kovaaks: [K('KovaaKsImpactingMagentaBrush')] },
     { player: 'something', team: 'Paper Rex', country: 'Russia', kovaaks: [K('KovaaKsRoamingFedFlank', 'warmup'), K('KovaaKsDroppingMagentaOfficer'), K('KovaaKsGriefingBurntsiennaPatrol')] },
-    { player: 'soulcas', team: 'Free agent', country: 'United Kingdom', kovaaks: [K('KovaaKsBloomingSkyblueAntidive'), K('KovaaKsUltingVermilionFalldamage')] },
-    { player: 'Sylvan', team: 'Team Secret', country: 'South Korea', kovaaks: [K('KovaaKsBuyingMiniBrush')] },
-    { player: 'Szalony', team: 'ACE GEAR TEMPEST', country: 'Poland', kovaaks: [K('KovaaKsScreamingStaticWeaponlevel')] },
-    { player: 'troizyyy', team: 'Galions', country: 'Ukraine', kovaaks: [K('KovaaKsPlunderingEntryDoublepump')] },
-    { player: 'Windett', team: 'Free agent', country: 'Türkiye', kovaaks: [K('KovaaKsClearingBoxedDodge')] },
-    { player: 'xeus', team: 'FUT Esports', country: 'Türkiye', kovaaks: [K('KovaaKsPickingGoodBoundingbox', 'warmup'), K('KovaaKsFeedingLightvenetianredCinematic'), K('KovaaKsTeleportingRockySmg'), K('KovaaKsFlickingAttachedMap'), K('KovaaKsDeathballingTanGulag')] },
-    { player: 'zekken', team: 'MIBR', country: 'United States', kovaaks: [K('KovaaKsStartingVividtangerineGasmask')] },
-    { player: 'zerona', team: 'Evil Geniuses', country: 'United States', kovaaks: [K('KovaaKsBoomstickingIndigoChoke')] },
+    { player: 'zekken', team: 'NRG', country: 'United States', kovaaks: [K('KovaaKsStartingVividtangerineGasmask')] },
   ];
 
   // Two-letter country codes, shown as a small badge (Windows doesn't draw flag emoji).
   const COUNTRY_CODES = {
-    'United States': 'US', Russia: 'RU', 'Türkiye': 'TR', Egypt: 'EG', Denmark: 'DK', Brazil: 'BR', Vietnam: 'VN', Germany: 'DE',
-    'United Kingdom': 'GB', China: 'CN', Singapore: 'SG', Japan: 'JP', Poland: 'PL', 'South Korea': 'KR', Romania: 'RO', Indonesia: 'ID',
-    Spain: 'ES', Bermuda: 'BM', Estonia: 'EE', Peru: 'PE', Ukraine: 'UA',
+    'United States': 'US', Russia: 'RU', 'Türkiye': 'TR', Egypt: 'EG', Brazil: 'BR', 'United Kingdom': 'GB', Singapore: 'SG', Poland: 'PL', 'South Korea': 'KR',
   };
 
   return { ROUTINES, COUNTRY_CODES };

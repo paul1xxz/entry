@@ -586,7 +586,7 @@
     $.intro.textContent =
       mode === 'reaction'
         ? `The box is white. When it turns green, click it or press Space as fast as you can. ${TRIES} tries; clicking too soon doesn't count.`
-        : 'Neon Rush: every mode is endless, and how long you last is what counts. Pop the shapes before they reach you; each kill heals a little and Noodle dances. 10:00 is a major achievement. Hold to fire (infinite ammo). Your mouse is captured while you play; Esc frees it, R restarts.';
+        : 'Neon Rush: every mode is endless, and how long you last is what counts. Pop the shapes before they reach you; each kill heals a little. 10:00 is a major achievement. Hold to fire (infinite ammo). Your mouse is captured while you play; Esc frees it, R restarts.';
     $.pad.hidden = mode !== 'reaction';
     $.arena.hidden = mode !== 'targets';
     paintPad();

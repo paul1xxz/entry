@@ -795,7 +795,7 @@ function applyServiceTabs() {
     }
   };
   gate('loadStore', tabs.store, 'store', 'storeAt'); // Store: the storefront read
-  gate('loadMatches', tabs.matches, 'matches', 'matchesAt'); // Ranked history: the rating-changes read
+  // (Ranked history was removed in 1.1.0; its rating-changes read stays on: the top bar's session W–L uses it.)
 }
 
 /** A change in Settings → Tabs: whatever a turned-off tab was doing stops now. */
@@ -1150,7 +1150,7 @@ if (!app.requestSingleInstanceLock()) {
       // Remakes are read from here every time; they are never stored.
       recentGames.items = items.filter((m) => m && typeof m === 'object').map((m) => ({ id: m.id, at: m.at, map: m.map, mode: m.mode, remake: m.remake === true }));
     };
-    ipcMain.handle('matches', async (_e, page) => {
+    const matchesRead = async (page) => {
       if (!validPage(page)) return { ok: false, code: 'BAD_INPUT', message: 'Invalid page' };
       try {
         if (FIXTURES) return await fixtureList(page);
@@ -1160,8 +1160,9 @@ if (!app.requestSingleInstanceLock()) {
       } catch (err) {
         return failed(err);
       }
-    });
-    ipcMain.handle('match', async (_e, id) => {
+    };
+    ipcMain.handle('matches', (_e, page) => matchesRead(page));
+    const matchRead = async (id) => {
       if (!validMatchId(id)) return { ok: false, code: 'BAD_INPUT', message: 'Invalid match ID' };
       try {
         if (FIXTURES) return await fixtureMatch(id);
@@ -1169,7 +1170,8 @@ if (!app.requestSingleInstanceLock()) {
       } catch (err) {
         return failed(err);
       }
-    });
+    };
+    ipcMain.handle('match', (_e, id) => matchRead(id));
     // Copy a Riot ID / open a tracker.gg profile. The player is named by an opaque ref (a friend
     // or a player you have met) or by the Name#TAG the window already shows; a hidden player has
     // neither, so one can never be copied or opened.
@@ -1407,7 +1409,7 @@ if (!app.requestSingleInstanceLock()) {
       }
       await Promise.race([recentGames.loading, new Promise((resolve) => setTimeout(resolve, 4000))]);
     };
-    ipcMain.handle('dodgelog:get', async () => {
+    const dodgeLogRead = async () => {
       if (FIXTURES) {
         const v4 = fixture('sample-v4');
         return v4 && typeof v4.dodgeLog === 'function' ? v4.dodgeLog() : { ok: true, items: [], penalties: [], queueDelays: [], last10: null, checkedAt: Date.now() };
@@ -1426,7 +1428,8 @@ if (!app.requestSingleInstanceLock()) {
       const out = { ok: true, items, penalties: penalties || [], queueDelays, last10, lastLoss, checkedAt: penalties || queueDelays ? Date.now() : null };
       // No projected next penalty: there is no recent, credible public description of the escalation.
       return out;
-    });
+    };
+    ipcMain.handle('dodgelog:get', () => dodgeLogRead());
     ipcMain.handle('dodgelog:clear', () => {
       if (FIXTURES) {
         const v4 = fixture('sample-v4');

@@ -3,6 +3,17 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.1.0',
+    items: [
+      'Live match games: Snake, Anagram rush, Paper toss, Merge, Flap, Stack and Echo join Neon Rush, with a picker and best scores. Same rules: they close when the match loads.',
+      'Neon Rush is faster from the start. Kill popups are small and stay at the edge, and the gorilla now punches the screen. Noodle is gone.',
+      'Aim routines now lists only tier-1 pros (plus one big aim creator), with their current teams.',
+      'Nine more languages: Russian, Polish, Italian, Vietnamese, Thai, Indonesian, Traditional and Simplified Chinese, and Arabic (right to left).',
+      'Matches is now Career: click your rank in the top bar to open it on the Competitive tab. Ranked history has been removed.',
+      'The sidebar is now Play, Account, Practice, Review, Tools.',
+    ],
+  },
+  {
     version: '1.0.0',
     items: [
       'Scoutboard is now Entry. Your settings, accounts, replays and results came along from the old folder.',

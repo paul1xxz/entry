@@ -90,9 +90,6 @@ app.whenReady().then(async () => {
     await shot('07b-scoreboard-replay-saved');
   }
 
-  await nav('matches');
-  await shot('08-ranked-history');
-
   // Accounts: login lines, then one account's match history and a scoreboard from it
   await nav('accounts');
   await wait(700);
