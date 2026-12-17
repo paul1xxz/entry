@@ -12,15 +12,15 @@
   // Modes: Endless (the default), Switch (several tough targets at once), Track
   // (weaving comets that take many hits) and Micro (tiny shapes near your crosshair).
   //
-  // Noodle, the goofy bean in the middle (an original character), dances after every
-  // kill, a different dance each time. When your health runs out, a cartoon gorilla in
-  // boxing gloves charges in and bonks him (comic, no gore), then your time is shown.
+  // Kills get a small popup in a feed at the top-right edge (never over the crosshair).
+  // When your health runs out, a cartoon gorilla in boxing gloves (an original character)
+  // charges down the tunnel and punches the screen: cracked glass, K.O.! Then your time.
   //
   // Light: the one requestAnimationFrame loop runs only while a run (or the knockout)
   // is playing. Idle, paused or finished, one still picture is drawn and nothing ticks.
   // Safety: no full-screen flashes (hit effects are small and local); with
   // prefers-reduced-motion the tunnel is slower, does not twist, nothing shakes and the
-  // dances and the knockout are toned down.
+  // knockout is toned down (no lunge, the crack just appears).
 
   // ---------- pure parts (also loaded by test/rush.test.js under node) ----------
   const GAMES = ['endless', 'switch', 'track', 'micro'];
@@ -135,6 +135,8 @@
   }
 
   // ---------- one difficulty curve, tuned by simulation ----------
+  // 1.1.0: faster from the first second (more shapes, quicker, from the start; each one that
+  // reaches you hurts a little less early on), re-tuned so the milestones still hold.
   // Tuning (checked in test/rush.test.js with survivalSim): players are modelled by how long
   // they take to kill one shape (`kill`, s) and how cleanly (`clean`, share that land):
   //   beginner { kill 1.35, clean 0.85 } → about 0:40
@@ -147,7 +149,7 @@
   const HP_MAX = 100;
   const HEAL = 0.8;
   const MILESTONES = [60, 120, 300, 600];
-  const RATE = [[0, 0.75], [20, 0.95], [70, 1.2], [290, 1.62], [520, 2.0], [800, 2.6]];
+  const RATE = [[0, 1.15], [20, 1.22], [80, 1.3], [290, 1.62], [520, 2.0], [800, 2.6]];
   function anchored(A, x) {
     if (x <= A[0][0]) return A[0][1];
     for (let i = 1; i < A.length; i++) {
@@ -168,9 +170,9 @@
     return {
       rate,
       spawnMs: Math.round(1000 / rate),
-      speed: 1 + s / 900,
+      speed: 1.1 + s / 900,
       size: Math.max(0.55, 1 - s / 900),
-      escape: 9 + s / 75 + Math.max(0, s - 60) / 90,
+      escape: 5 + s / 75 + Math.max(0, s - 60) / 90,
       tough: s >= 120 ? Math.min(0.35, (s - 120) / 600) : 0,
     };
   }
@@ -178,9 +180,9 @@
   function switchAt(sec) {
     const s = Math.max(0, isNum(sec) ? sec : 0);
     return {
-      alive: Math.min(7, 3 + Math.floor(s / 50)),
+      alive: Math.min(7, 3 + Math.floor(s / 40)),
       hp: Math.min(7, 3 + Math.floor(s / 80)),
-      speed: 0.55 + s / 260,
+      speed: 0.7 + s / 240,
       weave: Math.min(14, 4 + s / 25),
       escape: 14 + s / 30,
       heal: 2,
@@ -189,8 +191,8 @@
   /** Track and Micro at `sec`: most alive at once, ms between shapes, speed (×), size (×), escape damage, heal per kill. */
   function modeAt(game, sec) {
     const s = Math.max(0, isNum(sec) ? sec : 0);
-    if (game === 'track') return { maxAlive: Math.min(6, 2 + Math.floor(s / 45)), spawnMs: Math.max(700, Math.round(1900 - s * 6)), speed: 1 + s / 300, size: 1, escape: 12 + s / 40, heal: 3 };
-    return { maxAlive: Math.min(5, 2 + Math.floor(s / 60)), spawnMs: Math.max(320, Math.round(700 - s * 2)), speed: 1 + s / 400, size: Math.max(0.6, 1 - s / 600), escape: 8 + s / 60, heal: 0.8 };
+    if (game === 'track') return { maxAlive: Math.min(6, 2 + Math.floor(s / 40)), spawnMs: Math.max(600, Math.round(1400 - s * 5)), speed: 1.15 + s / 300, size: 1, escape: 12 + s / 40, heal: 3 };
+    return { maxAlive: Math.min(5, 2 + Math.floor(s / 50)), spawnMs: Math.max(280, Math.round(540 - s * 1.6)), speed: 1.12 + s / 400, size: Math.max(0.6, 1 - s / 600), escape: 8 + s / 60, heal: 0.8 };
   }
   /** The milestone (s) crossed going from prev to now (seconds), or null. */
   function milestoneCrossed(prev, now) {
@@ -226,7 +228,7 @@
     return Math.round(t * 10) / 10;
   }
 
-  // ---------- kill feedback: popups, streak calls and one dance per kill ----------
+  // ---------- kill feedback: a small kill feed at the edge, streak calls ----------
   const KILL_WORDS = ['CLEAN!', 'POP!', 'NICE!', 'BOOM!', 'CRISP!', 'ZAP!', 'SNIPED!', 'BANG!', 'WOW!', 'SHEESH!', 'YOINK!', 'EZ!'];
   const MULTI_MS = 1200; // kills this close together make a double, triple...
   const STREAKS = { 10: 'ON FIRE', 25: 'UNSTOPPABLE', 50: 'LEGENDARY', 100: 'BEYOND' };
@@ -236,26 +238,74 @@
   const multiWord = (multi) => (multi >= 5 ? 'RAMPAGE!' : { 2: 'DOUBLE!', 3: 'TRIPLE!', 4: 'QUAD!' }[multi] || null);
   /** Kills in a row so far, counting this one, when it came `gapMs` after the last kill. */
   const multiAfter = (multi, gapMs) => (isNum(gapMs) && gapMs >= 0 && gapMs <= MULTI_MS ? (multi || 1) + 1 : 1);
-  // Noodle's dances (all original moves), one per kill, in turn.
-  const DANCE_LIST = ['wiggle', 'robot', 'twirl', 'bounce', 'noodle', 'point', 'chicken', 'shimmy', 'swim', 'kick', 'lasso', 'starjump'];
-  const DANCE_MS = 950;
-  /** The dance for the n-th kill (1-based): every kill gets the next one. */
-  const danceFor = (n) => DANCE_LIST[((((Math.floor(n) || 1) - 1) % DANCE_LIST.length) + DANCE_LIST.length) % DANCE_LIST.length];
-  // The knockout: the gorilla charges, winds up, bonks, then flexes. Shorter and calmer with reduced motion.
-  const KO_MS = 3000;
-  const KO_MS_CALM = 1600;
-  /** Which part of the knockout `ms` into it: 'charge' | 'windup' | 'bonk' | 'flex' | 'done'. */
+  // Kill popups: small, in a feed at the top-right edge, gone quickly.
+  const POP_MS = 650;
+  const POP_MAX = 4;
+  /**
+   * Where the kill feed's lines go on a W×H canvas: { x, y0, gap, size, right } (right-aligned at x).
+   * Always in the top-right corner, below the edge and clear of the centre (the crosshair).
+   */
+  function popLayout(W, H) {
+    const w = Math.max(200, isNum(W) ? W : 200);
+    const h = Math.max(150, isNum(H) ? H : 150);
+    const size = h < 420 ? 12 : 13;
+    return { x: w - 12, y0: 14 + size, gap: size + 9, size, right: true, maxY: 14 + size + (POP_MAX - 1) * (size + 9) };
+  }
+  /** Does the centre box (where you aim) stay clear of the feed? */
+  function popClearOfCentre(W, H) {
+    const L = popLayout(W, H);
+    const box = Math.min(W, H) * 0.18; // half the size of the aiming area around the crosshair
+    const left = L.x - 120; // the widest popup
+    return L.maxY + 6 < H / 2 - box || left > W / 2 + box;
+  }
+  // The knockout: the gorilla charges down the tunnel, winds up, punches the screen, and the
+  // glass cracks (K.O.!). Shorter and calmer with reduced motion.
+  const KO_MS = 2600;
+  const KO_MS_CALM = 1500;
+  /** Which part of the knockout `ms` into it: 'charge' | 'windup' | 'smash' | 'crack' | 'done'. */
   function koStage(ms, calm) {
     const total = calm ? KO_MS_CALM : KO_MS;
     const f = (isNum(ms) ? ms : 0) / total;
     if (f >= 1) return 'done';
-    if (f < 0.23) return 'charge';
-    if (f < 0.33) return 'windup';
-    if (f < 0.66) return 'bonk';
-    return 'flex';
+    if (f < 0.36) return 'charge';
+    if (f < 0.46) return 'windup';
+    if (f < 0.54) return 'smash';
+    return 'crack';
+  }
+  /** Cracked glass from an impact at (x, y): radial lines with jagged bends plus ring pieces. Deterministic for a seed. */
+  function crackLines(x, y, R, seed) {
+    let k = (Math.floor(seed) || 1) >>> 0;
+    const rnd = () => ((k = (k * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const lines = [];
+    const n = 11;
+    const spokes = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rnd() * 0.4;
+      const pts = [[x, y]];
+      let r = 0;
+      let aa = a;
+      while (r < R) {
+        r += R * (0.12 + rnd() * 0.14);
+        aa += (rnd() * 2 - 1) * 0.18;
+        pts.push([x + Math.cos(aa) * r, y + Math.sin(aa) * r]);
+      }
+      spokes.push(pts);
+      lines.push(pts);
+    }
+    for (const ring of [0.16, 0.34, 0.55]) {
+      for (let i = 0; i < n; i++) {
+        if (rnd() < 0.3) continue;
+        const A = spokes[i];
+        const B = spokes[(i + 1) % n];
+        const ia = Math.min(A.length - 1, Math.max(1, Math.round(ring * A.length)));
+        const ib = Math.min(B.length - 1, Math.max(1, Math.round(ring * B.length)));
+        lines.push([A[ia], [(A[ia][0] + B[ib][0]) / 2 + (rnd() * 2 - 1) * 6, (A[ia][1] + B[ib][1]) / 2 + (rnd() * 2 - 1) * 6], B[ib]]);
+      }
+    }
+    return lines;
   }
 
-  const Core = { GAMES, isEndless, HP_MAX, HEAL, MILESTONES, RATE, endlessAt, switchAt, modeAt, milestoneCrossed, fmtClock, fmtTimer, survivalSim, RULES, SHAPES, NEAR_Z, level, spawnEvery, spawnShape, shapeAt, hitShape, summarizeRush, KILL_WORDS, MULTI_MS, STREAKS, killWord, multiWord, multiAfter, DANCE_LIST, DANCE_MS, danceFor, KO_MS, KO_MS_CALM, koStage };
+  const Core = { GAMES, isEndless, HP_MAX, HEAL, MILESTONES, RATE, endlessAt, switchAt, modeAt, milestoneCrossed, fmtClock, fmtTimer, survivalSim, RULES, SHAPES, NEAR_Z, level, spawnEvery, spawnShape, shapeAt, hitShape, summarizeRush, KILL_WORDS, MULTI_MS, STREAKS, killWord, multiWord, multiAfter, POP_MS, POP_MAX, popLayout, popClearOfCentre, KO_MS, KO_MS_CALM, koStage, crackLines };
   if (typeof module === 'object' && module && module.exports) module.exports = Core;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
@@ -279,7 +329,7 @@
   const POP_COLS = ['#ffd166', '#2fd9ff', '#ff4d9d', '#b9ff5c', '#ffffff', '#c9a7ff'];
   const BEAT_MS = 469; // a steady 128 bpm pulse (visual only)
   const MAX_PARTS = 320;
-  const MAX_POPS = 24;
+  
 
   function mount(opts) {
     const { canvas, msg, arena, h } = opts;
@@ -329,7 +379,7 @@
         lastSec: 0,
         lastKillAt: null,
         koAt: 0,
-        bot: { move: 'idle', at: 0, until: Infinity, bump: 0 },
+        crack: null,
       };
     }
     g = fresh();
@@ -360,8 +410,7 @@
       stopLoop();
       g = fresh();
       g.phase = 'run';
-      g.nextSpawn = 250;
-      dance('wave', 900);
+      g.nextSpawn = 120;
       paint();
       grab();
       loop();
@@ -387,7 +436,7 @@
       grab();
       loop();
     }
-    /** Health ran out: the gorilla comes for Noodle, then the results. */
+    /** Health ran out: the gorilla comes for the screen, then the results. */
     function knockout() {
       g.phase = 'ko';
       g.firing = false;
@@ -403,7 +452,7 @@
         burst(P.x, P.y, palette()[s.hue % 3], 6, 140);
       }
       g.shapes = [];
-      g.bot = { move: 'ko', at: g.now, until: Infinity, bump: 0 };
+      g.pops = [];
       paint();
     }
     function finish() {
@@ -421,9 +470,6 @@
       stopLoop();
       release();
       g = fresh();
-    }
-    function dance(move, ms) {
-      g.bot = { move, at: g.now, until: g.now + (ms || DANCE_MS), bump: g.bot.bump };
     }
     function callout(text, opt) {
       g.callout = { text, at: g.now, bad: !!(opt && opt.bad), big: !!(opt && opt.big) };
@@ -449,14 +495,13 @@
       if (g.phase === 'ko') {
         g.travel += (dt / 1000) * (calm ? 2 : 4);
         const st = koStage(g.now - g.koAt, calm);
-        if (st === 'bonk' && !g.bonked) {
-          g.bonked = true;
+        if ((st === 'smash' || st === 'crack') && !g.crack) {
+          // the glove meets the glass a little off-centre
+          const ix = W * 0.52;
+          const iy = H * 0.5;
+          g.crack = { x: ix, y: iy, at: g.now, lines: crackLines(ix, iy, Math.hypot(W, H) * 0.75, Math.floor(g.koAt) + 7) };
           if (!calm) g.shake = 1;
-          burst(W / 2 - guySize() * 0.15, H - 6 - guySize() * 0.55, GOLD, calm ? 6 : 22, calm ? 160 : 380);
-        }
-        if (st === 'flex' && !g.flexed) {
-          g.flexed = true;
-          callout('K.O.!', { big: true, bad: true });
+          burst(ix, iy, '#ffffff', calm ? 6 : 26, calm ? 160 : 520);
         }
         if (st === 'done') finish();
         return;
@@ -497,12 +542,10 @@
         p.rot += p.vr * k;
       }
       g.rings = g.rings.filter((r) => g.now - r.at < (r.life || 420));
-      g.pops = g.pops.filter((p) => g.now - p.at < (p.life || 900));
+      g.pops = g.pops.filter((p) => g.now - p.at < POP_MS);
       g.marks = g.marks.filter((m) => g.now - m.at < 160);
-      if (g.callout && g.now - g.callout.at > (g.callout.big ? 1800 : 1100)) g.callout = null;
+      if (g.callout && g.now - g.callout.at > (g.callout.big ? 1400 : 800)) g.callout = null;
       g.shake = Math.max(0, g.shake - dt / 180);
-      g.bot.bump = Math.max(0, g.bot.bump - dt / 120);
-      if (g.phase === 'run' && g.bot.until <= g.now && g.bot.move !== 'aim') g.bot = { move: 'aim', at: g.now, until: Infinity, bump: 0 };
       // sparks rise around the crosshair on a hot streak
       if (!calm && g.phase === 'run' && tierOf(g.combo) >= 2 && Math.random() < 0.6) {
         const P = palette();
@@ -516,7 +559,6 @@
       g.hp = Math.max(0, g.hp - dmg);
       if (g.now - g.hurtAt > 350) {
         g.hurtAt = g.now; // the red edge shows at most about three times a second
-        if (g.hp > 0) dance('flinch', 420);
       }
       if (!reduced()) g.shake = Math.min(1, g.shake + 0.25);
     }
@@ -615,17 +657,14 @@
       burst(P.x, P.y, perfect ? GOLD : col, calm ? 8 : 20 + tierOf(g.combo) * 4, calm ? 220 : 420);
       if (!calm) confetti(P.x, P.y, 10);
       g.rings.push({ x: P.x, y: P.y, at: g.now, col: perfect ? GOLD : col, r0: Math.max(8, at.size * P.f) });
-      // the popup word
+      // the popup word, in the small kill feed at the edge
       const n = g.stats.pops;
-      g.pops.push({ x: P.x, y: P.y, text: killWord(n, perfect), at: g.now, col: perfect ? GOLD : POP_COLS[n % POP_COLS.length], tilt: ((n % 5) - 2) * 0.07, life: 900 });
-      if (g.pops.length > MAX_POPS) g.pops.splice(0, g.pops.length - MAX_POPS);
+      g.pops.push({ text: killWord(n, perfect), at: g.now, col: perfect ? GOLD : POP_COLS[n % POP_COLS.length] });
+      if (g.pops.length > POP_MAX) g.pops.splice(0, g.pops.length - POP_MAX);
       if (!calm) g.shake = Math.min(1, g.shake + (perfect ? 0.45 : 0.3));
       const mw = multiWord(g.multi);
       if (STREAKS[g.combo]) callout(STREAKS[g.combo], { big: true });
       else if (mw) callout(mw);
-      // and Noodle dances: the next dance in the list, every kill
-      dance(danceFor(n), DANCE_MS);
-      g.bot.bump = 1;
     }
 
     function burst(x, y, col, count, speed) {
@@ -744,13 +783,13 @@
       ctx.save();
       if (g.shake > 0 && !calm) ctx.translate((Math.random() * 2 - 1) * 6 * g.shake, (Math.random() * 2 - 1) * 6 * g.shake);
       drawTunnel(ctx, tier, calm);
-      drawGuy(ctx);
       const list = g.shapes.map((s) => ({ s, p: shapeAt(s, g.now) })).sort((a, b) => b.p.z - a.p.z);
       for (const { s, p } of list) drawShape(ctx, s, p);
       if (g.phase === 'ko' || (g.phase === 'done' && g.koAt)) drawGorilla(ctx);
       drawEffects(ctx);
-      drawPops(ctx, calm);
       ctx.restore();
+      if (g.phase === 'run' || g.phase === 'paused') drawPops(ctx, calm);
+      if (g.crack) drawCrack(ctx, calm);
       if (g.phase === 'run' || g.phase === 'paused') drawCrosshair(ctx);
       drawEdges(ctx);
       drawHud(ctx);
@@ -786,50 +825,82 @@
       ctx.globalAlpha = 1;
     }
 
-    function starburst(ctx, r, spikes, inner) {
-      ctx.beginPath();
-      for (let i = 0; i < spikes * 2; i++) {
-        const rr = i % 2 ? r * inner : r * (0.92 + ((i * 37) % 10) / 60);
-        const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
-        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.62);
-        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.62);
-      }
-      ctx.closePath();
-    }
-    /** Kill popups: a punchy word on a comic starburst that pops in, then floats up and fades. */
+    /** Kill popups: a small feed in the top-right corner (newest on top), each gone in POP_MS. Never near the crosshair. */
     function drawPops(ctx, calm) {
-      ctx.textAlign = 'center';
+      const L = popLayout(W, H);
+      ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      for (const p of g.pops) {
+      ctx.font = font(900, L.size);
+      const list = g.pops.slice().reverse();
+      list.forEach((p, i) => {
         const u = g.now - p.at;
-        const a = u / (p.life || 900);
-        const pop = calm ? 1 : u < 110 ? 0.4 + (u / 110) * 0.9 : u < 220 ? 1.3 - ((u - 110) / 110) * 0.3 : 1;
-        // up and to the right of the kill, so it never covers the streak call under the timer
-        const rise = calm ? a * 14 : 6 + a * 34;
-        const x = clamp(p.x + 92, 80, W - 80);
-        const y = clamp(p.y - 22 - rise, Math.max(165, H * 0.4), H - 40);
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(calm ? 0 : p.tilt);
-        ctx.scale(pop, pop);
-        ctx.globalAlpha = a < 0.6 ? 1 : Math.max(0, (1 - a) / 0.4);
-        ctx.font = font(900, 20);
+        const a = u / POP_MS;
+        const slide = calm ? 0 : Math.max(0, 1 - u / 90) * 14;
+        const y = L.y0 + i * L.gap - L.size / 2;
+        ctx.globalAlpha = a < 0.55 ? 1 : Math.max(0, (1 - a) / 0.45);
         const w = ctx.measureText(p.text).width;
-        ctx.fillStyle = 'rgba(20,8,32,0.86)';
-        ctx.strokeStyle = p.col;
-        ctx.lineWidth = 2;
-        starburst(ctx, w * 0.5 + 22, 11, 0.8);
+        ctx.fillStyle = 'rgba(20,8,32,0.72)';
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(L.x - w - 10 + slide, y - L.size / 2 - 4, w + 14, L.size + 8, 6);
+        else ctx.rect(L.x - w - 10 + slide, y - L.size / 2 - 4, w + 14, L.size + 8);
         ctx.fill();
-        ctx.stroke();
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = '#140820';
-        ctx.lineJoin = 'round';
-        ctx.strokeText(p.text, 0, 1);
         ctx.fillStyle = p.col;
-        ctx.fillText(p.text, 0, 1);
-        ctx.restore();
-      }
+        ctx.fillText(p.text, L.x - 3 + slide, y + 0.5);
+      });
       ctx.globalAlpha = 1;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    /** The punched screen: cracked glass from the impact, a dim wash and a big K.O.! */
+    function drawCrack(ctx, calm) {
+      const c = g.crack;
+      const u = g.phase === 'done' ? 9999 : g.now - c.at;
+      const grow = calm ? 1 : clamp(u / 160, 0, 1);
+      ctx.save();
+      ctx.fillStyle = `rgba(10,4,18,${0.32 * grow})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (const pass of [0, 1]) {
+        ctx.strokeStyle = pass ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.45)';
+        ctx.lineWidth = pass ? 1.4 : 3.2;
+        for (const line of c.lines) {
+          ctx.beginPath();
+          const n = Math.max(2, Math.ceil(line.length * grow));
+          for (let i = 0; i < n; i++) {
+            const [x, y] = line[i];
+            if (i === 0) ctx.moveTo(x + pass * 0.5, y + pass * 0.5);
+            else ctx.lineTo(x + pass * 0.5, y + pass * 0.5);
+          }
+          ctx.stroke();
+        }
+      }
+      // the shattered spot where the glove landed
+      const hole = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 40);
+      hole.addColorStop(0, 'rgba(255,255,255,0.7)');
+      hole.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = hole;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 40, 0, Math.PI * 2);
+      ctx.fill();
+      if (g.phase !== 'done') {
+        const a = clamp((u - 120) / 200, 0, 1);
+        const sc = calm ? 1 : 1 + Math.max(0, 0.35 - a * 0.35);
+        ctx.translate(W / 2, H * 0.26);
+        ctx.scale(sc, sc);
+        ctx.rotate(calm ? 0 : -0.06);
+        ctx.globalAlpha = a;
+        ctx.font = font(900, clamp(Math.round(H * 0.16), 40, 92));
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = '#140820';
+        ctx.strokeText('K.O.!', 0, 0);
+        ctx.fillStyle = GOLD;
+        ctx.fillText('K.O.!', 0, 0);
+      }
+      ctx.restore();
       ctx.textBaseline = 'alphabetic';
     }
 
@@ -974,677 +1045,129 @@
       }
     }
 
-    // ---------- Noodle: the goofy bean in the middle (original design, procedural moves) ----------
-    // Arm angles: 0 points straight up, positive turns toward the right, ±π hangs down.
-    // Leg angles: 0 points straight down, positive puts the foot to the right.
-    const guySize = () => clamp(H * 0.36, 80, 210);
-    const REST = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, armL: -2.75, armR: 2.75, bendL: -0.5, bendR: 0.5, legL: -0.12, legR: 0.12, eyes: 'open', mouth: 'grin', brow: 0, look: null };
-    function pose(move, T, k, calm) {
-      const p = Object.assign({}, REST);
-      const s = (f, ph) => Math.sin(T * f + (ph || 0));
-      switch (move) {
-        case 'idle':
-          p.dy = s(3) * 2 * k;
-          p.armR = 0.5 + s(6) * 0.35;
-          p.bendR = 0.3;
-          p.eyes = 'happy';
-          break;
-        case 'wave':
-          p.armR = 0.4 + s(14) * 0.45;
-          p.bendR = 0.2;
-          p.eyes = 'happy';
-          p.brow = 1;
-          break;
-        case 'flinch':
-          p.dx = -5 * Math.max(0, 1 - T * 2.4) * k;
-          p.rot = -0.12 * Math.max(0, 1 - T * 2.4);
-          p.eyes = 'shut';
-          p.mouth = 'o';
-          p.armL = -2.2;
-          p.armR = 2.2;
-          break;
-        case 'wiggle':
-          p.dx = s(16) * 8 * k;
-          p.rot = s(16) * 0.14 * k;
-          p.armL = -0.4 + s(16) * 0.4;
-          p.armR = 0.4 + s(16) * 0.4;
-          p.legL = -0.2 + s(16) * 0.15 * k;
-          p.legR = 0.2 + s(16) * 0.15 * k;
-          p.eyes = 'happy';
-          break;
-        case 'robot': {
-          const st = Math.floor(T * 6) % 4;
-          p.armL = [-1.57, -1.57, -0.15, -2.9][st];
-          p.armR = [1.57, 0.15, 1.57, 2.9][st];
-          p.bendL = 0;
-          p.bendR = 0;
-          p.dx = [0, 3, 0, -3][st] * k;
-          p.eyes = 'wide';
-          p.mouth = 'flat';
-          break;
-        }
-        case 'twirl':
-          p.sx = calm ? 1 : Math.cos(T * 13);
-          p.dy = -Math.abs(s(6.5)) * 8 * k;
-          p.armL = -1.35;
-          p.armR = 1.35;
-          p.eyes = 'happy';
-          break;
-        case 'bounce': {
-          const up = Math.abs(s(9));
-          p.dy = -up * 26 * k;
-          p.sy = 1 + (0.5 - up) * 0.12 * k;
-          p.sx = 2 - p.sy;
-          p.armL = -0.3;
-          p.armR = 0.3;
-          p.legL = -0.1 - up * 0.35;
-          p.legR = 0.1 + up * 0.35;
-          p.eyes = 'star';
-          p.mouth = 'o';
-          break;
-        }
-        case 'noodle':
-          p.armL = -1.6 + s(11) * 1.1 * k;
-          p.armR = 1.6 + s(11, 2) * 1.1 * k;
-          p.bendL = s(7) * 1.6;
-          p.bendR = s(7, 1.5) * 1.6;
-          p.rot = s(5.5) * 0.1 * k;
-          p.legL = -0.12 + s(11, 1) * 0.2 * k;
-          p.legR = 0.12 + s(11, 3) * 0.2 * k;
-          p.eyes = 'wide';
-          p.mouth = 'o';
-          break;
-        case 'point': {
-          const up = Math.floor(T * 3.4) % 2 === 0;
-          p.armR = up ? 0.55 : 2.4;
-          p.bendR = 0;
-          p.armL = -2.3;
-          p.bendL = -1.4;
-          p.dx = (up ? 4 : -4) * k;
-          p.rot = (up ? -0.08 : 0.08) * k;
-          p.legR = up ? 0.35 : 0.12;
-          p.eyes = 'happy';
-          p.brow = 1;
-          break;
-        }
-        case 'chicken':
-          p.armL = -2.0 + s(18) * 0.35;
-          p.armR = 2.0 - s(18) * 0.35;
-          p.bendL = -1.7;
-          p.bendR = 1.7;
-          p.dy = s(18) * 2 * k;
-          p.dx = s(6) * 5 * k;
-          p.mouth = 'o';
-          p.brow = 1;
-          break;
-        case 'shimmy':
-          p.dx = s(40) * 3 * k;
-          p.rot = s(40) * 0.04 * k;
-          p.armL = -1.9 + s(40) * 0.15;
-          p.armR = 1.9 + s(40, 1) * 0.15;
-          p.eyes = 'happy';
-          break;
-        case 'swim':
-          p.armL = -1.57 + s(9) * 1.2 * k;
-          p.armR = 1.57 + s(9, Math.PI) * 1.2 * k;
-          p.rot = s(4.5) * 0.08 * k;
-          p.mouth = 'smile';
-          break;
-        case 'kick': {
-          const side = Math.floor(T * 4) % 2;
-          p.legL = side ? -0.95 * Math.max(k, 0.5) : -0.1;
-          p.legR = side ? 0.1 : 0.95 * Math.max(k, 0.5);
-          p.armL = side ? -0.6 : -2.6;
-          p.armR = side ? 2.6 : 0.6;
-          p.dy = -3;
-          p.eyes = 'happy';
-          p.mouth = 'o';
-          break;
-        }
-        case 'lasso':
-          p.armR = 0.15 + s(14) * 0.6 * k;
-          p.bendR = s(14, 1) * 0.8;
-          p.armL = -2.3;
-          p.bendL = -1.4;
-          p.dx = s(7) * 6 * k;
-          p.eyes = 'happy';
-          p.brow = 1;
-          break;
-        case 'starjump': {
-          const o = (s(10) + 1) / 2;
-          p.armL = -(2.8 - o * 2.3);
-          p.armR = 2.8 - o * 2.3;
-          p.legL = -(0.08 + o * 0.45);
-          p.legR = 0.08 + o * 0.45;
-          p.dy = -o * 14 * k;
-          p.eyes = 'happy';
-          break;
-        }
-        default:
-          // between kills: bopping to the beat, eyes on the action
-          p.dy = -beat() * 4;
-          p.armL = -2.7 + s(4) * 0.08;
-          p.armR = 2.7 - s(4) * 0.08;
-          p.look = { x: clamp(g.yaw / YAW_MAX, -1, 1), y: -0.8 };
-      }
-      return p;
-    }
-
-    function drawGuy(ctx) {
-      const S = guySize();
-      const calm = reduced();
-      const k = calm ? 0.35 : 1;
-      const b = g.bot;
-      const T = Math.max(0, g.now - b.at) / 1000;
-      let baseX = W / 2;
-      const ground = H - 6;
-      let p;
-      let lift = 0;
-      let flip = 0;
-      let stars = false;
-      if (g.phase === 'idle') p = pose('idle', 0.3, k, calm);
-      else if (b.move === 'ko') {
-        // the knockout: scared while the gorilla charges, then bonked away, then flat out
-        const u = g.now - g.koAt;
-        const total = calm ? KO_MS_CALM : KO_MS;
-        const st = koStage(u, calm);
-        p = Object.assign({}, REST);
-        if (st === 'charge' || st === 'windup') {
-          p.eyes = 'wide';
-          p.mouth = 'o';
-          p.armL = -0.5;
-          p.armR = 0.5;
-          p.brow = 1;
-          p.dx = calm ? 0 : Math.sin(u / 18) * 1.5;
-          p.look = { x: -1, y: 0 };
-        } else {
-          const t0 = total * 0.33;
-          const fl = clamp((u - t0) / (total * 0.33), 0, 1);
-          p.eyes = 'x';
-          p.mouth = 'wavy';
-          p.armL = -1.9;
-          p.armR = 1.9;
-          p.legL = -0.3;
-          p.legR = 0.4;
-          if (calm) {
-            flip = Math.PI / 2 * Math.min(1, fl * 2);
-            baseX += S * 0.15 * Math.min(1, fl * 2);
-          } else {
-            baseX += fl * S * 0.95;
-            lift = Math.sin(fl * Math.PI) * S * 0.85;
-            flip = fl * (Math.PI * 2 + Math.PI / 2);
-          }
-          stars = st === 'flex' || (g.phase === 'done');
-        }
-      } else if (g.phase === 'done') {
-        p = pose('idle', 0, k, calm);
-      } else p = pose(b.move, T, k, calm);
-      if (g.phase === 'done' && g.koAt) {
-        // the results show him where he landed
-        p = Object.assign({}, REST, { eyes: 'x', mouth: 'wavy', armL: -1.9, armR: 1.9, legL: -0.3, legR: 0.4 });
-        baseX = W / 2 + (calm ? S * 0.15 : S * 0.95);
-        flip = Math.PI / 2;
-        stars = true;
-      }
-      const lying = Math.sin(flip) * S * 0.2; // keeps him on the floor when he lies down
-      // shadow (it stays on the floor when he flies)
-      const flat = lift ? 0 : Math.abs(Math.sin(flip));
-      ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(baseX + S * 0.45 * flat, ground - 2, S * (0.26 + 0.26 * flat) * (1 - Math.min(0.6, lift / S)), S * 0.05, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(baseX + p.dx, ground + p.dy - lift - lying);
-      ctx.rotate(p.rot + flip);
-      ctx.scale(p.sx, p.sy);
-      drawNoodle(ctx, S, p, T);
-      ctx.restore();
-      if (stars) {
-        // dizzy stars over his head
-        const hx = baseX + S * 0.66;
-        const hy = ground - S * 0.32;
-        for (let i = 0; i < 3; i++) {
-          const a = (g.now / (calm ? 900 : 380)) + (i * Math.PI * 2) / 3;
-          ctx.save();
-          ctx.translate(hx + Math.cos(a) * S * 0.16, hy + Math.sin(a) * S * 0.05);
-          ctx.fillStyle = GOLD;
-          polygon(ctx, 5, S * 0.05, a, 0.45);
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-      // musical notes while dancing
-      if (!calm && g.phase === 'run' && DANCE_LIST.includes(b.move)) {
-        ctx.fillStyle = PAL[2];
-        ctx.font = font(700, Math.round(S * 0.14));
-        ctx.textAlign = 'center';
-        for (let i = 0; i < 2; i++) {
-          const ph = (T * 1.2 + i * 0.5) % 1;
-          ctx.globalAlpha = 1 - ph;
-          ctx.fillText(i ? '♫' : '♪', baseX + (i ? 1 : -1) * S * (0.3 + ph * 0.08), ground - S * (0.9 + ph * 0.35));
-        }
-        ctx.globalAlpha = 1;
-      }
-    }
-
-    /** Draws Noodle with his feet at (0, 0). */
-    function drawNoodle(ctx, S, p, T) {
-      const bodyCol = '#ff5fa8';
-      const limb = '#c2185b';
-      const bw = S * 0.21;
-      const cy = -S * 0.5;
-      // legs and sneakers
-      ctx.lineCap = 'round';
-      for (const side of [-1, 1]) {
-        const a = side < 0 ? p.legL : p.legR;
-        const hx = side * S * 0.08;
-        const hy = -S * 0.21;
-        const L = S * 0.19;
-        const fx = hx + Math.sin(a) * L;
-        const fy = hy + Math.cos(a) * L;
-        ctx.strokeStyle = limb;
-        ctx.lineWidth = S * 0.045;
-        ctx.beginPath();
-        ctx.moveTo(hx, hy);
-        ctx.quadraticCurveTo(hx + side * S * 0.03, (hy + fy) / 2, fx, fy);
-        ctx.stroke();
-        ctx.save();
-        ctx.translate(fx + side * S * 0.025, fy - S * 0.005);
-        ctx.rotate(a * 0.5);
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, S * 0.075, S * 0.038, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#2fd9ff';
-        ctx.fillRect(-S * 0.06, -S * 0.005, S * 0.12, S * 0.014);
-        ctx.fillStyle = '#7a1250';
-        ctx.fillRect(-S * 0.075, S * 0.022, S * 0.15, S * 0.014);
-        ctx.restore();
-      }
-      // arms: bendy noodles with big white mitts
-      const arm = (side, a, bend) => {
-        const sx = side * bw * 0.92;
-        const sy = cy + S * 0.02;
-        const L = S * 0.27;
-        const hx = sx + Math.sin(a) * L;
-        const hy = sy - Math.cos(a) * L;
-        const mx = (sx + hx) / 2 + Math.cos(a) * bend * L * 0.3;
-        const my = (sy + hy) / 2 + Math.sin(a) * bend * L * 0.3;
-        ctx.strokeStyle = limb;
-        ctx.lineWidth = S * 0.045;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.quadraticCurveTo(mx, my, hx, hy);
-        ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#3a0a24';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(hx, hy, S * 0.045, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      };
-      arm(-1, p.armL, p.bendL);
-      arm(1, p.armR, p.bendR);
-      // the bean
-      const bodyG = ctx.createRadialGradient(-bw * 0.4, cy - S * 0.14, S * 0.02, 0, cy, S * 0.34);
-      bodyG.addColorStop(0, '#ffb3d6');
-      bodyG.addColorStop(0.55, bodyCol);
-      bodyG.addColorStop(1, '#d81b72');
-      ctx.fillStyle = bodyG;
-      ctx.beginPath();
-      ctx.ellipse(0, cy, bw, S * 0.31, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#7a1250';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      // belly
-      ctx.fillStyle = 'rgba(255,214,234,0.55)';
-      ctx.beginPath();
-      ctx.ellipse(0, cy + S * 0.14, S * 0.13, S * 0.11, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // sweatband (clipped to the bean) with a little bolt
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(0, cy, bw, S * 0.31, 0, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.fillStyle = '#2fd9ff';
-      ctx.fillRect(-bw, cy - S * 0.245, bw * 2, S * 0.05);
-      ctx.fillStyle = GOLD;
-      ctx.beginPath();
-      const bx = S * 0.1;
-      const by = cy - S * 0.22;
-      ctx.moveTo(bx - S * 0.012, by - S * 0.022);
-      ctx.lineTo(bx + S * 0.016, by - S * 0.022);
-      ctx.lineTo(bx + S * 0.002, by - S * 0.002);
-      ctx.lineTo(bx + S * 0.018, by - S * 0.002);
-      ctx.lineTo(bx - S * 0.014, by + S * 0.026);
-      ctx.lineTo(bx - S * 0.002, by + S * 0.004);
-      ctx.lineTo(bx - S * 0.018, by + S * 0.004);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-      // one springy curl of hair on top
-      const wob = Math.sin(g.now / 140) * S * 0.02;
-      ctx.strokeStyle = '#5b2a7a';
-      ctx.lineWidth = S * 0.028;
-      ctx.beginPath();
-      ctx.moveTo(S * 0.01, cy - S * 0.3);
-      ctx.bezierCurveTo(S * 0.06 + wob, cy - S * 0.42, -S * 0.08 + wob, cy - S * 0.46, -S * 0.04 + wob, cy - S * 0.38);
-      ctx.bezierCurveTo(-S * 0.01 + wob, cy - S * 0.34, S * 0.04 + wob, cy - S * 0.39, S * 0.02 + wob, cy - S * 0.41);
-      ctx.stroke();
-      // cheeks
-      ctx.fillStyle = 'rgba(255,140,190,0.7)';
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.ellipse(side * S * 0.13, cy - S * 0.04, S * 0.03, S * 0.018, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // eyes: one big, one smaller (googly)
-      const look = p.look || { x: Math.sin(T * 9) * 0.5, y: -0.3 };
-      const eyesAt = [[-S * 0.075, cy - S * 0.1, S * 0.068], [S * 0.08, cy - S * 0.115, S * 0.054]];
-      for (const [ex, ey, er] of eyesAt) {
-        ctx.lineWidth = Math.max(1.5, S * 0.012);
-        ctx.strokeStyle = '#2a0a1e';
-        if (p.eyes === 'happy') {
-          ctx.beginPath();
-          ctx.arc(ex, ey + er * 0.35, er * 0.7, Math.PI * 1.1, Math.PI * 1.9);
-          ctx.lineWidth = S * 0.02;
-          ctx.stroke();
-          continue;
-        }
-        if (p.eyes === 'shut') {
-          ctx.beginPath();
-          ctx.moveTo(ex - er * 0.7, ey);
-          ctx.lineTo(ex + er * 0.7, ey);
-          ctx.lineWidth = S * 0.02;
-          ctx.stroke();
-          continue;
-        }
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(ex, ey, er * (p.eyes === 'wide' ? 1.15 : 1), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        if (p.eyes === 'x') {
-          ctx.beginPath();
-          ctx.lineWidth = S * 0.016;
-          ctx.moveTo(ex - er * 0.5, ey - er * 0.5);
-          ctx.lineTo(ex + er * 0.5, ey + er * 0.5);
-          ctx.moveTo(ex + er * 0.5, ey - er * 0.5);
-          ctx.lineTo(ex - er * 0.5, ey + er * 0.5);
-          ctx.stroke();
-        } else if (p.eyes === 'star') {
-          ctx.fillStyle = GOLD;
-          ctx.save();
-          ctx.translate(ex, ey);
-          polygon(ctx, 5, er * 0.75, 0, 0.45);
-          ctx.fill();
-          ctx.restore();
-        } else {
-          const pr = er * (p.eyes === 'wide' ? 0.32 : 0.45);
-          ctx.fillStyle = '#1a0612';
-          ctx.beginPath();
-          ctx.arc(ex + look.x * (er - pr) * 0.8, ey + look.y * (er - pr) * 0.8, pr, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(ex + look.x * (er - pr) * 0.8 - pr * 0.35, ey + look.y * (er - pr) * 0.8 - pr * 0.35, pr * 0.3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      // brows
-      ctx.strokeStyle = '#5b2a7a';
-      ctx.lineWidth = S * 0.018;
-      const br = p.brow ? S * 0.025 : 0;
-      ctx.beginPath();
-      ctx.moveTo(-S * 0.12, cy - S * 0.18 - br);
-      ctx.lineTo(-S * 0.04, cy - S * 0.195 - br);
-      ctx.moveTo(S * 0.045, cy - S * 0.2 - br);
-      ctx.lineTo(S * 0.115, cy - S * 0.185 - br);
-      ctx.stroke();
-      // mouth
-      const my = cy + S * 0.01;
-      ctx.lineWidth = S * 0.014;
-      ctx.strokeStyle = '#2a0a1e';
-      if (p.mouth === 'grin') {
-        ctx.fillStyle = '#3a0a24';
-        ctx.beginPath();
-        ctx.moveTo(-S * 0.1, my - S * 0.01);
-        ctx.quadraticCurveTo(0, my + S * 0.015, S * 0.1, my - S * 0.02);
-        ctx.quadraticCurveTo(S * 0.06, my + S * 0.11, -S * 0.01, my + S * 0.1);
-        ctx.quadraticCurveTo(-S * 0.08, my + S * 0.09, -S * 0.1, my - S * 0.01);
-        ctx.fill();
-        ctx.fillStyle = '#ff8fb8';
-        ctx.beginPath();
-        ctx.ellipse(S * 0.01, my + S * 0.075, S * 0.045, S * 0.022, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-S * 0.03, my - S * 0.002, S * 0.03, S * 0.035);
-      } else if (p.mouth === 'o') {
-        ctx.fillStyle = '#3a0a24';
-        ctx.beginPath();
-        ctx.ellipse(0, my + S * 0.04, S * 0.035, S * 0.045, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.mouth === 'smile') {
-        ctx.beginPath();
-        ctx.arc(0, my, S * 0.07, 0.2, Math.PI - 0.2);
-        ctx.stroke();
-      } else if (p.mouth === 'flat') {
-        ctx.beginPath();
-        ctx.moveTo(-S * 0.06, my + S * 0.04);
-        ctx.lineTo(S * 0.06, my + S * 0.04);
-        ctx.stroke();
-      } else {
-        ctx.beginPath();
-        for (let i = 0; i <= 6; i++) {
-          const x = -S * 0.07 + (i * S * 0.14) / 6;
-          const y = my + S * 0.04 + (i % 2 ? -1 : 1) * S * 0.012;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-    }
-
     // ---------- the gorilla: an original cartoon bruiser in pink boxing gloves ----------
+    // He runs at you down the tunnel (front view), pulls back a glove and punches the screen.
     function drawGorilla(ctx) {
-      const S = guySize();
-      const G = S * 1.2;
       const calm = reduced();
       const total = calm ? KO_MS_CALM : KO_MS;
       const u = g.phase === 'done' ? total : g.now - g.koAt;
-      const st = g.phase === 'done' ? 'flex' : koStage(u, calm);
-      const ground = H - 6;
-      const endX = W / 2 - S * 0.2 - G * 0.5;
-      const cf = clamp(u / (total * 0.23), 0, 1);
-      const ease = 1 - (1 - cf) * (1 - cf);
-      const x = calm ? endX : -G * 0.6 + (endX + G * 0.6) * ease;
+      const st = g.phase === 'done' ? 'crack' : koStage(u, calm);
       const T = u / 1000;
-      let lean = 0;
-      let dy = 0;
-      let front = { a: 2.2, len: 0.36 }; // arm angle (0 up, + toward the right) and reach
-      let back = { a: 2.4, len: 0.32 };
-      let roar = false;
-      let legSwing = 0;
-      if (st === 'charge' && !calm) {
-        lean = 0.18;
-        dy = -Math.abs(Math.sin(T * 20)) * G * 0.04;
-        front.a = 2.1 + Math.sin(T * 20) * 0.7;
-        back.a = 2.1 - Math.sin(T * 20) * 0.7;
-        legSwing = Math.sin(T * 20) * 0.5;
-      } else if (st === 'windup' || (st === 'charge' && calm)) {
-        lean = -0.12;
-        front = { a: -2.3, len: 0.3 };
-        back.a = 1.8;
-        roar = true;
-      } else if (st === 'bonk') {
-        const pf = clamp((u - total * 0.33) / 90, 0, 1);
-        lean = 0.15 * pf;
-        front = { a: 1.45, len: 0.3 + 0.14 * pf };
-        back.a = 2.0;
-        roar = true;
-      } else {
-        // flex: both gloves up, pumping in turn
-        const beatL = calm ? 0 : Math.sin(T * 12);
-        front = { a: 0.35 + beatL * 0.25, len: 0.34 };
-        back = { a: -0.45 + beatL * 0.25, len: 0.34 };
-        roar = true;
-        dy = calm ? 0 : -Math.abs(Math.sin(T * 7)) * G * 0.02;
-      }
-      ctx.save();
-      ctx.translate(x, ground + dy);
-      // shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(0, -2, G * 0.34, G * 0.05, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // legs
+      const base = Math.min(W, H);
+      // charge: from far down the tunnel to filling the screen
+      const cf = calm ? 1 : clamp(u / (total * 0.36), 0, 1);
+      const G = base * (0.12 + 0.88 * cf * cf);
+      const cx = W / 2 + (calm ? 0 : Math.sin(T * 18) * G * 0.03 * (1 - cf));
+      const cy = H / 2 + G * 0.35 - (calm ? 0 : Math.abs(Math.sin(T * 18)) * G * 0.04);
       const fur = '#3b3346';
       const furDark = '#2a2433';
-      ctx.lineCap = 'round';
-      for (const side of [-1, 1]) {
-        const a = side * legSwing;
-        ctx.strokeStyle = furDark;
-        ctx.lineWidth = G * 0.12;
-        ctx.beginPath();
-        ctx.moveTo(side * G * 0.1, -G * 0.22);
-        ctx.lineTo(side * G * 0.12 + Math.sin(a) * G * 0.12, -G * 0.05);
-        ctx.stroke();
-        ctx.fillStyle = '#6e6280';
-        ctx.beginPath();
-        ctx.ellipse(side * G * 0.12 + Math.sin(a) * G * 0.12 + G * 0.03, -G * 0.03, G * 0.08, G * 0.035, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.rotate(lean);
-      const shoulderY = -G * 0.6;
-      const glove = (sx, arm, behind) => {
-        const hx = sx + Math.sin(arm.a) * G * arm.len;
-        const hy = shoulderY - Math.cos(arm.a) * G * arm.len;
-        ctx.strokeStyle = behind ? furDark : fur;
-        ctx.lineWidth = G * 0.13;
-        ctx.beginPath();
-        ctx.moveTo(sx, shoulderY);
-        ctx.lineTo(hx, hy);
-        ctx.stroke();
-        // cuff and glove
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(hx, hy, G * 0.07, 0, Math.PI * 2);
-        ctx.fill();
-        const gx = hx + Math.sin(arm.a) * G * 0.05;
-        const gy = hy - Math.cos(arm.a) * G * 0.05;
-        const gg = ctx.createRadialGradient(gx - G * 0.03, gy - G * 0.03, G * 0.01, gx, gy, G * 0.1);
-        gg.addColorStop(0, '#ff9cc8');
-        gg.addColorStop(1, behind ? '#b0125f' : '#e83e8c');
-        ctx.fillStyle = gg;
-        ctx.beginPath();
-        ctx.arc(gx, gy, G * 0.095, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#5a0630';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        return { x: gx, y: gy };
-      };
-      glove(-G * 0.12, back, true);
-      // torso
+      ctx.save();
+      if (st === 'crack') ctx.globalAlpha = calm ? 0.8 : 0.85;
+      ctx.translate(cx, cy);
+      // shoulders and chest
       ctx.fillStyle = fur;
       ctx.beginPath();
-      ctx.ellipse(0, -G * 0.45, G * 0.28, G * 0.28, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, G * 0.05, G * 0.55, G * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#7d6f8c';
       ctx.beginPath();
-      ctx.ellipse(G * 0.07, -G * 0.42, G * 0.16, G * 0.19, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, G * 0.12, G * 0.3, G * 0.26, 0, 0, Math.PI * 2);
       ctx.fill();
       // head
-      const hx = G * 0.12;
-      const hy = -G * 0.8;
+      const hy = -G * 0.38;
       ctx.fillStyle = fur;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(s * G * 0.22, hy + G * 0.02, G * 0.07, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.beginPath();
-      ctx.arc(hx - G * 0.13, hy + G * 0.01, G * 0.045, 0, Math.PI * 2); // ear
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(hx, hy, G * 0.16, G * 0.15, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, hy, G * 0.24, G * 0.22, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#b9a7cc';
       ctx.beginPath();
-      ctx.ellipse(hx + G * 0.06, hy + G * 0.035, G * 0.11, G * 0.09, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, hy + G * 0.07, G * 0.16, G * 0.12, 0, 0, Math.PI * 2);
       ctx.fill();
-      // pink headband, to match
+      // pink headband
       ctx.fillStyle = '#ff4d9d';
-      ctx.beginPath();
-      ctx.ellipse(hx, hy - G * 0.075, G * 0.155, G * 0.03, 0, Math.PI, Math.PI * 2);
-      ctx.rect(hx - G * 0.155, hy - G * 0.08, G * 0.31, G * 0.028);
-      ctx.fill();
-      // grumpy brow and eyes
+      ctx.fillRect(-G * 0.235, hy - G * 0.13, G * 0.47, G * 0.05);
+      // grumpy brow, eyes, nostrils, roar
       ctx.fillStyle = furDark;
       ctx.beginPath();
-      ctx.ellipse(hx + G * 0.05, hy - G * 0.03, G * 0.11, G * 0.03, -0.12, 0, Math.PI * 2);
+      ctx.ellipse(0, hy - G * 0.045, G * 0.17, G * 0.035, 0, 0, Math.PI * 2);
       ctx.fill();
-      for (const ex of [hx + G * 0.015, hx + G * 0.09]) {
+      for (const s of [-1, 1]) {
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(ex, hy - G * 0.005, G * 0.022, 0, Math.PI * 2);
+        ctx.arc(s * G * 0.07, hy - G * 0.005, G * 0.03, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#120a18';
         ctx.beginPath();
-        ctx.arc(ex + G * 0.008, hy - G * 0.002, G * 0.011, 0, Math.PI * 2);
+        ctx.arc(s * G * 0.065, hy, G * 0.015, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = furDark;
+        ctx.beginPath();
+        ctx.arc(s * G * 0.025, hy + G * 0.05, G * 0.012, 0, Math.PI * 2);
         ctx.fill();
       }
-      // nostrils and mouth
-      ctx.fillStyle = '#2a2433';
-      for (const nx of [hx + G * 0.07, hx + G * 0.11]) {
+      ctx.fillStyle = '#3a0a24';
+      ctx.beginPath();
+      ctx.ellipse(0, hy + G * 0.115, G * 0.07, st === 'charge' ? G * 0.025 : G * 0.04, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-G * 0.05, hy + G * 0.09, G * 0.1, G * 0.014);
+      // gloves: pumping while he runs, one pulled back on the windup, one huge in your face on the smash
+      const glove = (x, y, r) => {
+        const gg = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+        gg.addColorStop(0, '#ff9cc8');
+        gg.addColorStop(1, '#e83e8c');
+        ctx.fillStyle = gg;
         ctx.beginPath();
-        ctx.arc(nx, hy + G * 0.035, G * 0.01, 0, Math.PI * 2);
+        ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
-      }
-      if (roar) {
-        ctx.fillStyle = '#3a0a24';
-        ctx.beginPath();
-        ctx.ellipse(hx + G * 0.09, hy + G * 0.085, G * 0.045, G * 0.03, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.strokeStyle = '#5a0630';
+        ctx.lineWidth = Math.max(2, r * 0.06);
+        ctx.stroke();
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(hx + G * 0.055, hy + G * 0.058, G * 0.07, G * 0.012);
+        ctx.fillRect(x - r * 0.55, y + r * 0.72, r * 1.1, r * 0.3);
+      };
+      const pump = calm ? 0 : Math.sin(T * 18);
+      if (st === 'charge') {
+        glove(-G * 0.48, -G * 0.02 + pump * G * 0.08, G * 0.15);
+        glove(G * 0.48, -G * 0.02 - pump * G * 0.08, G * 0.15);
+      } else if (st === 'windup') {
+        glove(-G * 0.42, G * 0.0, G * 0.16);
+        glove(G * 0.62, -G * 0.28, G * 0.14);
       } else {
-        ctx.strokeStyle = '#2a2433';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(hx + G * 0.05, hy + G * 0.085);
-        ctx.lineTo(hx + G * 0.13, hy + G * 0.075);
-        ctx.stroke();
+        glove(-G * 0.45, G * 0.02, G * 0.16);
+        glove(G * 0.5, -G * 0.08, G * 0.15);
       }
-      const hit = glove(G * 0.14, front, false);
       ctx.restore();
-      // BONK! where the glove lands
-      if (st === 'bonk' && u - total * 0.33 < (calm ? 500 : 650)) {
-        const a = (u - total * 0.33) / (calm ? 500 : 650);
-        const sc = calm ? 1 : a < 0.2 ? 0.5 + a * 3 : 1.1;
+      if (st === 'smash' && !calm) {
+        // the punch: a glove rushing at the camera
+        const f = clamp((u - total * 0.46) / (total * 0.08), 0, 1);
+        const r = base * (0.12 + f * 0.6);
         ctx.save();
-        ctx.translate(x + hit.x + S * 0.12, ground + dy + hit.y - S * 0.08);
-        ctx.rotate(calm ? 0 : -0.12);
-        ctx.scale(sc, sc);
-        ctx.globalAlpha = a > 0.8 ? (1 - a) * 5 : 1;
-        ctx.fillStyle = GOLD;
-        ctx.strokeStyle = '#ff4d9d';
-        ctx.lineWidth = 3;
-        starburst(ctx, S * 0.5, 12, 0.7);
+        const x = W * 0.52;
+        const y = H * 0.5;
+        const gg = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+        gg.addColorStop(0, '#ffb3d6');
+        gg.addColorStop(1, '#e83e8c');
+        ctx.fillStyle = gg;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = '#5a0630';
+        ctx.lineWidth = 4;
         ctx.stroke();
-        ctx.fillStyle = '#c2185b';
-        ctx.font = font(900, Math.round(S * 0.2));
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('BONK!', 0, 2);
         ctx.restore();
-        ctx.textBaseline = 'alphabetic';
       }
     }
 
     // ---------- HUD: the timer is the score, big and top-middle ----------
     function drawHud(ctx) {
       if (g.phase === 'idle' || g.phase === 'done') return;
+      if (g.crack) return; // the punched screen has the stage to itself (the time shows on the results)
       const ms = g.phase === 'ko' ? g.stats.survived : g.now;
       ctx.save();
       ctx.textAlign = 'center';
@@ -1675,14 +1198,15 @@
       const bestTxt = best && best.time ? ` · ${t('rush.bestShort', null, 'BEST')} ${fmtClock(best.time)}` : '';
       ctx.fillText(gameName(g.game).toUpperCase() + bestTxt, W / 2, hy + 22);
       if (g.callout) {
-        const life = g.callout.big ? 1800 : 1100;
+        const life = g.callout.big ? 1400 : 800;
         const a = (g.now - g.callout.at) / life;
         const scale = reduced() ? 1 : 1 + Math.max(0, 0.2 - a) * 2;
-        ctx.translate(W / 2, hy + 62);
+        // small and right under the timer: it never reaches the crosshair
+        ctx.translate(W / 2, hy + 44);
         ctx.scale(scale, scale);
-        ctx.globalAlpha = a < 0.75 ? 1 : Math.max(0, (1 - a) * 4);
-        ctx.font = font(900, g.callout.big ? 32 : 28);
-        ctx.lineWidth = 5;
+        ctx.globalAlpha = a < 0.6 ? 1 : Math.max(0, (1 - a) / 0.4);
+        ctx.font = font(900, g.callout.big ? 20 : 17);
+        ctx.lineWidth = 4;
         ctx.strokeStyle = 'rgba(20,8,32,0.9)';
         ctx.strokeText(g.callout.text.toUpperCase(), 0, 0);
         ctx.fillStyle = g.callout.bad ? '#ff8fa3' : GOLD;
@@ -1783,7 +1307,7 @@
         ];
         msg.append(
           ...[
-            h('span', { class: 'rush-kicker', text: `${gameName(s.game)} · ${t('rush.koBy', null, 'bonked by the gorilla')}` }),
+            h('span', { class: 'rush-kicker', text: `${gameName(s.game)} · ${t('rush.koBy', null, 'K.O. by the gorilla')}` }),
             h('strong', { class: 'rx-pad-title rush-time', text: fmtTimer(s.survived) }),
             r.badge ? h('span', { class: 'rush-best rush-badge', text: '★ Major achievement: 10 minutes survived' }) : null,
             r.newBestTime ? h('span', { class: 'rush-best', text: t('rush.newBestTime', null, 'New best time!') }) : null,
@@ -1838,10 +1362,6 @@
         if (g.phase !== 'run') return;
         g.hp = 0;
         advance(0);
-        draw();
-      },
-      _dance(move) {
-        dance(move, 4000);
         draw();
       },
     };

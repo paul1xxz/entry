@@ -66,17 +66,15 @@
     ':where(.set-fold > summary){align-self:flex-start;color:var(--accent-strong);font-size:12.5px;font-weight:600;cursor:pointer}',
     ':where(.set-fold > summary:focus-visible){outline:2px solid var(--accent);outline-offset:3px;border-radius:var(--radius-sm)}',
     ':where(.set-fold[open] > summary){margin-bottom:2px}',
-    // Ranked history: rank and rating in one column, three summary figures
-    ':where(.rank-after){display:flex;align-items:center;gap:8px;min-width:0}',
+    // the top bar's session record
     ':where(.session-wl){display:inline-flex;align-items:baseline;gap:6px}',
     ':where(.session-wl-sep){color:var(--muted);font-weight:400}',
     ':where(.stat-sub){font-size:12px}',
   ];
-  // These two change a layout the stylesheet already sets, so they need its weight
-  // (.stats.stats-3 and .mrow.mrow-ranked in style.css override them, coming later).
+  // This changes a layout the stylesheet already sets, so they need its weight
+  // (.stats.stats-3 in style.css overrides it, coming later).
   const BASE_CSS_OVER = [
     '.stats.stats-3{grid-template-columns:repeat(3,minmax(0,1fr))}',
-    '.mrow.mrow-ranked{grid-template-columns:minmax(140px,1.2fr) minmax(160px,1.2fr) minmax(200px,1fr) 90px}',
   ];
   try {
     const sheet = [...document.styleSheets].find((x) => /style\.css$/.test(x.href || '')) || document.styleSheets[0];
@@ -217,17 +215,16 @@
   // Every tab but Live match can be turned off in Settings → Tabs. A tab that's off is hidden
   // from the sidebar and its script and stylesheet are never loaded (so it can't do any work).
   const TABS = [
-    ['games', 'Matches', 'Your recent matches with scoreboards.'],
-    ['matches', 'Ranked history', 'Rating changes in your competitive games.'],
+    ['games', 'Career', 'Your match history with scoreboards, like the game’s Career page.'],
     ['dodgelog', 'Dodge log', 'Dodges and queue delays.'],
-    ['replays', 'Replays', '2D replays of your matches, with notes.'],
-    ['board', 'Strategy board', 'Draw plays on the maps.'],
-    ['reaction', 'Reaction test', 'Reaction and aim tests.'],
-    ['crosshair', 'Crosshair', 'Make a crosshair and copy its code.'],
-    ['aimroutines', 'Aim routines', 'Aim-trainer playlists pros use, with share codes to copy.'],
     ['accounts', 'Accounts', 'Your saved accounts and their match history.'],
     ['friends', 'Friends', 'Who’s online and what they’re doing. Reads only while the page is open.'],
     ['store', 'Store', 'Daily offers and the Night Market.'],
+    ['reaction', 'Reaction test', 'Reaction and aim tests.'],
+    ['crosshair', 'Crosshair', 'Make a crosshair and copy its code.'],
+    ['aimroutines', 'Aim routines', 'Aim-trainer playlists pros use, with share codes to copy.'],
+    ['replays', 'Replays', '2D replays of your matches, with notes.'],
+    ['board', 'Strategy board', 'Draw plays on the maps.'],
     ['sync', 'Settings sync', 'Copy your game settings to another account.'],
     ['autopause', 'Auto-pause', 'Pause music and videos when a match loads.'],
   ];
@@ -945,7 +942,7 @@
       }
       render();
     });
-    const sub = !on ? 'Off: everything keeps reading in the background while you play.' : playing ? 'On: friends, store, ranked history and the settings-sync offer are paused until this match ends.' : 'On: while you are in a match, only Live match is read. The rest picks up after.';
+    const sub = !on ? 'Off: everything keeps reading in the background while you play.' : playing ? 'On: friends, store, your session record and the settings-sync offer are paused until this match ends.' : 'On: while you are in a match, only Live match is read. The rest picks up after.';
     return h('label', { class: 'gmode' + (on && playing ? ' gmode-active' : '') }, h('span', { class: 'gmode-text' }, h('strong', { text: 'Game mode' }), h('span', { class: 'muted', text: sub })), input);
   }
 
@@ -1004,53 +1001,117 @@
     return [head, rows.length ? h('ul', { class: 'lobby-list', 'aria-label': 'Your party' }, rows) : null, h('p', { class: 'note', text: 'Queue up. Your team shows here during agent select, and both teams once the match loads.' })];
   }
 
-  // ---------- Neon Rush on Live match (src/ui/rushlive.js has the rules) ----------
-  // A button while you're in the menus or the queue; the game opens only when pressed (or,
-  // opt-in, when a queue starts). It closes when agent select starts (or, with "Keep Neon
-  // Rush open in agent select", when the match loads), and it is never open in a match.
+  // ---------- Live match games (src/ui/rushlive.js has the rules) ----------
+  // A row of game buttons while you're in the menus or the queue: Neon Rush and the
+  // single-player games (minigames.js). A game opens only when pressed (or, opt-in, the last
+  // one when a queue starts). The panel closes when agent select starts (or, with "Keep
+  // games open in agent select", when the match loads), and it is never open in a match.
   const RL = () => window.ScoutRushLive;
   let rushLive = { open: false, queueing: false, dismissed: false };
-  let rushPanel = null; // { el, arena, api } once opened
-  let rushLoading = false;
+  let lgPanel = null; // the panel element, kept between renders
+  const lgGames = {}; // id → { root, api } once made
+  let lgLoading = false;
+  const lgFailed = new Set(); // games whose files didn't load (not tried again until Entry restarts)
+  const LG_NAMES = {
+    rush: ['lg.rush', 'Neon Rush'],
+    snake: ['lg.snake', 'Snake'],
+    anagram: ['lg.anagram', 'Anagram rush'],
+    toss: ['lg.toss', 'Paper toss'],
+    merge: ['lg.merge', 'Merge'],
+    flap: ['lg.flap', 'Flap'],
+    stack: ['lg.stack', 'Stack'],
+    echo: ['lg.echo', 'Echo'],
+  };
+  const lgName = (id) => tr(LG_NAMES[id][0], null, LG_NAMES[id][1]);
+  // Small original glyphs for the picker (24px grid).
+  const LG_ICONS = {
+    rush: () => [svg('path', { d: 'M12 3l3 6 6 1-4.5 4.2L18 21l-6-3.3L6 21l1.5-6.8L3 10l6-1z', fill: '#ff4d9d' })],
+    snake: () => [svg('path', { d: 'M4 17h6a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h9', fill: 'none', stroke: '#9b7bff', 'stroke-width': '3', 'stroke-linecap': 'round' }), svg('circle', { cx: '19.5', cy: '5', r: '2', fill: '#ffd166' })],
+    anagram: () => [svg('rect', { x: '2', y: '7', width: '9', height: '10', rx: '2', fill: '#ff4d9d' }), svg('rect', { x: '13', y: '7', width: '9', height: '10', rx: '2', fill: '#2fd9ff' })],
+    toss: () => [svg('path', { d: 'M15 9h6l-1.2 11h-3.6z', fill: '#9b7bff' }), svg('circle', { cx: '7', cy: '15', r: '3.5', fill: '#e9dff7', stroke: '#9b7bff', 'stroke-width': '1.5' }), svg('path', { d: 'M8 10c2-5 7-6 10-3', fill: 'none', stroke: '#ffd166', 'stroke-width': '1.6', 'stroke-dasharray': '2 2' })],
+    merge: () => [svg('rect', { x: '3', y: '3', width: '8', height: '8', rx: '2', fill: '#ff4d9d' }), svg('rect', { x: '13', y: '3', width: '8', height: '8', rx: '2', fill: '#9b7bff' }), svg('rect', { x: '3', y: '13', width: '8', height: '8', rx: '2', fill: '#2fd9ff' }), svg('rect', { x: '13', y: '13', width: '8', height: '8', rx: '2', fill: '#ffd166' })],
+    flap: () => [svg('rect', { x: '15', y: '2', width: '4', height: '7', rx: '1', fill: '#ff4d9d' }), svg('rect', { x: '15', y: '15', width: '4', height: '7', rx: '1', fill: '#9b7bff' }), svg('circle', { cx: '8', cy: '12', r: '3', fill: '#2fd9ff' })],
+    stack: () => [svg('rect', { x: '5', y: '16', width: '14', height: '4', rx: '1', fill: '#2fd9ff' }), svg('rect', { x: '6', y: '11', width: '12', height: '4', rx: '1', fill: '#9b7bff' }), svg('rect', { x: '8', y: '6', width: '10', height: '4', rx: '1', fill: '#ff4d9d' })],
+    echo: () => [svg('rect', { x: '3', y: '3', width: '8', height: '8', rx: '3', fill: '#ff4d9d' }), svg('rect', { x: '13', y: '3', width: '8', height: '8', rx: '3', fill: '#9b7bff', opacity: '0.45' }), svg('rect', { x: '3', y: '13', width: '8', height: '8', rx: '3', fill: '#2fd9ff', opacity: '0.45' }), svg('rect', { x: '13', y: '13', width: '8', height: '8', rx: '3', fill: '#ffd166', opacity: '0.45' })],
+  };
+  const lgIcon = (id) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...LG_ICONS[id]());
   function livePhase() {
     if (!snap || snap.status !== 'connected' || snap.clientOnly) return { phase: 'away', queueing: false };
     const live = snap.live || { phase: 'menus' };
     return { phase: live.phase || 'menus', queueing: !!(live.lobby && live.lobby.queueing) };
   }
+  function lgStopAll() {
+    for (const g of Object.values(lgGames)) if (g && g.api) g.api.stop();
+  }
   function rushStep(user) {
     if (!RL()) return;
     const next = RL().step(rushLive, livePhase(), RL().load(), user);
-    if (next.closed && rushPanel && rushPanel.api) rushPanel.api.stop();
+    if (next.closed) lgStopAll();
     rushLive = { open: next.open, queueing: next.queueing, dismissed: next.dismissed };
   }
-  function openRush() {
-    rushStep('open');
-    if (rushPanel || rushLoading) {
-      render();
-      if (rushPanel && rushPanel.el && rushPanel.el.isConnected) rushPanel.el.scrollIntoView({ block: 'nearest' });
-      return;
-    }
-    rushLoading = true;
-    render();
-    Promise.all(['reaction.css', 'rush.js', 'reaction.js'].map(loadFile)).then(() => {
-      rushLoading = false;
-      const R = window.ScoutReaction;
-      const made = R && typeof R.makeRush === 'function' ? R.makeRush({ compact: true }) : null;
-      if (made && made.api) {
-        made.arena.classList.add('live-rush-arena');
-        rushPanel = { arena: made.arena, api: made.api, el: null };
+  /** Loads and makes game `id` once (Neon Rush lives in the Reaction test's files). */
+  function lgEnsure(id) {
+    if (lgGames[id]) return Promise.resolve(lgGames[id]);
+    const files = id === 'rush' ? ['reaction.css', 'rush.js', 'reaction.js'] : ['minigames.css', 'minigames-core.js', 'minigames.js'];
+    return Promise.all(files.map(loadFile)).then(() => {
+      if (id === 'rush') {
+        const R = window.ScoutReaction;
+        const made = R && typeof R.makeRush === 'function' ? R.makeRush({ compact: true }) : null;
+        if (made && made.api) {
+          made.arena.classList.add('live-rush-arena');
+          lgGames.rush = { root: made.arena, api: made.api };
+        }
+      } else if (window.ScoutMiniGames) {
+        const g = window.ScoutMiniGames.make(id, h);
+        if (g) lgGames[id] = { root: g.root, api: g };
       }
-      render();
-      // bring the game into view (it sits under the lobby)
-      if (rushPanel && rushPanel.el && rushPanel.el.isConnected) rushPanel.el.scrollIntoView({ block: 'nearest' });
+      return lgGames[id] || null;
     });
   }
-  function closeRush() {
+  // A new language: the single-player games are made again (in the new language) the next
+  // time they're shown; Neon Rush translates itself.
+  window.addEventListener('scout:lang', () => {
+    for (const id of Object.keys(lgGames)) {
+      if (id === 'rush') continue;
+      if (lgGames[id] && lgGames[id].api) lgGames[id].api.stop();
+      delete lgGames[id];
+    }
+    if (rushLive.open && view === 'live') openGames();
+  });
+  // Screenshots (test fixtures only): put game `id` in a mid-game state.
+  if (typeof api.fixturePhase === 'function') window.__lgDemo = (id) => lgGames[id] && lgGames[id].api._demo && lgGames[id].api._demo();
+  /** Opens the panel on game `id` (or the last one played). */
+  function openGames(id) {
+    if (RL() && id) RL().save(RL().pick(RL().load(), id));
+    const game = RL() ? RL().load().game : 'rush';
+    // switching games stops the one that was running
+    for (const [k, g] of Object.entries(lgGames)) if (k !== game && g && g.api) g.api.stop();
+    rushStep('open');
+    render(); // liveGamesBlock loads the game if it isn't made yet
+    if (lgPanel && lgPanel.isConnected) lgPanel.scrollIntoView({ block: 'nearest' });
+  }
+  function closeGames() {
     rushStep('close');
     render();
   }
-  /** The Neon Rush button or panel for Live match, or null when it isn't allowed now. */
-  function liveRushBlock() {
+  function lgPicker(current, compact) {
+    const bests = window.ScoutMiniGames ? window.ScoutMiniGames.loadBests() : {};
+    return h(
+      'div',
+      { class: compact ? 'lg-cta-games' : 'lg-pick', role: 'group', 'aria-label': tr('lg.pick', null, 'Choose a game') },
+      RL().GAMES.map((id) =>
+        h(
+          'button',
+          { class: 'lg-chip', type: 'button', 'data-game': id, 'aria-pressed': !compact && id === current ? 'true' : 'false', onclick: () => openGames(id) },
+          lgIcon(id),
+          lgName(id),
+          !compact && bests[id] ? h('span', { class: 'lg-best', text: String(bests[id]) }) : null
+        )
+      )
+    );
+  }
+  /** The game buttons or the open panel for Live match, or null when they aren't allowed now. */
+  function liveGamesBlock() {
     if (!RL()) return null;
     rushStep();
     const prefs = RL().load();
@@ -1058,31 +1119,59 @@
     if (!rushLive.open) {
       return h(
         'div',
-        { class: 'live-rush-cta' },
-        h('span', { class: 'live-rush-text' }, h('strong', { text: 'Neon Rush' }), h('span', { class: 'muted', text: tr('live.rushWait', null, 'Something to play while you wait. It closes when the match loads.') })),
-        h('button', { class: 'btn live-rush-open', type: 'button', text: tr('live.rushPlay', null, 'Play Neon Rush'), onclick: openRush })
+        { class: 'live-rush-cta lg-cta' },
+        h('span', { class: 'live-rush-text' }, h('strong', { text: tr('lg.title', null, 'Games') }), h('span', { class: 'muted', text: tr('lg.wait', null, 'Something to play while you wait. It closes when the match loads.') })),
+        lgPicker(prefs.game, true)
       );
     }
-    if (!rushPanel) return h('div', { class: 'live-rush-cta' }, h('span', { class: 'muted', text: rushLoading ? 'Loading Neon Rush…' : 'Neon Rush could not load.' }));
-    if (!rushPanel.el) {
-      rushPanel.el = h(
+    // the open panel
+    const game = prefs.game;
+    // Built once and updated in place: the open game's element is never taken out of the page
+    // while it's shown, so a run (and Neon Rush's captured mouse) isn't interrupted.
+    if (!lgPanel) {
+      lgPanel = h(
         'section',
-        { class: 'live-rush', 'aria-label': 'Neon Rush' },
-        h('div', { class: 'live-rush-head' }, h('strong', { text: 'Neon Rush' }), h('span', { class: 'muted live-rush-note', text: '' }), h('button', { class: 'btn btn-quiet live-rush-close', type: 'button', text: tr('live.rushClose', null, 'Close'), onclick: closeRush })),
-        rushPanel.arena
+        { class: 'live-rush live-games', 'aria-label': tr('lg.title', null, 'Games') },
+        h('div', { class: 'live-rush-head' }, h('strong', { class: 'lg-head-title' }), h('span', { class: 'muted live-rush-note' }), h('button', { class: 'btn btn-quiet live-rush-close', type: 'button', onclick: closeGames })),
+        h('div', { class: 'lg-pick-slot' }),
+        h('div', { class: 'lg-body' })
       );
     }
-    const note = rushPanel.el.querySelector('.live-rush-note');
-    if (note) note.textContent = livePhase().phase === 'pregame' ? tr('live.rushPregame', null, 'Stays open in agent select; closes when the match loads.') : prefs.keepInAgentSelect ? tr('live.rushUntilMatch', null, 'Closes when the match loads.') : tr('live.rushUntilSelect', null, 'Closes when agent select starts.');
-    if (!rushPanel.api.running()) rushPanel.api.paint();
-    return rushPanel.el;
+    const note = livePhase().phase === 'pregame' ? tr('lg.pregame', null, 'Stays open in agent select; closes when the match loads.') : prefs.keepInAgentSelect ? tr('lg.untilMatch', null, 'Closes when the match loads.') : tr('lg.untilSelect', null, 'Closes when agent select starts.');
+    lgPanel.querySelector('.lg-head-title').textContent = tr('lg.title', null, 'Games');
+    lgPanel.querySelector('.live-rush-note').textContent = note;
+    lgPanel.querySelector('.live-rush-close').textContent = tr('lg.close', null, 'Close');
+    const slot = lgPanel.querySelector('.lg-pick-slot');
+    const running = Object.values(lgGames).some((x) => x && x.api && x.api.running());
+    if (!running || slot.dataset.game !== game || slot.dataset.lang !== (window.ScoutI18n ? window.ScoutI18n.lang() : 'en')) {
+      slot.dataset.game = game;
+      slot.dataset.lang = window.ScoutI18n ? window.ScoutI18n.lang() : 'en';
+      slot.replaceChildren(lgPicker(game, false));
+    }
+    const g = lgGames[game];
+    if (!g && !lgLoading && !lgFailed.has(game)) {
+      // not made yet (or made again after a language change): load it, then draw again
+      lgLoading = true;
+      lgEnsure(game).then((made) => {
+        lgLoading = false;
+        if (!made) lgFailed.add(game);
+        render();
+      });
+    }
+    const bodyEl = lgPanel.querySelector('.lg-body');
+    const want = g ? g.root : null;
+    if (want) {
+      if (bodyEl.firstChild !== want || bodyEl.childNodes.length !== 1) bodyEl.replaceChildren(want);
+    } else bodyEl.replaceChildren(h('div', { class: 'live-rush-cta' }, h('span', { class: 'muted', text: lgLoading ? tr('lg.loading', null, 'Loading…') : tr('lg.noLoad', null, 'This game could not load.') })));
+    if (g && g.api && !g.api.running()) g.api.paint();
+    return lgPanel;
   }
 
   // ---------- views ----------
   function viewLive() {
     const bar = gameModeBar();
     const body = viewLiveBody();
-    const rush = liveRushBlock();
+    const rush = liveGamesBlock();
     return [bar].concat(Array.isArray(body) ? body : [body], rush ? [rush] : []);
   }
   function viewLiveBody() {
@@ -1136,74 +1225,9 @@
     return { wins, losses };
   }
 
-  function viewMatches() {
-    if (snap.status !== 'connected') return notConnected();
-    const items = (snap.matches && snap.matches.items) || [];
-    if (!items.length) return emptyState('No ranked games yet', 'Your recent competitive games and rating changes will be listed here.');
-    const net = items.reduce((a, m) => a + (m.rrEarned || 0), 0);
-    const rank = snap.account && snap.account.rank;
-    const session = sessionRecord(items);
-    const sessionWords = `${session.wins} win${session.wins === 1 ? '' : 's'} and ${session.losses} loss${session.losses === 1 ? '' : 'es'} in ranked games from the last 6 hours`;
-    // Header: the rank picture, rank name and an RR bar, then the rating change and this session's W–L.
-    const tier = rank && rank.tier;
-    const rr = rank && Number.isFinite(rank.rr) ? rank.rr : null;
-    const icon = tier >= 3 && tierIcon(tier) ? h('img', { class: 'rh-icon', src: tierIcon(tier), alt: '', decoding: 'async' }) : h('span', { class: 'rh-icon rh-icon-drawn' }, rankEmblem(tier || 0));
-    if (icon.tagName === 'IMG') icon.addEventListener('error', () => icon.replaceWith(h('span', { class: 'rh-icon rh-icon-drawn' }, rankEmblem(tier || 0))));
-    const barPct = rr == null ? 0 : tier >= 27 ? 100 : Math.max(0, Math.min(100, rr));
-    const summary = h(
-      'div',
-      { class: 'rh-hero' },
-      icon,
-      h(
-        'div',
-        { class: 'rh-rank' },
-        h('span', { class: 'stat-label', text: 'Current rank' }),
-        h('strong', { class: 'rh-rank-name', text: tier >= 3 ? tierInfo(tier).name : 'Unrated' }, leaderboardPos(rank) ? h('span', { class: 'muted rh-lb', text: ` #${num(leaderboardPos(rank))}` }) : null),
-        tier >= 3 && rr != null
-          ? h('div', { class: 'rh-bar', role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.min(100, rr)), 'aria-label': `${rr} RR` }, h('span', { class: 'rh-bar-fill', vars: { '--rr': barPct + '%' } }), h('span', { class: 'rh-bar-text', text: tier >= 27 ? `${rr} RR` : `${rr} / 100 RR` }))
-          : null
-      ),
-      h('div', { class: 'rh-side' },
-        h('div', { class: 'rh-stat' }, h('span', { class: 'stat-label', text: `Last ${items.length} games` }), h('span', { class: 'rh-num ' + (net >= 0 ? 'up' : 'down'), text: (net > 0 ? '+' : net < 0 ? '−' : '') + Math.abs(net) + ' RR' })),
-        h(
-          'div',
-          { class: 'rh-stat', title: sessionWords.charAt(0).toUpperCase() + sessionWords.slice(1) + '.' },
-          h('span', { class: 'stat-label', text: 'This session' }),
-          h('span', { class: 'rh-num session-wl', role: 'img', 'aria-label': sessionWords }, h('span', { text: String(session.wins) }), h('span', { class: 'session-wl-sep', text: '–' }), h('span', { text: String(session.losses) }))
-        )
-      )
-    );
-    const rows = items.map((m) => {
-      const earned = m.rrEarned || 0;
-      const cls = earned > 0 ? 'up' : earned < 0 ? 'down' : 'flat';
-      const when = m.at ? new Date(m.at) : null;
-      const props = { class: 'mrow mrow-ranked rh-row rh-' + cls + (m.id ? ' mrow-click' : ''), role: 'row' };
-      if (m.id && canOpenMatch()) Object.assign(clickable(props, () => openMatch(m.id)), { title: `Open the ${m.map} scoreboard` });
-      return h(
-        'div',
-        props,
-        h('div', { class: 'cell rh-mapcell' }, mapThumb(m.map), h('strong', { text: m.map }), m.afkPenalty ? h('span', { class: 'badge badge-hidden', text: 'AFK penalty' }) : null),
-        h('div', { class: 'cell muted', title: when ? when.toLocaleString() : '', text: when ? `${ago(m.at)} · ${when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : '–' }),
-        // rank and rating after the game, together
-        h('div', { class: 'cell rank-after' }, rankPill({ tier: m.tierAfter }), m.tierAfter >= 3 ? h('span', { class: 'rr muted', text: `${m.rrAfter} RR` }) : null),
-        h('div', { class: 'cell cell-num' }, h('span', { class: 'delta ' + cls, text: (earned > 0 ? '+' : earned < 0 ? '−' : '') + Math.abs(earned) }))
-      );
-    });
-    return [
-      h('div', { class: 'section-head' }, h('h2', { text: tr('page.ranked', null, 'Ranked history') }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', onclick: () => api.refresh('matches').then(apply) })),
-      summary,
-      h(
-        'div',
-        { class: 'table mtable', role: 'table' },
-        h('div', { class: 'mrow mrow-ranked row-head', role: 'row' }, h('div', { class: 'cell', text: 'Map' }), h('div', { class: 'cell', text: 'Played' }), h('div', { class: 'cell', text: 'Rank after' }), h('div', { class: 'cell cell-num', text: 'Change' })),
-        rows
-      ),
-    ];
-  }
-
   // Pages drawn by their own script: [the script's global(s), then the title and text shown if it didn't load].
   const OWN_PAGES = {
-    games: ['ScoutMatches', 'Matches are not available', 'The match browser did not load. Restart Entry to try again.'],
+    games: ['ScoutMatches', 'Career is not available', 'The match browser did not load. Restart Entry to try again.'],
     accounts: ['ScoutAccounts', 'Accounts are not available', 'The account list did not load. Restart Entry to try again.'],
     sync: ['ScoutSync', 'Settings sync is not available', 'Settings sync did not load. Restart Entry to try again.'],
     dodgelog: ['ScoutDodgeLog', 'The dodge log is not available', 'The dodge log did not load. Restart Entry to try again.'],
@@ -1586,141 +1610,6 @@
     return sel;
   }
 
-  // ---------- Settings → Phone companion (off by default) ----------
-  let phoneInfo = null;
-  let phoneTick = null;
-  const canPhone = () => typeof api.phone === 'function';
-  async function loadPhone() {
-    if (!canPhone()) return null;
-    try {
-      phoneInfo = await api.phone();
-    } catch {
-      /* keeps what it had */
-    }
-    return phoneInfo;
-  }
-  if (typeof api.onPhone === 'function') {
-    // A phone just paired: the QR code is spent, the list grows.
-    api.onPhone((info) => {
-      phoneInfo = info;
-      if (sheetBody && $sheet) drawBody(sheetBody, 'phoneOn');
-    });
-  }
-  function phoneLeft(at) {
-    const s = Math.max(0, Math.round((at - Date.now()) / 1000));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  }
-  function syncPhoneTick() {
-    const live = phoneInfo && phoneInfo.pairing && $sheet;
-    if (!live) {
-      if (phoneTick) clearInterval(phoneTick);
-      phoneTick = null;
-      return;
-    }
-    if (phoneTick) return;
-    phoneTick = setInterval(() => {
-      const el = sheetBody && sheetBody.querySelector('[data-phone-left]');
-      if (!phoneInfo || !phoneInfo.pairing || !$sheet) return syncPhoneTick();
-      if (phoneInfo.pairing.expiresAt <= Date.now()) {
-        phoneInfo = Object.assign({}, phoneInfo, { pairing: null });
-        syncPhoneTick();
-        if (sheetBody) drawBody(sheetBody);
-        return;
-      }
-      if (el) el.textContent = tr('set.phoneLeft', { t: phoneLeft(phoneInfo.pairing.expiresAt) }, `This code works once, for ${phoneLeft(phoneInfo.pairing.expiresAt)}.`);
-    }, 1000);
-  }
-  function qrPicture(rows) {
-    const n = rows.length + 8;
-    let d = '';
-    rows.forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        if (row[x] !== '1') continue;
-        let w = 1;
-        while (row[x + w] === '1') w++;
-        d += `M${x + 4} ${y + 4}h${w}v1h-${w}z`;
-        x += w - 1;
-      }
-    });
-    return svg('svg', { viewBox: `0 0 ${n} ${n}`, width: '200', height: '200', class: 'phone-qr', role: 'img', 'aria-label': tr('set.phoneQr', null, 'QR code for pairing your phone'), 'shape-rendering': 'crispEdges' }, svg('rect', { width: String(n), height: String(n), fill: '#ffffff' }), svg('path', { d, fill: '#1d1a22' }));
-  }
-  function phoneSection(body) {
-    const p = phoneInfo || {};
-    const can = canPhone() && p.available !== false;
-    const redraw = (next, focus) => {
-      if (next && typeof next === 'object') phoneInfo = next;
-      drawBody(body, focus);
-      syncPhoneTick();
-    };
-    const onRow = switchRow(
-      tr('set.phoneOn', null, 'Let my phone connect'),
-      tr('set.phoneDesc', null, 'Open Entry on your phone over your home Wi-Fi: Live match, rank, matches, store, dodge log and friends. Read-only.'),
-      can && p.enabled === true,
-      async (on, input) => {
-        input.disabled = true;
-        let r = null;
-        try {
-          r = await api.setPhone(on);
-        } catch {
-          /* unchanged */
-        }
-        redraw(r, 'phoneOn');
-      },
-      !can
-    );
-    onRow.input.dataset.focus = 'phoneOn';
-    const kids = [onRow.el];
-    if (can && p.enabled) {
-      if (!p.running) {
-        const why = p.error === 'NO_NETWORK' ? tr('set.phoneNoNet', null, 'This PC isn’t on a home network right now (no private network address). Connect to your Wi-Fi or router and turn this off and on again.') : tr('set.phoneFail', null, 'Couldn’t start. Turn it off and on again.');
-        kids.push(h('p', { class: 'set-desc phone-warn', text: why }));
-      } else {
-        kids.push(h('div', { class: 'set-inline set-between' }, h('span', { class: 'set-desc' }, h('span', { class: 'muted', text: tr('set.phoneAddr', null, 'Address on your network:') + ' ' }), h('strong', { class: 'phone-url', text: p.url })), p.pairing ? null : h('button', { class: 'btn', type: 'button', 'data-focus': 'phonePair', onclick: async () => redraw(await api.phonePair().catch(() => null), 'phoneDone') }, tr('set.phonePair', null, 'Pair a phone'))));
-        if (p.pairing) {
-          kids.push(
-            h(
-              'div',
-              { class: 'phone-pair' },
-              p.pairing.qr ? qrPicture(p.pairing.qr) : null,
-              h(
-                'div',
-                { class: 'phone-pair-text' },
-                h('strong', { text: tr('set.phoneScan', null, 'Scan with your phone’s camera') }),
-                h('p', { class: 'set-desc muted', text: tr('set.phoneScanBody', null, 'Your phone must be on the same Wi-Fi as this PC. Or open the address above on your phone and type this code:') }),
-                h('div', { class: 'phone-code', 'aria-label': tr('set.phoneCode', { c: p.pairing.code.split('').join(' ') }, 'Pairing code {c}') }, p.pairing.code.slice(0, 3), h('span', { class: 'phone-code-gap' }), p.pairing.code.slice(3)),
-                h('p', { class: 'set-desc muted', 'data-phone-left': '', text: tr('set.phoneLeft', { t: phoneLeft(p.pairing.expiresAt) }, `This code works once, for ${phoneLeft(p.pairing.expiresAt)}.`) }),
-                h('button', { class: 'btn btn-quiet', type: 'button', 'data-focus': 'phoneDone', onclick: async () => redraw(await api.phoneEndPair().catch(() => null), 'phonePair') }, tr('set.phoneCancel', null, 'Cancel'))
-              )
-            )
-          );
-        }
-      }
-      const devs = Array.isArray(p.devices) ? p.devices : [];
-      kids.push(
-        h('strong', { class: 'phone-list-head', text: devs.length ? tr('set.phoneList', null, 'Paired phones') : tr('set.phoneNone', null, 'No phones paired yet.') }),
-        devs.length
-          ? h(
-              'ul',
-              { class: 'phone-list' },
-              devs.map((d) =>
-                h(
-                  'li',
-                  { class: 'phone-dev' },
-                  h('span', { class: 'phone-dev-text' }, h('strong', { text: d.name || 'Phone' }), h('span', { class: 'muted', text: tr('set.phonePaired', { d: fmtDate(d.addedAt) }, `Paired ${fmtDate(d.addedAt)}`) + (d.lastSeen ? ' · ' + tr('set.phoneUsed', { t: ago(d.lastSeen) }, `last used ${ago(d.lastSeen)}`) : '') })),
-                  h('button', { class: 'btn btn-quiet', type: 'button', 'data-focus': 'phoneRm-' + d.id, onclick: async () => redraw(await api.phoneRemove(d.id).catch(() => null), 'phoneOn') }, tr('set.phoneRemove', null, 'Remove'))
-                )
-              )
-            )
-          : null
-      );
-    }
-    kids.push(
-      h('p', { class: 'set-desc muted', text: canPhone() ? tr('set.phoneAbout', null, 'Off by default. Entry listens on this PC’s home network address only and answers only devices on your home network. Your phone never signs in to Riot: it shows what Entry on this PC shows, read-only. It can’t dodge or change settings, gets no passwords or account IDs, and hidden names stay hidden.') : tr('set.phoneNA', null, 'Phone companion is not available in this version.') }),
-      canPhone() ? h('p', { class: 'set-desc muted', text: tr('set.phoneLan', null, 'The connection isn’t encrypted (a home network has no HTTPS certificate), so use it only on a Wi-Fi you trust. The first time, Windows may ask whether Entry can use the network: allow Private networks only.') }) : null
-    );
-    return settingsSection([tr('set.phone', null, 'Phone companion'), 'Phone companion'], kids);
-  }
-
   function buildSheetBody(body) {
     const st = settings || { tabInOnMatch: false };
 
@@ -1782,7 +1671,7 @@
       drawBody(body, 'tab-' + key);
     }
     const tabRows = TABS.map(([key, label0, what]) => {
-      const label = tr('nav.' + (key === 'matches' ? 'ranked' : key), null, label0);
+      const label = tr('nav.' + key, null, label0);
       const row = switchRow(label, null, tabOn(key), (on, input) => {
         input.disabled = true;
         setTab(key, on);
@@ -2009,7 +1898,7 @@
       !canUpdates || !repo
     );
 
-    // Neon Rush on Live match: shown as a button by default, never forced open
+    // Live match games: shown as buttons by default, never forced open
     const rl = RL() ? RL().load() : { show: true, keepInAgentSelect: false, openInQueue: false };
     const setRush = (patch, key) => {
       if (RL()) RL().save(patch);
@@ -2017,9 +1906,9 @@
       if (view === 'live') render();
       drawBody(body, key);
     };
-    const rushShow = switchRow(tr('set.rushShow', null, 'Show Neon Rush in Live match'), 'A Play Neon Rush button while you’re in the menus or in the queue. Nothing opens unless you press it.', rl.show, (on) => setRush({ show: on }, 'rushShow'), !RL());
-    const rushKeep = switchRow(tr('set.rushKeep', null, 'Keep Neon Rush open in agent select'), 'Off: it closes when agent select starts. On: it stays until the match loads. It always closes in a match.', rl.keepInAgentSelect, (on) => setRush({ keepInAgentSelect: on }, 'rushKeep'), !RL() || !rl.show);
-    const rushQueue = switchRow(tr('set.rushQueue', null, 'Open Neon Rush when you start queueing'), 'Opens it for you once per queue. Close it and it stays closed until the next queue.', rl.openInQueue, (on) => setRush({ openInQueue: on }, 'rushQueue'), !RL() || !rl.show);
+    const rushShow = switchRow(tr('set.lgShow', null, 'Show games in Live match'), tr('set.lgShowDesc', null, 'Neon Rush, Snake, Anagram rush, Paper toss and more while you’re in the menus or in the queue. Nothing opens unless you press it.'), rl.show, (on) => setRush({ show: on }, 'rushShow'), !RL());
+    const rushKeep = switchRow(tr('set.lgKeep', null, 'Keep games open in agent select'), tr('set.lgKeepDesc', null, 'Off: they close when agent select starts. On: they stay until the match loads. They always close in a match.'), rl.keepInAgentSelect, (on) => setRush({ keepInAgentSelect: on }, 'rushKeep'), !RL() || !rl.show);
+    const rushQueue = switchRow(tr('set.lgQueue', null, 'Open your last game when you start queueing'), tr('set.lgQueueDesc', null, 'Opens it for you once per queue. Close it and it stays closed until the next queue.'), rl.openInQueue, (on) => setRush({ openInQueue: on }, 'rushQueue'), !RL() || !rl.show);
     rushShow.input.dataset.focus = 'rushShow';
     rushKeep.input.dataset.focus = 'rushKeep';
     rushQueue.input.dataset.focus = 'rushQueue';
@@ -2039,7 +1928,7 @@
       settingsSection([tr('set.appearance', null, 'Appearance'), 'Appearance'], appearance, h('p', { class: 'set-desc muted', text: canTheme ? tr('set.themeNote', null, 'Match Windows follows the light or dark mode you picked in Windows.') : 'Themes are not available in this version.' })),
       settingsSection([tr('set.language', null, 'Language'), 'Language'], languagePick(body), h('p', { class: 'set-desc muted', text: tr('set.languageNote', null, 'Agent, map and weapon names stay as the game shows them. Some pages are still in English.') })),
       settingsSection([tr('set.tabs', null, 'Tabs'), 'Tabs'], h('div', { class: 'set-tabs' }, tabRows), h('p', { class: 'set-desc muted', text: tr('set.tabsNote', null, 'A tab that’s off leaves the sidebar, isn’t loaded and does nothing in the background. Changes apply straight away. Live match is always on.') })),
-      settingsSection([tr('set.liveMatch', null, 'Live match'), 'Live match'], rushShow.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.rushNote', null, 'Neon Rush is the game from Reaction test. It never stays open once a match loads. The last two are off by default.') })),
+      settingsSection([tr('set.liveMatch', null, 'Live match'), 'Live match'], rushShow.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.lgNote', null, 'Neon Rush is the game from Reaction test; the others are quick single-player games. Best scores stay on this PC. Games never stay open once a match loads. The last two are off by default.') })),
       settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : 'Off by default. This setting is not available in this version.' })),
       settingsSection([tr('set.agentSelect', null, 'Agent select'), 'Agent select'], dodgeSwitch.el, h('p', { class: 'set-desc muted', text: canDodge ? 'Off by default. Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.' : 'This setting is not available in this version.' })),
       settingsSection(
@@ -2064,7 +1953,6 @@
         ),
         fold)
       ),
-      phoneSection(body),
       settingsSection([tr('set.startup', null, 'Startup'), 'Startup'], trayRow.el, startWin.el, startMin ? startMin.el : null, h('p', { class: 'set-desc muted', text: !canStartup ? 'Off by default. This setting is not available in this version.' : startup.available === false ? 'Off by default. It takes effect in the installed app, not in this development copy.' : 'Off by default.' })),
       settingsSection(
         [tr('set.updates', null, 'Updates'), 'Updates'],
@@ -2147,11 +2035,10 @@
     const first = focusables()[1] || focusables()[0];
     if (first) first.focus();
     if (scrollTo) showSection(scrollTo);
-    Promise.all([loadSettings(), loadPhone()]).then(() => {
+    loadSettings().then(() => {
       if (!$sheet) return;
       const active = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.focus : null;
       drawBody(body, active);
-      syncPhoneTick();
       if (scrollTo) showSection(scrollTo);
     });
   }
@@ -2416,16 +2303,28 @@
   }
 
   // ---------- chrome ----------
+  /** The rank in the top bar: your own match history on the Competitive tab. Nothing if Matches is off. */
+  function openCareer() {
+    if (!tabOn('games')) return;
+    ensurePage('games').then((ok) => {
+      if (!ok) return;
+      if (window.ScoutMatches && typeof window.ScoutMatches.career === 'function') window.ScoutMatches.career();
+      if (view === 'games') render();
+      else go('games');
+    });
+  }
   function renderTop() {
     const kids = [];
     const a = snap.account;
     if (snap.status === 'connected' && a) {
       const t = a.rank ? tierInfo(a.rank.tier) : null;
       const data = a.rank ? tierData(a.rank.tier) : null;
+      // Your rank opens your career: Matches on the Competitive tab. Off in Settings → not a button.
+      const careerOn = tabOn('games');
       kids.push(
         h(
-          'div',
-          { class: 'me' },
+          careerOn ? 'button' : 'div',
+          careerOn ? { class: 'me me-career', type: 'button', 'aria-label': tr('top.career', null, 'Open your career'), title: tr('top.career', null, 'Open your career'), onclick: openCareer } : { class: 'me' },
           rankPill(a.rank),
           a.level != null ? h('span', { class: 'chip me-level', title: tr('top.levelTitle', null, 'Account level'), text: tr('top.level', { n: a.level }, `Level ${a.level}`) }) : null,
           a.rank && a.rank.tier >= 3 && a.rank.tier < 24
@@ -2534,12 +2433,12 @@
       });
       return;
     }
-    const body = view === 'feedback' ? viewFeedback() : view === 'matches' ? viewMatches() : view === 'store' ? viewStore() : OWN_PAGES[view] ? viewOwn(view) : viewLive();
+    const body = view === 'feedback' ? viewFeedback() : view === 'store' ? viewStore() : OWN_PAGES[view] ? viewOwn(view) : viewLive();
     const scroll = $view.scrollTop;
     const kids = [body].flat(3).filter(Boolean);
-    const keep = rushPanel && rushPanel.el && rushPanel.el.parentNode === $view && kids.includes(rushPanel.el) ? rushPanel.el : null;
+    const keep = lgPanel && lgPanel.parentNode === $view && kids.includes(lgPanel) ? lgPanel : null;
     if (keep) {
-      // Neon Rush stays where it is, so a run (and its captured mouse) isn't interrupted
+      // the games panel stays where it is, so a run (and Neon Rush's captured mouse) isn't interrupted
       for (const c of [...$view.childNodes]) if (c !== keep) c.remove();
       const i = kids.indexOf(keep);
       keep.before(...kids.slice(0, i));

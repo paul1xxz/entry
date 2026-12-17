@@ -1,0 +1,61 @@
+/* Live match games (minigames.js): every game sits on the same dark neon stage as Neon Rush. */
+.mg-game { display: flex; flex-direction: column; gap: 8px; }
+.mg-bar { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.mg-score { font-size: 18px; font-variant-numeric: tabular-nums; color: var(--accent-strong); }
+.mg-best { margin-inline-start: auto; font-size: 12.5px; }
+.mg-wrap { position: relative; height: 360px; border-radius: var(--radius); overflow: hidden; background: linear-gradient(#2a0f3d, #0d0716); }
+.mg-stage { position: absolute; inset: 0; outline: none; }
+.mg-stage:focus-visible { box-shadow: inset 0 0 0 2px #ff4d9d; }
+.mg-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+.mg-layer { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; text-align: center; color: #fff; background: rgba(13, 7, 22, 0.72); }
+.mg-layer[hidden] { display: none; }
+.mg-title { font-size: 26px; font-weight: 900; letter-spacing: 0.01em; color: #fff; text-shadow: 0 0 18px rgba(255, 77, 157, 0.8); }
+.mg-hint { max-width: 420px; font-size: 13px; color: rgba(255, 255, 255, 0.82); }
+.mg-kicker { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #ff8fa3; }
+.mg-big { font-size: 44px; font-weight: 900; color: #ffd166; font-variant-numeric: tabular-nums; }
+.mg-new { font-size: 13px; font-weight: 800; color: #2fd9ff; }
+.mg-go { min-width: 140px; }
+
+/* Anagram rush */
+.ana-box { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 20px; }
+.ana-time { position: absolute; top: 12px; inset-inline: 16px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.ana-time-fill { display: block; height: 100%; background: #2fd9ff; transform-origin: left center; transform: scaleX(var(--left, 1)); }
+[dir='rtl'] .ana-time-fill { transform-origin: right center; }
+.ana-time.low .ana-time-fill { background: #ff4d6d; }
+.ana-tiles { display: flex; gap: 8px; direction: ltr; }
+.ana-tile { display: grid; place-items: center; width: 46px; height: 54px; border-radius: 10px; background: #ff4d9d; color: #1a0010; font-size: 26px; font-weight: 900; box-shadow: 0 4px 0 #a3125c, 0 0 18px rgba(255, 77, 157, 0.45); }
+.ana-tile:nth-child(3n + 2) { background: #9b7bff; box-shadow: 0 4px 0 #5b3fc4, 0 0 18px rgba(155, 123, 255, 0.45); }
+.ana-tile:nth-child(3n) { background: #2fd9ff; box-shadow: 0 4px 0 #1386a3, 0 0 18px rgba(47, 217, 255, 0.4); }
+.ana-input { width: 260px; padding: 10px 14px; border: 2px solid rgba(255, 255, 255, 0.25); border-radius: 10px; background: rgba(0, 0, 0, 0.35); color: #fff; font: inherit; font-size: 22px; font-weight: 800; letter-spacing: 0.18em; text-align: center; text-transform: uppercase; direction: ltr; }
+.ana-input:focus { outline: none; border-color: #ffd166; }
+.ana-flash { min-height: 20px; font-size: 14px; font-weight: 800; color: rgba(255, 255, 255, 0.7); }
+.ana-flash.ok { color: #ffd166; }
+.ana-flash.bad { color: #ff8fa3; }
+
+/* Merge */
+.mg-stage-merge { display: grid; place-items: center; }
+.merge-grid { display: grid; grid-template-columns: repeat(4, 64px); grid-auto-rows: 64px; gap: 8px; padding: 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); direction: ltr; }
+.merge-cell { display: grid; place-items: center; border-radius: 10px; background: rgba(255, 255, 255, 0.06); font-size: 22px; font-weight: 900; color: #1a0010; }
+.merge-cell.v2 { background: #f7d6ea; }
+.merge-cell.v4 { background: #f5b7d9; }
+.merge-cell.v8 { background: #ff8cc0; }
+.merge-cell.v16 { background: #ff4d9d; }
+.merge-cell.v32 { background: #e0559e; color: #fff; }
+.merge-cell.v64 { background: #b85fd0; color: #fff; }
+.merge-cell.v128 { background: #9b7bff; color: #fff; font-size: 20px; }
+.merge-cell.v256 { background: #6f8cff; color: #fff; font-size: 20px; }
+.merge-cell.v512 { background: #2fd9ff; font-size: 20px; }
+.merge-cell.v1024 { background: #8ff0c8; font-size: 17px; }
+.merge-cell.v2048, .merge-cell.v4096 { background: #ffd166; font-size: 17px; box-shadow: 0 0 20px rgba(255, 209, 102, 0.7); }
+
+/* Echo */
+.echo-box { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.echo-pads { display: grid; grid-template-columns: repeat(2, 104px); gap: 12px; direction: ltr; }
+.echo-pad { height: 104px; border: 0; border-radius: 18px; font-size: 20px; font-weight: 900; color: rgba(0, 0, 0, 0.35); cursor: pointer; opacity: 0.55; filter: saturate(0.8); transition: opacity 0.08s ease, transform 0.08s ease, box-shadow 0.08s ease; }
+.echo-pad.p0 { background: #ff4d9d; }
+.echo-pad.p1 { background: #9b7bff; }
+.echo-pad.p2 { background: #2fd9ff; }
+.echo-pad.p3 { background: #ffd166; }
+.echo-pad.lit { opacity: 1; filter: none; box-shadow: 0 0 26px currentColor, 0 0 0 3px #fff inset; color: #1a0010; }
+.echo-status { font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+@media (prefers-reduced-motion: reduce) { .echo-pad { transition: none; } }

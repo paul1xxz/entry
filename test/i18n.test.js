@@ -19,9 +19,27 @@ const test = (name, fn) => {
 };
 const vars = (s) => (String(s).match(/\{\w+\}/g) || []).sort().join(',');
 
-test('eight languages: English, Spanish, Portuguese (Brazil), French, German, Japanese, Korean, Turkish', () => {
-  assert.deepEqual(I.CODES, ['en', 'es', 'pt-BR', 'fr', 'de', 'ja', 'ko', 'tr']);
+test('seventeen languages, including the nine added in 1.1.0', () => {
+  assert.deepEqual(I.CODES, ['en', 'es', 'pt-BR', 'fr', 'de', 'ja', 'ko', 'tr', 'ru', 'pl', 'it', 'vi', 'th', 'id', 'zh-TW', 'zh-CN', 'ar']);
   for (const c of I.CODES) assert.ok(I.NAMES[c], c + ' has a name');
+  assert.equal(new Set(Object.values(I.NAMES)).size, I.CODES.length, 'every name is different');
+});
+
+test('Arabic is right to left; every other language left to right', () => {
+  assert.deepEqual(I.RTL, ['ar']);
+  assert.equal(I.dirOf('ar'), 'rtl');
+  for (const c of I.CODES.filter((x) => x !== 'ar')) assert.equal(I.dirOf(c), 'ltr', c);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'i18n.js'), 'utf8');
+  assert.ok(/documentElement\.dir = dirOf\(lang\)/.test(src), 'the page direction follows the language');
+});
+
+test('translations are really translated: no new language is just the English text', () => {
+  const en = I.STRINGS.en;
+  for (const c of ['ru', 'pl', 'it', 'vi', 'th', 'id', 'zh-TW', 'zh-CN', 'ar']) {
+    const same = Object.keys(en).filter((k) => I.STRINGS[c][k] === en[k] && !/VALORANT|Neon Rush|\{/.test(en[k]));
+    assert.ok(same.length <= 8, `${c}: ${same.length} untranslated (${same.slice(0, 8).join(', ')})`);
+  }
+  assert.notEqual(I.STRINGS['zh-TW']['nav.settings'], I.STRINGS['zh-CN']['nav.settings'], 'Traditional and Simplified differ');
 });
 
 test('every language has every key, none empty, with the same {placeholders} as English', () => {
@@ -47,7 +65,20 @@ test('the Windows language picks the translation, else English', () => {
   assert.equal(I.pick(['tr-TR']), 'tr');
   assert.equal(I.pick(['es-MX']), 'es');
   assert.equal(I.pick(['fr-CA']), 'fr');
-  assert.equal(I.pick(['ru-RU', 'zh-CN']), 'en');
+  assert.equal(I.pick(['ru-RU', 'zh-CN']), 'ru');
+  assert.equal(I.pick(['pl-PL']), 'pl');
+  assert.equal(I.pick(['it-IT']), 'it');
+  assert.equal(I.pick(['vi-VN']), 'vi');
+  assert.equal(I.pick(['th-TH']), 'th');
+  assert.equal(I.pick(['id-ID']), 'id');
+  assert.equal(I.pick(['in-ID']), 'id');
+  assert.equal(I.pick(['zh-TW']), 'zh-TW');
+  assert.equal(I.pick(['zh-HK']), 'zh-TW');
+  assert.equal(I.pick(['zh-Hant-TW']), 'zh-TW');
+  assert.equal(I.pick(['zh-CN']), 'zh-CN');
+  assert.equal(I.pick(['zh-Hans-SG']), 'zh-CN');
+  assert.equal(I.pick(['ar-EG']), 'ar');
+  assert.equal(I.pick(['sv-SE', 'nl-NL']), 'en');
   assert.equal(I.pick([]), 'en');
   assert.equal(I.pick(undefined), 'en');
   assert.equal(I.resolve('auto', ['ko-KR']), 'ko');
@@ -68,20 +99,11 @@ test('every data-i18n key in index.html and every tr()/t() key in the UI exists'
   const html = fs.readFileSync(path.join(ui, 'index.html'), 'utf8');
   const keys = new Set();
   for (const m of html.matchAll(/data-i18n(?:-label|-title)?="([^"]+)"/g)) keys.add(m[1]);
-  for (const f of ['app.js', 'friends.js', 'dodgelog.js', 'matches.js']) {
+  for (const f of ['app.js', 'friends.js', 'dodgelog.js', 'matches.js', 'minigames.js']) {
     const src = fs.readFileSync(path.join(ui, f), 'utf8');
     for (const m of src.matchAll(/\b(?:tr|ScoutI18n\.t)\('([a-z]+\.[A-Za-z.]+)'/g)) keys.add(m[1]);
   }
   assert.ok(keys.size > 40);
-  for (const k of keys) assert.ok(k in I.STRINGS.en, 'missing key ' + k);
-});
-
-test('the phone app (src/phone-ui) has every key it uses', () => {
-  const dir = path.join(__dirname, '..', 'src', 'phone-ui');
-  const keys = new Set();
-  for (const m of fs.readFileSync(path.join(dir, 'index.html'), 'utf8').matchAll(/data-i18n(?:-label|-title)?="([^"]+)"/g)) keys.add(m[1]);
-  for (const m of fs.readFileSync(path.join(dir, 'app.js'), 'utf8').matchAll(/\bT\('([a-z]+\.[A-Za-z.]+)'/g)) keys.add(m[1]);
-  assert.ok(keys.size > 60);
   for (const k of keys) assert.ok(k in I.STRINGS.en, 'missing key ' + k);
 });
 

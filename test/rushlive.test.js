@@ -1,5 +1,5 @@
 'use strict';
-// Neon Rush on Live match: when it may be open (src/ui/rushlive.js).
+// Live match games (Neon Rush and the single-player games): when the panel may be open (src/ui/rushlive.js).
 //   node test/rushlive.test.js
 const assert = require('node:assert/strict');
 const L = require('../src/ui/rushlive');
@@ -21,8 +21,8 @@ const QUEUE = { show: true, keepInAgentSelect: false, openInQueue: true };
 const HIDDEN = { show: false, keepInAgentSelect: true, openInQueue: true };
 
 test('defaults: a button that is shown, never opened by itself, closes at agent select', () => {
-  assert.deepEqual(L.cleanPrefs(null), { show: true, keepInAgentSelect: false, openInQueue: false });
-  assert.deepEqual(L.cleanPrefs('{"show":"yes","keepInAgentSelect":true}'), { show: true, keepInAgentSelect: true, openInQueue: false });
+  assert.deepEqual(L.cleanPrefs(null), { show: true, keepInAgentSelect: false, openInQueue: false, game: 'rush' });
+  assert.deepEqual(L.cleanPrefs('{"show":"yes","keepInAgentSelect":true}'), { show: true, keepInAgentSelect: true, openInQueue: false, game: 'rush' });
   assert.deepEqual(L.cleanPrefs('not json'), L.cleanPrefs(null));
   let s = L.step(null, { phase: 'menus', queueing: false }, DEF);
   assert.equal(s.open, false, 'nothing opens on its own');
@@ -88,6 +88,36 @@ test('turning "Show Neon Rush" off closes an open panel', () => {
   assert.equal(s.open, false);
   assert.equal(s.closed, true);
   assert.equal(L.step(s, { phase: 'menus', queueing: true }, HIDDEN, 'open').open, false);
+});
+
+test('the picker: Neon Rush plus seven single-player games; the last pick is kept', () => {
+  assert.deepEqual(L.GAMES, ['rush', 'snake', 'anagram', 'toss', 'merge', 'flap', 'stack', 'echo']);
+  assert.equal(L.cleanPrefs('{"game":"snake"}').game, 'snake');
+  assert.equal(L.cleanPrefs('{"game":"tetris"}').game, 'rush', 'an unknown game falls back to Neon Rush');
+  assert.equal(L.pick(null, 'anagram').game, 'anagram');
+  assert.equal(L.pick({ game: 'toss' }, 'nope').game, 'toss', 'an unknown pick keeps the current game');
+  const p = L.pick({ show: true, keepInAgentSelect: true, openInQueue: true }, 'echo');
+  assert.deepEqual(p, { show: true, keepInAgentSelect: true, openInQueue: true, game: 'echo' }, 'picking keeps the other settings');
+  const core = require('../src/ui/minigames-core');
+  for (const id of L.GAMES.filter((g) => g !== 'rush')) assert.ok(core.GAME_IDS.includes(id), id + ' has rules');
+});
+
+test('every game follows the same panel rules: never in a match, agent select only when kept', () => {
+  for (const game of L.GAMES) {
+    const prefs = { show: true, keepInAgentSelect: false, openInQueue: false, game };
+    let s = L.step(null, { phase: 'menus' }, prefs, 'open');
+    assert.equal(s.open, true, game + ' opens when pressed');
+    s = L.step(s, { phase: 'pregame' }, prefs);
+    assert.equal(s.open, false, game + ' closes when agent select starts');
+    assert.equal(s.closed, true);
+    const kept = Object.assign({}, prefs, { keepInAgentSelect: true });
+    s = L.step(L.step(null, { phase: 'menus' }, kept, 'open'), { phase: 'pregame' }, kept);
+    assert.equal(s.open, true, game + ' stays in agent select when kept');
+    s = L.step(s, { phase: 'ingame' }, kept);
+    assert.equal(s.open, false, game + ' never stays open in a match');
+    assert.equal(L.step(null, { phase: 'ingame' }, kept, 'open').open, false, game + ' cannot be opened in a match');
+    assert.equal(L.allowed('menus', Object.assign({}, prefs, { show: false })), false, game + ' hidden when the panel is hidden');
+  }
 });
 
 if (failed) {

@@ -3,6 +3,8 @@
 // and how its results are kept (src/ui/reaction.js store).
 //   node test/rush.test.js
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const N = require('../src/ui/rush');
 const S = require('../src/ui/reaction');
 
@@ -127,7 +129,7 @@ test('the timer: m:ss.t on screen, m:ss for bests; milestones at 1, 2, 5 and 10 
   assert.deepEqual(N.MILESTONES, [60, 120, 300, 600]);
 });
 
-test('kills: a popup word each, multi-kill calls, and a different dance every kill', () => {
+test('kills: a popup word each, multi-kill calls; no character and no dances', () => {
   assert.equal(N.killWord(1, false), 'CLEAN!');
   assert.equal(N.killWord(N.KILL_WORDS.length + 1, false), 'CLEAN!');
   assert.equal(N.killWord(7, true), 'PERFECT!');
@@ -136,17 +138,40 @@ test('kills: a popup word each, multi-kill calls, and a different dance every ki
   assert.equal(N.multiAfter(3, N.MULTI_MS + 1), 1);
   assert.equal(N.multiAfter(1, Infinity), 1);
   assert.deepEqual([1, 2, 3, 4, 5, 9].map(N.multiWord), [null, 'DOUBLE!', 'TRIPLE!', 'QUAD!', 'RAMPAGE!', 'RAMPAGE!']);
-  assert.ok(N.DANCE_LIST.length >= 10, 'many dances');
-  assert.equal(new Set(N.DANCE_LIST).size, N.DANCE_LIST.length);
-  for (let n = 1; n < 40; n++) assert.notEqual(N.danceFor(n), N.danceFor(n + 1), 'kill ' + n + ' and the next dance differently');
-  assert.equal(N.danceFor(1), N.DANCE_LIST[0]);
-  assert.equal(N.danceFor(N.DANCE_LIST.length + 1), N.DANCE_LIST[0], 'they rotate');
+  for (const k of ['DANCE_LIST', 'DANCE_MS', 'danceFor']) assert.equal(N[k], undefined, k + ' is gone with Noodle');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'rush.js'), 'utf8');
+  assert.equal(/noodle|dance/i.test(src), false, 'no Noodle and no dances left in rush.js');
 });
 
-test('the gorilla knockout: charge, windup, bonk, flex, done; shorter with reduced motion', () => {
-  assert.deepEqual([0, 500, 800, 1500, 2500, 3000].map((ms) => N.koStage(ms, false)), ['charge', 'charge', 'windup', 'bonk', 'flex', 'done']);
+test('kill popups are small, quick and stay in the top-right corner, clear of the crosshair', () => {
+  assert.ok(N.POP_MS <= 700, 'gone in under 0.7 s');
+  assert.ok(N.POP_MAX <= 4);
+  for (const [W, H] of [[640, 360], [900, 420], [1200, 700], [420, 260]]) {
+    const L = N.popLayout(W, H);
+    assert.ok(L.size <= 13, 'small text');
+    assert.ok(L.right && L.x >= W - 20, 'at the right edge');
+    assert.ok(N.popClearOfCentre(W, H), `clear of the centre at ${W}x${H}`);
+  }
+});
+
+test('the gorilla knockout: charge, windup, smash, crack, done; shorter with reduced motion', () => {
+  const T = N.KO_MS;
+  assert.deepEqual([0, 0.3, 0.4, 0.5, 0.8, 1].map((f) => N.koStage(T * f, false)), ['charge', 'charge', 'windup', 'smash', 'crack', 'done']);
   assert.equal(N.koStage(N.KO_MS_CALM, true), 'done');
   assert.ok(N.KO_MS_CALM < N.KO_MS);
+  const a = N.crackLines(300, 200, 500, 42);
+  const b = N.crackLines(300, 200, 500, 42);
+  assert.deepEqual(a, b, 'the same crack for the same seed');
+  assert.ok(a.length >= 11, 'spokes and ring pieces');
+  for (const line of a) for (const [x, y] of line) assert.ok(Number.isFinite(x) && Number.isFinite(y));
+});
+
+test('faster pacing: more shapes, sooner and quicker from the very start than 1.0.0', () => {
+  const c = N.endlessAt(0);
+  assert.ok(c.rate >= 1.1, 'at least 1.1 shapes a second from the start (1.0.0: 0.75)');
+  assert.ok(c.speed >= 1.1, 'shapes fly at least 10% faster from the start');
+  assert.ok(N.modeAt('track', 0).spawnMs <= 1400 && N.modeAt('micro', 0).spawnMs <= 560);
+  assert.ok(N.switchAt(0).speed >= 0.7);
 });
 
 test('results: the best time per mode is kept; no score is stored', () => {

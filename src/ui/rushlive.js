@@ -1,16 +1,20 @@
 (function () {
   'use strict';
-  // Neon Rush on the Live match page: when the panel may be open, and its settings.
+  // Live match games (Neon Rush and the single-player games in minigames.js): when the
+  // panel may be open, which game it shows, and its settings.
   //
-  //  - It is a button on Live match while you are in the menus or in the queue; the game
-  //    only opens when you press it (or, if you turned it on, when you start queueing).
-  //  - It closes by itself when agent select starts, unless "Keep Neon Rush open in agent
+  //  - It is a row of game buttons on Live match while you are in the menus or in the queue;
+  //    a game only opens when you press it (or, if you turned it on, when you start queueing:
+  //    then the last game you played opens).
+  //  - It closes by itself when agent select starts, unless "Keep games open in agent
   //    select" is on; then it closes when the match loads. It is never open in a match.
-  //  - "Show Neon Rush in Live match" off: no button, no panel.
-  // The settings live in this window's localStorage ('scoutboard.rushLive').
+  //  - "Show games in Live match" off: no buttons, no panel.
+  // The settings live in this window's localStorage ('scoutboard.rushLive', the key from
+  // when Neon Rush was the only game, so the settings carry over).
 
   const KEY = 'scoutboard.rushLive';
-  const DEFAULTS = Object.freeze({ show: true, keepInAgentSelect: false, openInQueue: false });
+  const GAMES = Object.freeze(['rush', 'snake', 'anagram', 'toss', 'merge', 'flap', 'stack', 'echo']);
+  const DEFAULTS = Object.freeze({ show: true, keepInAgentSelect: false, openInQueue: false, game: 'rush' });
 
   /** Settings as stored, anything odd falls back to the default. */
   function cleanPrefs(raw) {
@@ -27,10 +31,11 @@
       show: typeof o.show === 'boolean' ? o.show : DEFAULTS.show,
       keepInAgentSelect: typeof o.keepInAgentSelect === 'boolean' ? o.keepInAgentSelect : DEFAULTS.keepInAgentSelect,
       openInQueue: typeof o.openInQueue === 'boolean' ? o.openInQueue : DEFAULTS.openInQueue,
+      game: GAMES.includes(o.game) ? o.game : DEFAULTS.game,
     };
   }
 
-  /** May Neon Rush be on the Live match page in this phase ('menus' | 'pregame' | 'ingame' | anything else = not in a match)? */
+  /** May the games be on the Live match page in this phase ('menus' | 'pregame' | 'ingame' | anything else = not in a match)? */
   function allowed(phase, prefs) {
     const p = cleanPrefs(prefs);
     if (!p.show) return false;
@@ -42,7 +47,8 @@
   /**
    * The panel's next state. state: { open, queueing, dismissed }; now: { phase, queueing };
    * user: 'open' | 'close' | undefined (a button press). Returns the new state plus
-   * `closed: true` when it was open and has just been closed (the run should stop).
+   * `closed: true` when it was open and has just been closed (the game should stop).
+   * Which game is open is prefs.game (see pick()).
    */
   function step(state, now, prefs, user) {
     const s = Object.assign({ open: false, queueing: false, dismissed: false }, state || {});
@@ -63,7 +69,13 @@
     return { open, queueing, dismissed, closed: s.open && !open };
   }
 
-  const Core = { KEY, DEFAULTS, cleanPrefs, allowed, step };
+  /** The prefs after choosing game `id` (unknown ids keep the current game). */
+  function pick(prefs, id) {
+    const p = cleanPrefs(prefs);
+    return Object.assign({}, p, { game: GAMES.includes(id) ? id : p.game });
+  }
+
+  const Core = { KEY, GAMES, DEFAULTS, cleanPrefs, allowed, step, pick };
   if (typeof module === 'object' && module && module.exports) module.exports = Core;
   if (typeof window === 'undefined') return;
 
@@ -84,4 +96,5 @@
     return next;
   }
   window.ScoutRushLive = Object.assign({ load, save }, Core);
+  window.ScoutLiveGames = window.ScoutRushLive;
 })();
