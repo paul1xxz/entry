@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.2.0 (unreleased)
+## 1.2.1
+
+- **Career and Replays show every player's name** after the match (gameName#tag from Riot's match data, as the game's own Career and trackers do). Names stay hidden in Live match, exactly as before. Your own row is found whatever the letter case of your account ID, so you always show by name.
+- **Live match stats follow the mode:** each player's numbers come from their last 10 games of the mode you're playing (Competitive, Unrated, Swiftplay, Spike Rush, Deathmatch, Team Deathmatch, Escalation and more; custom games use Competitive), and the table says which ("stats: Team Deathmatch · last 10"). Modes without rounds show K/D, headshot % and kills per game instead of ADR and ACS; Deathmatch has no win rate. Rank and ranked form still show in every mode.
+- **Live match fits the window:** compact rows, so both teams (5 + 5) fit the default 1200×800 window without scrolling, and Deathmatch's 14 players fit too.
+- **Dodge button on by default again.** It shows in agent select of every mode that has one (Team Deathmatch included; Deathmatch has no agent select). The switch is now in Settings → Live match ("Show the Dodge button in agent select"); if you turned it off, it stays off, and agent select shows a small "Dodge is off · Settings" link.
+
+## 1.2.0
 
 - **Live match games:** new games: **Block breaker** (an endless wall of bricks creeps down; new, tougher rows keep coming, the ball speeds up and the paddle shrinks; three balls), **Blockfall** (falling four-cell pieces in a 10×20 well: turn, hold, soft and hard drop, line clears, faster every 10 lines) and five survival games where your time is the score, shown big at the top: **Bullet dodge** (mouse or WASD through aimed shots, rings, sweeping walls and spirals), **Drifter** (turn, thrust and shoot rocks that split; every wave is bigger), **Runner** (jump blocks, duck bars, ever faster), **Lanes** (switch lanes through faster, denser traffic) and **Orbit** (swap between two rings around a core past debris and comets). Best scores and best times are kept on this PC.
 - **Removed games:** Anagram rush, Paper toss, Merge, Flap, Stack and Echo (their saved bests are dropped). Neon Rush and Snake stay.

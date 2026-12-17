@@ -92,6 +92,7 @@
     'set.tabIn': ['Bring Entry to the front when a match is found', 'Traer Entry al frente al encontrar partida', 'Trazer o Entry para a frente quando achar partida', 'Mettre Entry au premier plan quand un match est trouvé', 'Entry in den Vordergrund holen, wenn ein Match gefunden wird', 'マッチが見つかったらEntryを前面に表示する', '매치를 찾으면 Entry를 앞으로 가져오기', 'Maç bulununca Entry’u öne getir'],
     'set.offDefault': ['Off by default.', 'Desactivado por defecto.', 'Desativado por padrão.', 'Désactivé par défaut.', 'Standardmäßig aus.', '既定ではオフです。', '기본값은 꺼짐입니다.', 'Varsayılan olarak kapalı.'],
     'set.liveMatch': ['Live match', 'Partida en vivo', 'Partida ao vivo', 'Match en direct', 'Live-Match', 'ライブマッチ', '실시간 매치', 'Canlı maç'],
+    'set.dodgeNote': ["On by default. Shown in agent select of every mode that has one (Deathmatch and some event modes have none). Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.", "Activado por defecto. Aparece en la selección de agentes de todos los modos que la tienen (Combate a muerte y algunos modos de evento no la tienen). Abandonar usa una parte no oficial del Riot Client que Riot no ha aprobado para apps; cualquier riesgo es para tu cuenta.", "Ativado por padrão. Aparece na seleção de agentes de todos os modos que a têm (Mata-mata e alguns modos de evento não têm). O dodge usa uma parte não oficial do Riot Client que a Riot não aprovou para apps; qualquer risco é da sua conta.", "Activé par défaut. Affiché en sélection des agents de chaque mode qui en a une (le Combat à mort et certains modes d’événement n’en ont pas). L’esquive utilise une partie non officielle du Riot Client que Riot n’a pas approuvée pour les apps ; tout risque concerne votre compte.", "Standardmäßig an. Erscheint in der Agentenauswahl jedes Modus, der eine hat (Deathmatch und manche Event-Modi haben keine). Dodgen nutzt einen inoffiziellen Teil des Riot Clients, den Riot für Apps nicht freigegeben hat; jedes Risiko trägt dein Konto.", "既定でオン。エージェント選択があるすべてのモードで表示されます（デスマッチや一部のイベントモードにはありません）。ドッジはRiotがアプリ向けに承認していないRiot Clientの非公式な部分を使います。リスクはあなたのアカウントにあります。", "기본값은 켜짐. 요원 선택이 있는 모든 모드에서 표시됩니다(데스매치와 일부 이벤트 모드에는 없음). 닷지는 Riot이 앱용으로 승인하지 않은 Riot Client의 비공식 기능을 사용하며, 위험은 계정에 있습니다.", "Varsayılan olarak açık. Ajan seçimi olan her modda gösterilir (Ölüm Maçı ve bazı etkinlik modlarında yoktur). Dodge, Riot’un uygulamalar için onaylamadığı resmi olmayan bir Riot Client bölümünü kullanır; risk hesabına aittir."],
     'set.agentSelect': ['Agent select', 'Selección de agentes', 'Seleção de agentes', 'Sélection des agents', 'Agentenauswahl', 'エージェント選択', '요원 선택', 'Ajan seçimi'],
     'set.dodge': ['Show the Dodge button in agent select', 'Mostrar el botón de abandonar en la selección de agentes', 'Mostrar o botão de dodge na seleção de agentes', 'Afficher le bouton d’esquive en sélection des agents', 'Dodge-Knopf in der Agentenauswahl zeigen', 'エージェント選択でドッジボタンを表示', '요원 선택에서 닷지 버튼 표시', 'Ajan seçiminde Dodge düğmesini göster'],
     'set.discord': ['Discord status', 'Estado de Discord', 'Status do Discord', 'Statut Discord', 'Discord-Status', 'Discordステータス', 'Discord 상태', 'Discord durumu'],
@@ -186,6 +187,7 @@
   // Languages added in 1.1.0, one object each: key → text.
   const MORE = {
     'ru': {
+      'set.dodgeNote': "По умолчанию включено. Показывается при выборе агента во всех режимах, где он есть (в Бою насмерть и некоторых событийных режимах его нет). Додж использует неофициальную часть Riot Client, не одобренную Riot для приложений; риск ложится на ваш аккаунт.",
       'top.career': "Открыть карьеру",
       'nav.sections': "Разделы",
       'navg.play': "Игра",
@@ -335,6 +337,7 @@
       'set.lgNote': "Neon Rush — игра из теста реакции, остальные — быстрые одиночные игры. Рекорды хранятся на этом ПК. Игры никогда не остаются открытыми после загрузки матча. Последние две настройки по умолчанию выключены.",
     },
     'pl': {
+      'set.dodgeNote': "Domyślnie włączone. Widoczny w wyborze agenta w każdym trybie, który go ma (Deathmatch i niektóre tryby eventowe go nie mają). Dodge korzysta z nieoficjalnej części Riot Client, której Riot nie zatwierdził dla aplikacji; ryzyko ponosi Twoje konto.",
       'top.career': "Otwórz karierę",
       'nav.sections': "Sekcje",
       'navg.play': "Gra",
@@ -484,6 +487,7 @@
       'set.lgNote': "Neon Rush to gra z testu refleksu, pozostałe to krótkie gry dla jednego gracza. Rekordy zostają na tym komputerze. Gry nigdy nie zostają otwarte po wczytaniu meczu. Dwie ostatnie opcje są domyślnie wyłączone.",
     },
     'it': {
+      'set.dodgeNote': "Attivo per impostazione predefinita. Compare nella selezione agenti di ogni modalità che la prevede (Deathmatch e alcune modalità evento non ce l’hanno). Il dodge usa una parte non ufficiale del Riot Client che Riot non ha approvato per le app; ogni rischio ricade sul tuo account.",
       'top.career': "Apri la tua carriera",
       'nav.sections': "Sezioni",
       'navg.play': "Gioca",
@@ -633,6 +637,7 @@
       'set.lgNote': "Neon Rush è il gioco del Test di reazione; gli altri sono giochi veloci per un giocatore. I record restano su questo PC. I giochi non restano mai aperti quando la partita si carica. Le ultime due opzioni sono disattivate per impostazione predefinita.",
     },
     'vi': {
+      'set.dodgeNote': "Mặc định bật. Hiện khi chọn đặc vụ ở mọi chế độ có bước này (Đấu đơn và một số chế độ sự kiện không có). Né trận dùng phần không chính thức của Riot Client mà Riot chưa chấp thuận cho ứng dụng; mọi rủi ro thuộc về tài khoản của bạn.",
       'top.career': "Mở sự nghiệp của bạn",
       'nav.sections': "Mục",
       'navg.play': "Chơi",
@@ -782,6 +787,7 @@
       'set.lgNote': "Neon Rush là trò chơi trong Kiểm tra phản xạ; các trò còn lại là trò chơi đơn ngắn. Kỷ lục được lưu trên máy này. Trò chơi không bao giờ mở khi trận đấu đã tải. Hai tùy chọn cuối mặc định tắt.",
     },
     'th': {
+      'set.dodgeNote': "เปิดไว้เป็นค่าเริ่มต้น แสดงในหน้าเลือกเอเจนต์ของทุกโหมดที่มี (เดธแมตช์และบางโหมดอีเวนต์ไม่มี) การดอดจ์ใช้ส่วนที่ไม่เป็นทางการของ Riot Client ที่ Riot ไม่ได้อนุมัติให้แอปใช้ ความเสี่ยงตกอยู่กับบัญชีของคุณ",
       'top.career': "เปิดประวัติการเล่นของคุณ",
       'nav.sections': "หมวด",
       'navg.play': "เล่น",
@@ -931,6 +937,7 @@
       'set.lgNote': "Neon Rush คือเกมจากทดสอบการตอบสนอง ส่วนเกมอื่นเป็นเกมเล่นคนเดียวแบบสั้น สถิติเก็บไว้ในพีซีเครื่องนี้ เกมจะไม่เปิดค้างเมื่อแมตช์โหลด สองตัวเลือกสุดท้ายปิดไว้เป็นค่าเริ่มต้น",
     },
     'id': {
+      'set.dodgeNote': "Aktif secara default. Muncul di pemilihan agen pada setiap mode yang memilikinya (Deathmatch dan beberapa mode event tidak punya). Dodge memakai bagian tidak resmi Riot Client yang belum disetujui Riot untuk aplikasi; risikonya ada di akunmu.",
       'top.career': "Buka karier kamu",
       'nav.sections': "Bagian",
       'navg.play': "Main",
@@ -1080,6 +1087,7 @@
       'set.lgNote': "Neon Rush adalah game dari Tes reaksi; yang lain game singkat untuk satu pemain. Rekor tersimpan di PC ini. Game tidak pernah tetap terbuka saat match dimuat. Dua opsi terakhir mati secara default.",
     },
     'zh-TW': {
+      'set.dodgeNote': "預設開啟。在所有有特務選擇的模式中顯示（死鬥與部分活動模式沒有）。閃退使用 Riot 未核准給應用程式的 Riot Client 非官方功能，風險由你的帳號承擔。",
       'top.career': "開啟生涯",
       'nav.sections': "區塊",
       'navg.play': "遊玩",
@@ -1229,6 +1237,7 @@
       'set.lgNote': "Neon Rush 是反應測試中的遊戲，其他是快速單人小遊戲。最佳紀錄儲存在這台電腦上。對戰載入後遊戲絕不會保持開啟。最後兩項預設關閉。",
     },
     'zh-CN': {
+      'set.dodgeNote': "默认开启。在所有有特工选择的模式中显示（死斗和部分活动模式没有）。秒退使用 Riot 未批准给应用使用的 Riot Client 非官方部分，风险由你的账号承担。",
       'top.career': "打开生涯",
       'nav.sections': "板块",
       'navg.play': "游玩",
@@ -1378,6 +1387,7 @@
       'set.lgNote': "Neon Rush 是反应测试中的游戏，其他是快速单人小游戏。最佳纪录保存在这台电脑上。对局加载后游戏绝不会保持打开。最后两项默认关闭。",
     },
     'ar': {
+      'set.dodgeNote': "مفعّل افتراضيًا. يظهر في اختيار العميل في كل وضع يحتوي عليه (لا يوجد في وضع القتال حتى الموت وبعض أوضاع الأحداث). يستخدم الانسحاب جزءًا غير رسمي من Riot Client لم توافق عليه Riot للتطبيقات؛ أي خطر يقع على حسابك.",
       'top.career': "افتح مسيرتك",
       'nav.sections': "الأقسام",
       'navg.play': "اللعب",

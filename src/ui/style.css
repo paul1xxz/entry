@@ -1228,3 +1228,25 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 .me-career { margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: var(--radius); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; transition: background-color 0.12s ease; }
 .me-career:hover { background: var(--hover-strong); }
 .me-career:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Live match, compact (1.2.1): both teams (5 + 5) fit the default 1200×800 window
+   without scrolling, the games panel collapsed. Only while a match or agent select shows. ---------- */
+.view:has(.match-head) { padding-top: 12px; gap: 10px; }
+.view:has(.match-head) .gmode { padding: 5px 12px; margin-bottom: 0; }
+.view:has(.match-head) .gmode-text { flex-direction: row; align-items: baseline; gap: 10px; }
+.view:has(.match-head) .gmode-text .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view:has(.match-head) .gmode .switch { transform: scale(0.85); }
+.view:has(.match-head) .match-head h2 { font-size: 18px; }
+.view:has(.match-head) .team-head { padding-bottom: 2px; }
+.view:has(.match-head) .team-head h3 { font-size: 14px; }
+.view:has(.match-head) .team .row { min-height: 36px; padding-top: 2px; padding-bottom: 2px; }
+.view:has(.match-head) .team .row-head { padding-top: 2px; padding-bottom: 4px; }
+.view:has(.match-head) .team .agent { width: 28px; height: 28px; }
+.view:has(.match-head) .team .psub { font-size: 11.5px; line-height: 1.2; }
+.view:has(.match-head) .team .pline { line-height: 1.25; }
+.view:has(.match-head) .note { margin: 0; font-size: 12px; }
+.view:has(.match-head) .dodge-off { padding: 3px 10px; font-size: 12px; }
+/* Deathmatch (up to 14 in one list): denser still, so everyone fits */
+.view:has(.match-head) .team-dense .row:not(.row-head) { min-height: 31px; padding-top: 0; padding-bottom: 0; }
+.view:has(.match-head) .team-dense .agent { width: 24px; height: 24px; border-radius: 7px; }
+.view:has(.match-head) .team-dense .psub { display: none; }

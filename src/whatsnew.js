@@ -3,6 +3,15 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.2.1',
+    items: [
+      'Career and Replays now show every player’s name after the match. Names stay hidden in Live match.',
+      'Live match stats come from each player’s games of the mode you’re playing (e.g. “Team Deathmatch · last 10”), with only the numbers that make sense there.',
+      'Both teams fit the default window without scrolling.',
+      'The Dodge button is on by default again (Settings → Live match), in every mode with agent select.',
+    ],
+  },
+  {
     version: '1.2.0',
     items: [
       'New Live match games: Block breaker, Blockfall (falling blocks) and five survival games: Bullet dodge, Drifter, Runner, Lanes and Orbit. Survival games show your time at the top.',

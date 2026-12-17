@@ -175,20 +175,46 @@ try {
     assert.ok(!big.includes('00000000-0000-4000-8000') && !/party-fixture/.test(big));
   });
 
-  test('fromMatchDetails: names only where the scoreboard shows them', () => {
+  test('fromMatchDetails: every player named from the match data, self matched in any letter case', () => {
     const s = tinySource();
     const [me, duo, hidden, seen] = s.players;
     assert.deepEqual([me.name, me.tag, me.isSelf, me.inParty], ['Me', 'ME1', true, false]);
     assert.deepEqual([duo.name, duo.inParty], ['Duo', true]); // your party
-    assert.deepEqual([hidden.name, hidden.tag], [null, '']); // Riot sent a name; the scoreboard never showed it
-    assert.deepEqual([seen.name, seen.tag], ['SeenOne', 'SEEN']); // seen with a visible name in this match
-    assert.ok(!JSON.stringify(s).includes('HiddenOne') && !JSON.stringify(s).includes('Watcher'));
+    assert.deepEqual([hidden.name, hidden.tag, hidden.isSelf, hidden.inParty], ['HiddenOne', 'HID', false, false]); // a finished match: names are not hidden
+    assert.deepEqual([seen.name, seen.tag], ['SeenOne', 'SEEN']);
+    assert.ok(!JSON.stringify(s).includes('Watcher'), 'observers are left out');
+    // your account ID in another letter case still finds you (and so your party)
+    const upper = R.fromMatchDetails(tinyMatch(), { selfId: ID(1).toUpperCase(), assets: fx.assets });
+    assert.deepEqual(upper.players.map((p) => [p.name, p.isSelf, p.inParty]), [['Me', true, false], ['Duo', false, true], ['HiddenOne', false, false], ['SeenOne', false, false]]);
+    // no gameName in the data: no name (the board shows the agent)
+    const nameless = tinyMatch();
+    nameless.players.forEach((p) => delete p.gameName);
+    assert.ok(R.fromMatchDetails(nameless, { selfId: ID(1) }).players.every((p) => p.name === null));
     assert.equal(me.agent.name, 'Jett');
     assert.equal(me.agentId, 'add6443a-41bd-e414-f6ad-e58d267f4e95');
     const anon = R.fromMatchDetails(tinyMatch(), { selfId: 'nobody' });
-    assert.ok(anon.players.every((p) => p.name === null && !p.isSelf && !p.inParty));
+    assert.ok(anon.players.every((p) => !p.isSelf && !p.inParty));
+    assert.deepEqual(anon.players.map((p) => p.name), ['Me', 'Duo', 'HiddenOne', 'SeenOne']);
     assert.deepEqual([anon.score, anon.result, anon.myTeam], [null, null, null]);
-    assert.deepEqual(fx.source().players.filter((p) => p.name).map((p) => p.name), ['Moonrise', 'Paperplane', 'Glasshouse']);
+    assert.deepEqual(fx.source().players.filter((p) => p.name).map((p) => p.name), ['Moonrise', 'Paperplane', 'Quietfox', 'Lanternfish', 'Tinroof', 'Saltwind', 'Bramblejack', 'Glasshouse', 'Orchardline', 'Copperkettle']);
+  });
+
+  test('Career scoreboard: every player named, you (any letter case) and your party marked', () => {
+    const { summarizeScoreboard } = require('../src/riot/matches');
+    const raw = tinyMatch();
+    raw.teams = raw.teams || [{ teamId: 'Red', won: true, roundsWon: 1 }, { teamId: 'Blue', won: false, roundsWon: 1 }];
+    for (const self of [ID(1), ID(1).toUpperCase()]) {
+      const d = summarizeScoreboard(raw, self, fx.assets, new Map());
+      const rows = d.teams.flatMap((t) => t.players);
+      const by = (n) => rows.find((r) => r.name === n);
+      assert.deepEqual(['Me', 'Duo', 'HiddenOne', 'SeenOne'].map((n) => !!(by(n) && by(n).shownName)), [true, true, true, true]);
+      assert.deepEqual([by('Me').isSelf, by('Me').tag, by('Duo').inParty, by('HiddenOne').isSelf, by('HiddenOne').inParty], [true, 'ME1', true, false, false]);
+      assert.ok(!JSON.stringify(d).includes(ID(1)) && !JSON.stringify(d).includes('party-'), 'no account or party ids');
+    }
+    const nameless = tinyMatch();
+    nameless.players.forEach((p) => delete p.gameName);
+    const d = summarizeScoreboard(nameless, ID(1), fx.assets, new Map());
+    for (const r of d.teams.flatMap((t) => t.players)) assert.deepEqual([r.shownName, r.name, r.tag], [false, r.agent.name, '']);
   });
 
   test('fromMatchDetails: rounds in order, kills sorted and listed once, plant, defuse, economy', () => {
@@ -262,8 +288,8 @@ try {
     near(r0.kills[0].from.u, uv(0, 0).u);
     near(r0.kills[0].to.v, uv(1000, -2000).v);
     assert.deepEqual(rp.players.map((p) => p.side), ['ally', 'ally', 'enemy', 'enemy']);
-    assert.deepEqual(rp.players.map((p) => p.label), ['Me', 'Duo', 'Omen', 'SeenOne']);
-    assert.deepEqual(rp.players.map((p) => p.shownName), [true, true, false, true]);
+    assert.deepEqual(rp.players.map((p) => p.label), ['Me', 'Duo', 'HiddenOne', 'SeenOne']);
+    assert.deepEqual(rp.players.map((p) => p.shownName), [true, true, true, true]);
     // plant, defuse, attackers, lengths
     assert.deepEqual([r0.duration, r0.attackers, r0.youAttack], [42000, 'Red', true]);
     assert.deepEqual([r1.plant.t, r1.plant.site, r1.plant.by, r1.defuse.t, r1.defuse.by, r1.detonated, r1.duration], [10000, 'A', 'p1', 50000, 'p2', false, 52000]);

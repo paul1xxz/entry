@@ -650,10 +650,30 @@
   const expanded = new Set();
   let expandedFor = null;
 
+  // Stats come from each player's last games of the match's own mode (1.2.1). Round modes show
+  // K/D, ADR and ACS; modes without rounds (Deathmatch, Team Deathmatch, Escalation...) show
+  // K/D, headshot % and kills per game instead.
+  const ROUND_FIELDS = ['kd', 'acs', 'adr', 'hs', 'win'];
+  let liveStatsMode = { queue: 'competitive', label: 'Competitive', fields: ROUND_FIELDS, games: 10 };
+  const hasField = (f, mode) => ((mode && mode.fields) || ROUND_FIELDS).includes(f);
+  /** The three stat columns of a Live match table for this mode: [label, title, pick(stats)]. */
+  function statColumns(mode) {
+    const of = `last ${mode.games || 10} ${mode.label} games`;
+    const kd = ['K/D', `Kills per death, ${of}`, (st) => h('span', { class: st.kd >= 1 ? 'kd-up' : 'kd-down', text: fmt1(st.kd) })];
+    if (hasField('acs', mode)) {
+      return [kd, ['ADR', `Average damage per round, ${of}`, (st) => h('span', { text: String(Math.round(st.adr)) })], ['ACS', `Average combat score, ${of}`, (st) => h('span', { text: String(Math.round(st.acs)) })]];
+    }
+    const out = [kd];
+    if (hasField('hs', mode)) out.push(['HS%', `Headshot %, ${of}`, (st) => h('span', { text: pct(st.hs) })]);
+    out.push(['Kills', `Kills per game, ${of}`, (st) => h('span', { text: st.kpg == null ? '–' : String(Math.round(st.kpg)) })]);
+    while (out.length < 3) out.push(['', '', () => h('span', { class: 'muted', text: '' })]);
+    return out;
+  }
+
   function statCell(p, pick) {
     const st = p.stats;
     if (!st || st.status === 'queued' || st.status === 'loading') return h('span', { class: 'muted loading-dots', title: 'Loading recent games', text: '···' });
-    if (st.status !== 'ready' || !st.games) return h('span', { class: 'muted', title: st.status === 'failed' ? 'Could not load recent games' : 'No recent competitive games', text: '–' });
+    if (st.status !== 'ready' || !st.games) return h('span', { class: 'muted', title: st.status === 'failed' ? 'Could not load recent games' : `No recent ${(st.mode || liveStatsMode.label)} games`, text: '–' });
     return pick(st);
   }
 
@@ -662,7 +682,8 @@
     if (!st || st.status !== 'ready') {
       return h('div', { class: 'pcard' }, h('p', { class: 'muted', text: st && st.status === 'failed' ? 'Could not load this player’s recent games.' : 'Loading recent games…' }));
     }
-    if (!st.games) return h('div', { class: 'pcard' }, h('p', { class: 'muted', text: 'No recent competitive games.' }));
+    const mode = st.fields ? { label: st.mode || liveStatsMode.label, fields: st.fields } : liveStatsMode;
+    if (!st.games) return h('div', { class: 'pcard' }, h('p', { class: 'muted', text: `No recent ${mode.label} games.` }));
     const tile = (label, value, sub) => h('div', { class: 'ptile' }, h('span', { class: 'stat-label', text: label }), h('strong', { text: value }), sub ? h('span', { class: 'muted ptile-sub', text: sub }) : null);
     const r = p.rank;
     return h(
@@ -671,28 +692,30 @@
       h(
         'div',
         { class: 'pcard-head' },
-        h('span', { class: 'muted', text: `Last ${st.games} competitive game${st.games === 1 ? '' : 's'}` })
+        h('span', { class: 'muted', text: `${mode.label} · last ${st.games} game${st.games === 1 ? '' : 's'}` })
       ),
       h(
         'div',
         { class: 'ptiles' },
         tile('K/D', fmt1(st.kd)),
-        tile('ACS', Math.round(st.acs)),
-        tile('ADR', Math.round(st.adr)),
-        tile('Headshot %', pct(st.hs)),
-        tile('Won', `${st.wins} of ${st.games}`, r && r.games ? `${Math.round((r.wins / r.games) * 100)}% this act · ${r.games} games` : null)
+        hasField('acs', mode) ? tile('ACS', Math.round(st.acs)) : null,
+        hasField('adr', mode) ? tile('ADR', Math.round(st.adr)) : null,
+        hasField('kpg', mode) ? tile('Kills per game', st.kpg == null ? '–' : Math.round(st.kpg)) : null,
+        hasField('hs', mode) ? tile('Headshot %', pct(st.hs)) : null,
+        hasField('win', mode) ? tile('Won', `${st.wins} of ${st.games}`, r && r.games ? `${Math.round((r.wins / r.games) * 100)}% ranked this act · ${r.games} games` : null) : null
       ),
       h(
         'div',
         { class: 'pgames' },
         (st.recent || []).map((g) => {
+          const rounds = hasField('acs', mode);
           const kids = [
-            h('span', { class: 'pg-res ' + (g.won ? 'up' : 'down'), text: g.won ? 'Win' : 'Loss' }),
+            hasField('win', mode) ? h('span', { class: 'pg-res ' + (g.won ? 'up' : 'down'), text: g.won ? 'Win' : 'Loss' }) : h('span', { class: 'pg-res muted', text: '·' }),
             h('span', { class: 'pg-text', text: g.map }),
             h('span', { class: 'pg-text muted', text: g.agent }),
             h('span', { class: 'cell-num' }, h('span', { class: g.kd >= 1 ? 'kd-up' : 'kd-down', text: fmt1(g.kd) }), h('span', { class: 'muted', text: ' K/D' })),
-            h('span', { class: 'cell-num muted', text: `${Math.round(g.adr)} ADR` }),
-            h('span', { class: 'cell-num muted', text: `${Math.round(g.acs)} ACS` }),
+            h('span', { class: 'cell-num muted', text: rounds ? `${Math.round(g.adr)} ADR` : `${g.kills == null ? '–' : g.kills} kills` }),
+            h('span', { class: 'cell-num muted', text: rounds ? `${Math.round(g.acs)} ACS` : '' }),
             h('span', { class: 'cell-num muted', text: ago(g.at) }),
           ];
           if (!g.id || !canOpenMatch()) return h('div', { class: 'pgame' }, kids);
@@ -771,9 +794,7 @@
       h('div', { class: 'cell cell-num', text: p.level == null ? '–' : p.level }),
       h('div', { class: 'cell' }, rankPill(p.rank), ranked ? h('span', { class: 'rr muted', text: `${p.rank.rr}` }) : null),
       h('div', { class: 'cell cell-peak' }, p.rank && p.rank.peak >= 3 ? rankPill({ tier: p.rank.peak }) : h('span', { class: 'muted', text: '–' })),
-      h('div', { class: 'cell cell-num' }, statCell(p, (st) => h('span', { class: st.kd >= 1 ? 'kd-up' : 'kd-down', text: fmt1(st.kd) }))),
-      h('div', { class: 'cell cell-num' }, statCell(p, (st) => h('span', { text: String(Math.round(st.adr)) }))),
-      h('div', { class: 'cell cell-num' }, statCell(p, (st) => h('span', { text: String(Math.round(st.acs)) }))),
+      statColumns(liveStatsMode).map(([, , pick]) => h('div', { class: 'cell cell-num' }, statCell(p, pick))),
       h('div', { class: 'cell' }, formPips(p.form))
     );
     return open ? [row, statsCard(p)] : [row];
@@ -782,12 +803,12 @@
   function teamTable(team, showState) {
     return h(
       'div',
-      { class: 'team team-' + team.key },
+      { class: 'team team-' + team.key + (team.players.length > 10 ? ' team-dense' : '') },
       h(
         'div',
         { class: 'team-head' },
         h('h3', { text: !window.ScoutI18n || window.ScoutI18n.lang() === 'en' ? team.title : team.key === 'ally' ? tr('page.yourTeam', null, team.title) : team.key === 'enemy' ? tr('page.enemyTeam', null, team.title) : team.title }),
-        h('span', { class: 'muted team-hint', text: `${team.players.length} players · click a player for stats` })
+        h('span', { class: 'muted team-hint', text: `${team.players.length} players · stats: ${liveStatsMode.label} · last ${liveStatsMode.games || 10} · click a player for more` })
       ),
       h(
         'div',
@@ -800,10 +821,8 @@
           h('div', { class: 'cell cell-num', title: 'Account level', text: 'Lvl' }),
           h('div', { class: 'cell', text: 'Rank · RR' }),
           h('div', { class: 'cell', title: 'Highest rank reached in any act', text: 'Peak' }),
-          h('div', { class: 'cell cell-num', title: 'Kills per death, last 10 competitive games', text: 'K/D' }),
-          h('div', { class: 'cell cell-num', title: 'Average damage per round, last 10 competitive games', text: 'ADR' }),
-          h('div', { class: 'cell cell-num', title: 'Average combat score, last 10 competitive games', text: 'ACS' }),
-          h('div', { class: 'cell', title: `Rating gained or lost in the last ${FORM_GAMES} ranked games, oldest first`, text: `Last ${FORM_GAMES}` })
+          statColumns(liveStatsMode).map(([label, title]) => h('div', { class: 'cell cell-num', title, text: label })),
+          h('div', { class: 'cell', title: `Rating gained or lost in the last ${FORM_GAMES} ranked games, oldest first`, text: liveStatsMode.queue === 'competitive' ? `Last ${FORM_GAMES}` : `Ranked · last ${FORM_GAMES}` })
         ),
         team.players.map((p, i) => playerRow(p, showState, `${team.key}-${i}`))
       )
@@ -1188,6 +1207,8 @@
       return emptyState(tr('page.inLobby', null, 'In the lobby'), 'Queue up. Your team shows here during agent select, and both teams once the match loads.');
     }
     const pregame = live.phase === 'pregame';
+    const sm = live.statsMode;
+    liveStatsMode = sm && typeof sm.label === 'string' && Array.isArray(sm.fields) ? sm : { queue: 'competitive', label: 'Competitive', fields: ROUND_FIELDS, games: 10 };
     const matchKey = `${live.phase}|${live.map}|${(live.teams || []).map((t) => t.players.map((p) => p.agent && p.agent.name).join(',')).join('/')}`;
     if (expandedFor !== null && expandedFor.split('|')[0] !== live.phase) expanded.clear();
     expandedFor = matchKey;
@@ -1199,7 +1220,11 @@
       h('span', { class: 'match-meta', text: [live.mode, live.side].filter(Boolean).join(' · ') }),
       live.server ? h('span', { class: 'match-server', title: 'The game server this match is played on', text: `Server · ${live.server}` }) : null,
       pregame ? lockCountdown(live.lockEndsAt) : null,
-      pregame && dodgeOn() && typeof api.dodge === 'function' ? dodgeControl() : null
+      pregame && dodgeOn() && typeof api.dodge === 'function' ? dodgeControl() : null,
+      // Switched off: a quiet pointer to where it is turned back on.
+      pregame && !dodgeOn() && typeof api.dodge === 'function'
+        ? h('button', { class: 'btn btn-quiet dodge-off', type: 'button', title: 'Settings → Live match → Show the Dodge button in agent select', text: 'Dodge is off · Settings', onclick: () => openSettings('live-match') })
+        : null
     );
     if (!pregame && dodgeEl) {
       dodgeEl.status.textContent = 'You lose RR and get a queue timeout, as with any dodge.';
@@ -1896,9 +1921,12 @@
       settingsSection([tr('set.appearance', null, 'Appearance'), 'Appearance'], appearance, h('p', { class: 'set-desc muted', text: canTheme ? tr('set.themeNote', null, 'Match Windows follows the light or dark mode you picked in Windows.') : 'Themes are not available in this version.' })),
       settingsSection([tr('set.language', null, 'Language'), 'Language'], languagePick(body), h('p', { class: 'set-desc muted', text: tr('set.languageNote', null, 'Agent, map and weapon names stay as the game shows them. Some pages are still in English.') })),
       settingsSection([tr('set.tabs', null, 'Tabs'), 'Tabs'], h('div', { class: 'set-tabs' }, tabRows), h('p', { class: 'set-desc muted', text: tr('set.tabsNote', null, 'A tab that’s off leaves the sidebar, isn’t loaded and does nothing in the background. Changes apply straight away. Live match is always on.') })),
-      settingsSection([tr('set.liveMatch', null, 'Live match'), 'Live match'], rushShow.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.lgNote', null, 'Neon Rush is the game from Reaction test; the others are quick single-player games. Best scores stay on this PC. Games never stay open once a match loads. The last two are off by default.') })),
+      settingsSection(
+        [tr('set.liveMatch', null, 'Live match'), 'Live match'],
+        dodgeSwitch.el,
+        h('p', { class: 'set-desc muted', text: canDodge ? tr('set.dodgeNote', null, 'On by default. Shown in agent select of every mode that has one (Deathmatch and some event modes have none). Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.') : 'This setting is not available in this version.' }),
+        rushShow.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.lgNote', null, 'Neon Rush is the game from Reaction test; the others are quick single-player games. Best scores stay on this PC. Games never stay open once a match loads. The last two are off by default.') })),
       settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : 'Off by default. This setting is not available in this version.' })),
-      settingsSection([tr('set.agentSelect', null, 'Agent select'), 'Agent select'], dodgeSwitch.el, h('p', { class: 'set-desc muted', text: canDodge ? 'Off by default. Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.' : 'This setting is not available in this version.' })),
       settingsSection(
         [tr('set.discord', null, 'Discord status'), 'Discord status'],
         discordOn.el,
@@ -2012,6 +2040,7 @@
   }
 
   function showSection(key) {
+    if (key === 'agent-select') key = 'live-match'; // the Dodge switch moved to Live match in 1.2.1
     const el = sheetBody && sheetBody.querySelector(`[data-section="${key}"]`);
     if (el) el.scrollIntoView({ block: 'start' });
   }

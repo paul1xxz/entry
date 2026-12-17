@@ -211,6 +211,8 @@ function ok(name) {
     assert.equal(st0.status, 'ready');
     assert.deepEqual([st0.games, st0.wins, st0.kd, Math.round(st0.acs), Math.round(st0.adr), st0.hs], [6, 3, 1, 200, 100, 0.25]);
     assert.ok(!('kda' in st0) && !('agents' in st0), 'no KDA or top agents in stats');
+    assert.deepEqual([st0.queue, st0.mode, st0.fields], ['competitive', 'Competitive', ['kd', 'acs', 'adr', 'hs', 'win']], 'stats from games of the match\'s mode');
+    assert.deepEqual(s.live.statsMode, { queue: 'competitive', label: 'Competitive', fields: ['kd', 'acs', 'adr', 'hs', 'win'], games: 10 });
     const agentName = (a) => (a && typeof a === 'object' ? a.name : a);
     assert.deepEqual(
       st0.recent.map((g) => [g.id, g.map, agentName(g.agent), g.kd, Math.round(g.acs), Math.round(g.adr), g.won]),
@@ -363,38 +365,41 @@ function ok(name) {
     }
     ok('scoreboard has every round and how it ended, first bloods, and both teams sorted by ACS');
 
-    // 11d-3. hidden names stay hidden in past matches
+    // 11d-3. past matches name every player from the match data (hiding applies to live matches only)
     const named = (d) => d.teams.flatMap((t) => t.players).filter((r) => r.shownName).map((r) => [r.name, r.tag, r.isSelf, r.inParty]).sort();
-    const unnamedOk = (d) => {
-      for (const r of d.teams.flatMap((t) => t.players)) {
-        if (r.shownName) continue;
-        assert.deepEqual([r.name, r.tag], [r.agent.name, ''], 'unnamed player shows as their agent');
+    const everyoneNamed = async (id, d) => {
+      const raw = await browser.details(id);
+      const want = raw.players.filter((p) => !p.isObserver && p.stats).map((p) => (p.gameName ? [String(p.gameName), p.tagLine ? String(p.tagLine) : ''] : null));
+      const rows = d.teams.flatMap((t) => t.players);
+      assert.equal(rows.length, want.length);
+      for (const w of want) {
+        if (w) assert.ok(rows.some((r) => r.shownName && r.name === w[0] && r.tag === w[1]), id + ' names ' + w.join('#'));
       }
+      for (const r of rows) if (!r.shownName) assert.deepEqual([r.name, r.tag], [r.agent.name, ''], 'a player with no name in the data shows as their agent');
     };
-    assert.deepEqual(named(d0), [['PaperLantern', 'T0', true, false], ['quietmango', 'T1', false, true]]); // you, and your party member
-    unnamedOk(d0);
-    // players other than you and your party stay unnamed
+    await everyoneNamed(compMatch(0), d0);
+    const mine = (d) => named(d).filter((x) => x[2] || x[3]);
+    assert.deepEqual(mine(d0), [['PaperLantern', 'T0', true, false], ['quietmango', 'T1', false, true]]); // you, and your party member
+    assert.ok(named(d0).length === 10, 'all ten players are named');
     const d2 = await browser.detail(compMatch(2));
-    assert.deepEqual(named(d2), [['PaperLantern', 'T0', true, false], ['quietmango', 'T1', false, true]]);
-    unnamedOk(d2);
+    await everyoneNamed(compMatch(2), d2);
+    assert.deepEqual(mine(d2), [['PaperLantern', 'T0', true, false], ['quietmango', 'T1', false, true]]);
     // the party is per match: P[1] queued alone in the Unrated game
     const du = await browser.detail(mock.ids.unrated);
     assert.deepEqual([du.result, du.score, du.rounds.length, du.rounds[0].winner, du.rounds[1].winner], ['loss', { us: 11, them: 13 }, 24, 'ally', 'enemy']);
-    assert.deepEqual(named(du), [['PaperLantern', 'T0', true, false]]);
-    unnamedOk(du);
+    assert.deepEqual(mine(du), [['PaperLantern', 'T0', true, false]]);
+    await everyoneNamed(mock.ids.unrated, du);
     // free-for-all: one list of everyone
     const ddm = await browser.detail(mock.ids.dm);
     assert.deepEqual([ddm.mode, ddm.score, ddm.teams.length, ddm.teams[0].key, ddm.teams[0].title, ddm.teams[0].players.length], ['Deathmatch', null, 1, 'all', 'Players', 10]);
     assert.equal(ddm.teams[0].players[0].isSelf, true); // most kills, best ACS
-    unnamedOk(ddm);
+    await everyoneNamed(mock.ids.dm, ddm);
     assert.equal(mock.state.detailCalls, callsBefore, 'match details come from the cache');
     await assert.rejects(browser.detail('00000000-0000-4000-9000-999999999998'), (e) => e instanceof RiotError);
     const detailText = JSON.stringify([d0, d2, du, ddm]);
-    assert.ok(!/SecretAlly|SecretEnemy/.test(detailText));
-    assert.ok(!/ovenmitt|noodlearm|HalfPastSix|gravel/.test(detailText)); // never seen by name in these matches
     assert.ok(!/assist/i.test(detailText));
     for (const id of mock.ids.P.concat(mock.ids.parties)) assert.ok(!detailText.includes(id), 'account or party id in scoreboard: ' + id);
-    ok('past scoreboards name only you and your party');
+    ok('past scoreboards name every player (you and your party marked); no account or party ids');
 
     // 11d-5. the match pages sent only read-only requests
     for (const r of mock.state.log.filter((x) => ['pd', 'glz', 'shared'].includes(x.where))) assert.ok(isAllowed(r.where, r.method, r.path), `${r.method} ${r.where}/${r.path}`);

@@ -11,8 +11,8 @@
 //
 // Two steps:
 //   fromMatchDetails(raw, { selfId, namesInMatch, assets }) -> "source": the match
-//     without any account ID (players become opaque refs 'p0'..'p11'), names only
-//     where the scoreboard shows them. This is what is saved and sent to the window.
+//     without any account ID (players become opaque refs 'p0'..'p11'), every player's
+//     Riot ID from the match data, as the scoreboard shows them. This is what is saved and sent to the window.
 //   buildReplay(source, map) -> per-round timelines in minimap units (0..1 from the
 //     top-left of the minimap picture), using the map's transform from the public
 //     catalogue, or a fitted box when the transform is unknown.
@@ -160,19 +160,19 @@ function fromMatchDetails(raw, opts = {}) {
   const refOf = new Map();
   people.forEach((p, i) => refOf.set(p.subject, 'p' + i));
   const ref = (id) => (typeof id === 'string' && refOf.has(id) ? refOf.get(id) : null);
-  const me = people.find((p) => p.subject === selfId) || null;
+  const sameId = (a, b) => typeof a === 'string' && typeof b === 'string' && a !== '' && a.toLowerCase() === b.toLowerCase();
+  const me = people.find((p) => sameId(p.subject, selfId)) || null;
   const myParty = me && me.partyId ? me.partyId : null;
 
   const players = people.map((p) => {
-    const isSelf = p.subject === selfId;
+    const isSelf = sameId(p.subject, selfId);
     const inParty = !isSelf && !!myParty && p.partyId === myParty;
     let name = null;
     let tag = '';
-    if (isSelf || inParty) {
-      if (p.gameName) {
-        name = str(String(p.gameName), 32);
-        tag = p.tagLine ? str(String(p.tagLine), 8) : '';
-      }
+    // A finished match: every player's Riot ID from the match data (hiding applies to live matches only).
+    if (p.gameName) {
+      name = str(String(p.gameName), 32);
+      tag = p.tagLine ? str(String(p.tagLine), 8) : '';
     } else {
       const s = seen.get(p.subject);
       if (s && s.name) {

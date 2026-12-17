@@ -5,7 +5,7 @@
 const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { RiotError } = require('./client');
-const { StatsLoader } = require('./stats');
+const { StatsLoader, statsMode } = require('./stats');
 const { serverName } = require('./servers');
 const friendsLib = require('./friends');
 
@@ -829,7 +829,8 @@ class Service extends EventEmitter {
   async describePlayers(list, { pregame }) {
     const c = this.client;
     const ids = list.map((p) => p.Subject);
-    this.stats.want(ids);
+    const statsQ = statsMode(this.matchQueue).queue; // stats from games of this match's mode
+    this.stats.want(ids, statsQ);
     const needNames = list.filter((p) => !this.isHidden(p) && !this.names.has(p.Subject)).map((p) => p.Subject);
     if (needNames.length) {
       try {
@@ -862,7 +863,7 @@ class Service extends EventEmitter {
         }
       }
     });
-    this.matchLoaded = this.allLoaded(ids);
+    this.matchLoaded = this.allLoaded(ids, statsQ);
     await this.loadParties(ids);
 
     // Players who queued together: same party id, at least two of them in this match.
@@ -901,16 +902,16 @@ class Service extends EventEmitter {
         rank: this.ranks.get(p.Subject) || null,
         form: this.forms.get(p.Subject) || [],
         group: groupOf(p.Subject),
-        stats: this.stats.get(p.Subject),
+        stats: this.stats.get(p.Subject, statsQ),
       };
     });
   }
 
   /** Every player's rank, recent form and stats have arrived (or were given up on). */
-  allLoaded(ids) {
+  allLoaded(ids, queue) {
     return ids.every((id) => {
       const ranked = (this.ranks.has(id) && this.forms.has(id)) || (this.rankTries.get(id) || 0) >= 2;
-      return ranked && this.stats.done(id);
+      return ranked && this.stats.done(id, queue);
     });
   }
 
@@ -1190,6 +1191,7 @@ class Service extends EventEmitter {
       matchKey: this.matchKey(),
       map: map ? map.name : null,
       mode: modeLabel(m.Mode, m.QueueID),
+      statsMode: statsMode(this.matchQueue),
       side,
       server: this.server,
       teams: [{ key: 'ally', title: 'Your team', players }],
@@ -1209,7 +1211,7 @@ class Service extends EventEmitter {
     const mm = m.MatchmakingData;
     if (mm && mm.QueueID) this.matchQueue = String(mm.QueueID).toLowerCase();
     else if (m.ProvisioningFlow === 'CustomGame') this.matchQueue = 'custom';
-    const base = { phase: 'ingame', matchKey: this.matchKey(), map: map ? map.name : null, mode: modeLabel(m.ModeID, this.matchQueue), side: null, server: this.server };
+    const base = { phase: 'ingame', matchKey: this.matchKey(), map: map ? map.name : null, mode: modeLabel(m.ModeID, this.matchQueue), statsMode: statsMode(this.matchQueue), side: null, server: this.server };
     if (!teamed) {
       const players = await this.describePlayers(all, { pregame: false });
       // No teams (e.g. Deathmatch): everyone else counts as an opponent.

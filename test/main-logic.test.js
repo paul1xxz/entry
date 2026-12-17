@@ -270,6 +270,22 @@ const fakeFetch = (overrides = {}) => async (url) => {
     assert.equal(fs.existsSync(f2), false);
     ok('a fresh install: tab-in off, no region, no searches, light theme, Discord off, nothing written');
 
+    // ---- settings: the Dodge button is on by default (1.2.1); turning it off sticks ----
+    {
+      const fd = path.join(dir, 'settings-dodge.json');
+      const d1 = new Settings(fd, null);
+      assert.equal(d1.getDodge(), true, 'on in a fresh install');
+      assert.equal(fs.existsSync(fd), false, 'the default is not written');
+      assert.equal(d1.setDodge('no'), true);
+      assert.equal(d1.setDodge(false), false);
+      assert.equal(new Settings(fd, null).getDodge(), false, 'a user who turned it off keeps it off');
+      fs.writeFileSync(fd, JSON.stringify({ tabInOnMatch: true })); // older settings file without the key
+      assert.equal(new Settings(fd, null).getDodge(), true);
+      fs.writeFileSync(fd, JSON.stringify({ dodgeButton: true }));
+      assert.equal(new Settings(fd, null).getDodge(), true);
+    }
+    ok('Dodge button: on by default, off only when you turned it off');
+
     for (const bad of ['true', 1, null, undefined, {}]) assert.equal(t1.setTabIn(bad), false);
     assert.equal(t1.setTabIn(true), true);
     assert.equal(new Settings(f2, null).getTabIn(), true);

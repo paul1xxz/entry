@@ -1,7 +1,9 @@
 'use strict';
-// Recent competitive stats for the players in your match, like a tracker's
-// in-game view: K/D, ACS, ADR, headshot % and recent win rate over the last
-// 10 competitive games. The per-match numbers (with each match's act, seasonId) also fed the
+// Recent stats for the players in your match, like a tracker's in-game view:
+// K/D, ACS, ADR, headshot % and recent win rate over their last 10 games of
+// the mode being played (since 1.2.1; Competitive before). Modes without
+// rounds (Deathmatch, Team Deathmatch, Escalation, ...) show the numbers that
+// make sense there (see FIELDS). The per-match numbers (with each match's act, seasonId) also fed the
 // suspect check, now in vault/suspect-alert.
 //
 // For each player we read their recent competitive match list, then open each
@@ -17,6 +19,45 @@ const GAMES = 10; // recent competitive games per player
 const DELAY_MS = 250;
 const MAX_PLAYERS = 40; // finished players kept in memory; older ones are dropped with their matches
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Queues the match history can be filtered by, as the game names them.
+const MODE_NAMES = {
+  competitive: 'Competitive',
+  unrated: 'Unrated',
+  swiftplay: 'Swiftplay',
+  spikerush: 'Spike Rush',
+  deathmatch: 'Deathmatch',
+  ggteam: 'Escalation',
+  hurm: 'Team Deathmatch',
+  onefa: 'Replication',
+  premier: 'Premier',
+  newmap: 'New Map',
+  snowball: 'Snowball Fight',
+};
+// What makes sense per mode. kd: kills per death, acs/adr: per round, hs: headshot %,
+// kpg: kills per game, win: games won. Round-based modes get the full set.
+const ROUND_FIELDS = Object.freeze(['kd', 'acs', 'adr', 'hs', 'win']);
+const FIELDS = {
+  deathmatch: Object.freeze(['kd', 'hs', 'kpg']), // free for all: no teams to win with, no rounds
+  hurm: Object.freeze(['kd', 'hs', 'kpg', 'win']), // team deathmatch: no rounds, no spike
+  ggteam: Object.freeze(['kd', 'hs', 'kpg', 'win']), // escalation: weapon levels, not real rounds
+  snowball: Object.freeze(['kd', 'kpg', 'win']), // snowball launchers have no headshots worth counting
+};
+
+/**
+ * The queue whose games a live match's stats come from: the match's own queue when
+ * the history can be filtered by it, else Competitive (custom games, unknown queues).
+ */
+function statsQueue(queue) {
+  const q = String(queue || '').toLowerCase();
+  return Object.prototype.hasOwnProperty.call(MODE_NAMES, q) ? q : 'competitive';
+}
+
+/** { queue, label, fields } for a match's queue. */
+function statsMode(queue) {
+  const q = statsQueue(queue);
+  return { queue: q, label: MODE_NAMES[q], fields: (FIELDS[q] || ROUND_FIELDS).slice(), games: GAMES };
+}
 
 /** Keep only per-player numbers from a match-details response. */
 function summarizeMatch(m) {
@@ -64,13 +105,14 @@ function summarizeMatch(m) {
  * Totals for one player across the matches we read.
  * `matches` is a list of { id, summary }: the match ID and its summarizeMatch() result.
  */
-function aggregate(id, matches, assets) {
+function aggregate(id, matches, assets, queue = 'competitive') {
+  const mode = statsMode(queue);
   const games = [];
   for (const { id: matchId, summary: m } of matches) {
     const p = m && m.players[id];
     if (p) games.push({ id: matchId, m, p });
   }
-  if (!games.length) return { games: 0 };
+  if (!games.length) return { games: 0, queue: mode.queue, mode: mode.label, fields: mode.fields };
   const sum = (f) => games.reduce((a, g) => a + f(g.p), 0);
   const k = sum((p) => p.k);
   const d = sum((p) => p.d);
@@ -78,6 +120,10 @@ function aggregate(id, matches, assets) {
   const shots = sum((p) => p.hs + p.bs + p.ls);
   return {
     games: games.length,
+    queue: mode.queue,
+    mode: mode.label,
+    fields: mode.fields,
+    kpg: k / games.length,
     wins: games.filter((g) => g.p.won).length,
     kd: d ? k / d : k,
     acs: rounds ? sum((p) => p.score) / rounds : 0,
@@ -92,6 +138,7 @@ function aggregate(id, matches, assets) {
         map: map ? map.name : 'Unknown map',
         agent: ag ? ag.name : 'Unknown',
         kd: g.p.d ? g.p.k / g.p.d : g.p.k,
+        kills: g.p.k, // kills that game (modes without rounds show these instead of ACS/ADR)
         acs: g.p.rounds ? g.p.score / g.p.rounds : 0,
         adr: g.p.rounds ? g.p.dmg / g.p.rounds : 0,
         won: g.p.won,
@@ -99,6 +146,13 @@ function aggregate(id, matches, assets) {
     }).sort((x, y) => (y.at || 0) - (x.at || 0)), // newest first
   };
 }
+
+/** byPlayer key: the queue and the player (stats differ per mode). */
+const key = (q, id) => q + '|' + id;
+const unkey = (k) => {
+  const i = k.indexOf('|');
+  return [k.slice(0, i), k.slice(i + 1)];
+};
 
 class StatsLoader {
   /**
@@ -117,29 +171,31 @@ class StatsLoader {
   }
 
   reset() {
-    this.byPlayer = new Map(); // puuid -> { status: 'queued'|'loading'|'ready'|'failed', matchIds }
+    this.byPlayer = new Map(); // 'queue|puuid' -> { status: 'queued'|'loading'|'ready'|'failed', matchIds }
     this.matches = new Map(); // matchId -> summary (or null if unreadable)
     this.queue = [];
     this.gen = (this.gen || 0) + 1;
     this.running = false;
   }
 
-  /** Ask for stats for these players; returns immediately. */
-  want(ids) {
+  /** Ask for stats for these players, from their games of `queue` (default Competitive); returns immediately. */
+  want(ids, queue) {
+    const q = statsQueue(queue);
     let added = false;
-    for (const id of ids) {
-      const have = this.byPlayer.get(id);
+    const keys = ids.map((id) => key(q, id));
+    for (const k of keys) {
+      const have = this.byPlayer.get(k);
       if (have) {
         // Still wanted: move to the back of the line, so trim() drops it last.
-        this.byPlayer.delete(id);
-        this.byPlayer.set(id, have);
+        this.byPlayer.delete(k);
+        this.byPlayer.set(k, have);
         continue;
       }
-      this.byPlayer.set(id, { status: 'queued', matchIds: [], view: null });
-      this.queue.push(id);
+      this.byPlayer.set(k, { status: 'queued', matchIds: [], view: null });
+      this.queue.push(k);
       added = true;
     }
-    if (added && this.byPlayer.size > MAX_PLAYERS) this.trim(ids);
+    if (added && this.byPlayer.size > MAX_PLAYERS) this.trim(keys);
     if (!this.running && this.queue.length) this.run();
   }
 
@@ -160,22 +216,23 @@ class StatsLoader {
     for (const mid of this.matches.keys()) if (!used.has(mid)) this.matches.delete(mid);
   }
 
-  /** What to show for a player right now. */
-  get(id) {
-    const s = this.byPlayer.get(id);
+  /** What to show for a player right now (their games of `queue`, default Competitive). */
+  get(id, queue) {
+    const q = statsQueue(queue);
+    const s = this.byPlayer.get(key(q, id));
     if (!s) return null;
-    if (s.status !== 'ready') return { status: s.status };
+    if (s.status !== 'ready') return { status: s.status, queue: q, mode: MODE_NAMES[q] };
     // A finished player's numbers don't change, so they are worked out once.
     // The result is shared: treat it as read-only.
     if (!s.view) {
-      s.view = Object.assign({ status: 'ready' }, aggregate(id, s.matchIds.map((mid) => ({ id: mid, summary: this.matches.get(mid) })).filter((x) => x.summary), this.assets));
+      s.view = Object.assign({ status: 'ready' }, aggregate(id, s.matchIds.map((mid) => ({ id: mid, summary: this.matches.get(mid) })).filter((x) => x.summary), this.assets, q));
     }
     return s.view;
   }
 
   /** True once this player's stats have finished loading, whether they worked or not. */
-  done(id) {
-    const s = this.byPlayer.get(id);
+  done(id, queue) {
+    const s = this.byPlayer.get(key(statsQueue(queue), id));
     return !!s && (s.status === 'ready' || s.status === 'failed');
   }
 
@@ -184,7 +241,7 @@ class StatsLoader {
    * [{ id, at, seasonId, k, d, rounds, dmg, won }]. Empty until ready.
    */
   matchesFor(id) {
-    const s = this.byPlayer.get(id);
+    const s = this.byPlayer.get(key('competitive', id));
     if (!s || s.status !== 'ready') return [];
     const out = [];
     for (const mid of s.matchIds) {
@@ -219,12 +276,13 @@ class StatsLoader {
     const gen = this.gen;
     try {
       while (this.queue.length && gen === this.gen) {
-        const id = this.queue.shift();
-        const entry = this.byPlayer.get(id);
+        const k = this.queue.shift();
+        const entry = this.byPlayer.get(k);
         if (!entry) continue;
+        const [q, id] = unkey(k);
         entry.status = 'loading';
         try {
-          const list = await this.call('pd', `match-history/v1/history/${id}?startIndex=0&endIndex=${GAMES}&queue=competitive`);
+          const list = await this.call('pd', `match-history/v1/history/${id}?startIndex=0&endIndex=${GAMES}&queue=${q}`);
           if (gen !== this.gen) return;
           entry.matchIds = ((list && list.History) || []).map((h) => h.MatchID).filter(Boolean).slice(0, GAMES);
           for (const mid of entry.matchIds) {
@@ -254,4 +312,4 @@ class StatsLoader {
   }
 }
 
-module.exports = { StatsLoader, summarizeMatch, aggregate, GAMES, MAX_PLAYERS };
+module.exports = { StatsLoader, summarizeMatch, aggregate, statsQueue, statsMode, GAMES, MAX_PLAYERS };
