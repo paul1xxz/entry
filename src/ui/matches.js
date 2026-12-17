@@ -547,7 +547,7 @@
       h(
         'div',
         { class: 'gm-header-main' },
-        h('h2', { text: d.map || 'Unknown map' }),
+        h('h2', { text: d.map || (window.ScoutI18n ? window.ScoutI18n.t('page.unknownMap', null, 'Unknown map') : 'Unknown map') }),
         h('span', { class: 'muted', text: meta }),
         server ? h('span', { class: 'muted gm-server', title: 'The game server this match was played on', text: `Server · ${server}` }) : null
       ),
@@ -690,7 +690,7 @@
       return h(
         'div',
         { class: 'section-head' },
-        h('h2', { text: 'Matches' }),
+        h('h2', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.matches', null, 'Matches') : 'Matches') }),
         info.loaded ? h('span', { class: 'muted', text: `${info.count} loaded` }) : null,
         info.loaded ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', disabled: info.loading, onclick: info.refresh }) : null
       );

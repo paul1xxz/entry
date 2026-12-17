@@ -1154,3 +1154,106 @@ body.alert-mode .brand-mark { background: linear-gradient(135deg, #ff5a6e, var(-
 .whatsnew-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .whatsnew-x { padding: 2px 10px; }
 .whatsnew ul { margin: 0 0 12px; padding-left: 18px; font-size: 12.5px; color: var(--text); display: flex; flex-direction: column; gap: 4px; }
+
+/* ==========================================================================
+   v0.7 colour pass: more contrast and colour, in the white/pink theme and the dark one.
+   Four tints that go with the pink: pink, violet, cyan, amber. Each has a soft
+   background and an ink for small text on it (all >= 4.5:1, WCAG formula):
+     light: pink #c2185b on #fde7f1 5.0:1 · violet #5b3fc0 on #efe9ff 6.1:1
+            cyan #0b6276 on #dcf4fa 6.1:1 · amber #8a4b00 on #fff0d4 6.1:1
+            (--muted on the violet/cyan/amber softs 4.5 to 4.8:1)
+     dark:  pink #ff7ab3 on #3a1a2b 6.4:1 · violet #c9b8ff on #2d2350 8.0:1
+            cyan #8fe3f5 on #0f3440 9.1:1 · amber #fcd34d on #3a2a0c 9.6:1
+   ========================================================================== */
+:root {
+  --t-pink: var(--accent);
+  --t-pink-soft: var(--accent-soft);
+  --t-pink-ink: var(--accent-strong);
+  --t-violet: #8b6cf0;
+  --t-violet-soft: #efe9ff;
+  --t-violet-ink: #5b3fc0;
+  --t-cyan: #19b4d6;
+  --t-cyan-soft: #dcf4fa;
+  --t-cyan-ink: #0b6276;
+  --t-amber: #f2a20c;
+  --t-amber-soft: #fff0d4;
+  --t-amber-ink: #8a4b00;
+  --side: linear-gradient(180deg, #fff5fa 0%, #faf6ff 55%, #f4fbfd 100%);
+  --side-solid: #fbf7fc;
+  --hover: #fbf1f7;
+  --nav-hover: #fbe9f2;
+  --head-bar: linear-gradient(180deg, var(--accent), var(--t-violet));
+}
+:root[data-theme='dark'] {
+  --t-violet: #9b7bff;
+  --t-violet-soft: #2d2350;
+  --t-violet-ink: #c9b8ff;
+  --t-cyan: #2fd0f0;
+  --t-cyan-soft: #0f3440;
+  --t-cyan-ink: #8fe3f5;
+  --t-amber: #f5b52a;
+  --t-amber-soft: #3a2a0c;
+  --t-amber-ink: #fcd34d;
+  --side: linear-gradient(180deg, #1d1420 0%, #18141f 55%, #131a1f 100%);
+  --side-solid: #17141a;
+  --hover: #251a24;
+  --nav-hover: #2a1b27;
+}
+.side ::-webkit-scrollbar-thumb { border-color: var(--side-solid); }
+
+/* section headings: a short pink-to-violet bar before the title, tinted rule under it */
+.section-head { border-bottom: 0; background: linear-gradient(90deg, var(--accent-line), var(--t-violet-soft) 60%, transparent) bottom left / 100% 2px no-repeat; }
+.section-head h2 { display: inline-flex; align-items: center; gap: 10px; }
+.section-head h2::before { content: ""; flex: none; width: 5px; height: 1.05em; border-radius: 3px; background: var(--head-bar); }
+.rx-col-head, .set-section > h3:first-child { border-bottom-color: var(--accent-line); }
+
+/* the top bar: a thin accent line along its foot */
+.top { border-bottom: 0; background: linear-gradient(90deg, var(--accent), var(--t-violet) 50%, var(--t-cyan)) bottom left / 100% 2px no-repeat, var(--surface); }
+
+/* summary numbers: each figure gets its own colour bar and a soft tint */
+.stats { gap: 8px; }
+.stat, .stat:first-child { padding: 8px 14px; border-radius: var(--radius-sm); background: var(--t-pink-soft); border-left: 0; box-shadow: inset 3px 0 0 var(--t-pink); }
+.stat + .stat { border-left: 0; }
+.stat .stat-label { color: var(--t-pink-ink); }
+.stat:nth-child(4n + 2) { background: var(--t-violet-soft); box-shadow: inset 3px 0 0 var(--t-violet); }
+.stat:nth-child(4n + 2) .stat-label { color: var(--t-violet-ink); }
+.stat:nth-child(4n + 3) { background: var(--t-cyan-soft); box-shadow: inset 3px 0 0 var(--t-cyan); }
+.stat:nth-child(4n + 3) .stat-label { color: var(--t-cyan-ink); }
+.stat:nth-child(4n + 4) { background: var(--t-amber-soft); box-shadow: inset 3px 0 0 var(--t-amber); }
+.stat:nth-child(4n + 4) .stat-label { color: var(--t-amber-ink); }
+
+/* small tiles in player and friend pages */
+.ptile { border-radius: var(--radius-sm); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent-line); }
+.ptile .stat-label { color: var(--accent-strong); }
+
+/* plain chips get a hint of violet so they don't read as grey boxes */
+.chip:not([class*='chip-']) { background: var(--t-violet-soft); color: var(--t-violet-ink); }
+.chip-cyan { background: var(--t-cyan-soft); color: var(--t-cyan-ink); }
+.chip-amber { background: var(--t-amber-soft); color: var(--t-amber-ink); }
+.chip-violet { background: var(--t-violet-soft); color: var(--t-violet-ink); }
+
+/* ---------- sidebar: groups with small labels, coloured icons ---------- */
+.nav { gap: 0; }
+.nav-group { display: flex; flex-direction: column; gap: 1px; }
+.nav-group + .nav-group { margin-top: 10px; }
+.nav-group[hidden] { display: none; }
+.nav-group-label { padding: 4px 12px 3px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--grp-ink, var(--muted)); }
+.nav-group[data-group='play'] { --grp: var(--accent); --grp-ink: var(--t-pink-ink); }
+.nav-group[data-group='review'] { --grp: var(--t-violet); --grp-ink: var(--t-violet-ink); }
+.nav-group[data-group='practice'] { --grp: var(--t-cyan); --grp-ink: var(--t-cyan-ink); }
+.nav-group[data-group='account'] { --grp: var(--t-amber); --grp-ink: var(--t-amber-ink); }
+.nav-group[data-group='tools'] { --grp: var(--t-violet); --grp-ink: var(--t-violet-ink); }
+.nav-group .nav-item::before { background: var(--grp, currentColor); opacity: 1; }
+.nav-item { color: var(--text-2); }
+.nav-item.on { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* ranked-history card: a soft pink-to-violet wash instead of flat grey */
+.rh-hero { background: linear-gradient(110deg, var(--accent-tint), var(--t-violet-soft)); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.rh-hero .stat-label { color: var(--accent-strong); }
+/* the sidebar fits all five groups in a 800px-tall window */
+.nav-group .nav-item { min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
+.nav-group + .nav-group { margin-top: 6px; }
+.nav-group-label { padding: 3px 12px 2px; }
+.side { gap: 14px; }
+/* Settings → Language */
+.set-lang { align-self: flex-start; flex: 0 0 auto; width: auto; min-width: 260px; height: 34px; max-height: 34px; padding: 0 12px; border-radius: var(--pill); }

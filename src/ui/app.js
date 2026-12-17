@@ -1,6 +1,8 @@
 (() => {
   'use strict';
   const api = window.scoutboard;
+  /** UI text in the chosen language (i18n.js), English when it isn't loaded. */
+  const tr = (key, vars, fallback) => (window.ScoutI18n ? window.ScoutI18n.t(key, vars, fallback) : fallback);
 
   // ---------- theme (light / dark), applied before anything is drawn ----------
   const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -217,15 +219,15 @@
   const TABS = [
     ['games', 'Matches', 'Your recent matches with scoreboards.'],
     ['matches', 'Ranked history', 'Rating changes in your competitive games.'],
-    ['friends', 'Friends', 'Who’s online and what they’re doing. Reads only while the page is open.'],
-    ['accounts', 'Accounts', 'Your saved accounts and their match history.'],
-    ['store', 'Store', 'Daily offers and the Night Market.'],
-    ['sync', 'Settings sync', 'Copy your game settings to another account.'],
     ['dodgelog', 'Dodge log', 'Dodges and queue delays.'],
+    ['replays', 'Replays', '2D replays of your matches, with notes.'],
+    ['board', 'Strategy board', 'Draw plays on the maps.'],
     ['reaction', 'Reaction test', 'Reaction and aim tests.'],
     ['crosshair', 'Crosshair', 'Make a crosshair and copy its code.'],
-    ['board', 'Strategy board', 'Draw plays on the maps.'],
-    ['replays', 'Replays', '2D replays of your matches, with notes.'],
+    ['accounts', 'Accounts', 'Your saved accounts and their match history.'],
+    ['friends', 'Friends', 'Who’s online and what they’re doing. Reads only while the page is open.'],
+    ['store', 'Store', 'Daily offers and the Night Market.'],
+    ['sync', 'Settings sync', 'Copy your game settings to another account.'],
     ['autopause', 'Auto-pause', 'Pause music and videos when a match loads.'],
   ];
   const TAB_KEYS = new Set(TABS.map((t) => t[0]));
@@ -257,7 +259,7 @@
     accounts: { js: ['matches.js', 'accounts.js'], css: ['accounts.css'] },
     sync: { js: ['syncpage.js'], css: ['syncpage.css'] },
     dodgelog: { js: ['dodgelog.js'], css: ['dodgelog.css'] },
-    reaction: { js: ['reaction.js'], css: ['reaction.css'] },
+    reaction: { js: ['rush.js', 'reaction.js'], css: ['reaction.css'] },
     crosshair: { js: ['crosshair.js'], css: ['crosshair.css'] },
     board: { js: ['draw.js', 'board.js'], css: ['board.css'] },
     replays: { js: ['draw.js', 'replay.js'], css: ['replay.css'] },
@@ -318,6 +320,11 @@
     document.querySelectorAll('.nav-item[data-view]').forEach((b) => {
       const on = tabOn(b.dataset.view);
       if (b.hidden === on) b.hidden = !on;
+    });
+    // a group whose tabs are all off loses its label too
+    document.querySelectorAll('.nav-group').forEach((g) => {
+      const any = [...g.querySelectorAll('.nav-item[data-view]')].some((b) => !b.hidden);
+      if (g.hidden === any) g.hidden = !any;
     });
     if ($nav) $nav.style.visibility = '';
     if (!tabOn(view)) {
@@ -429,6 +436,14 @@
   // view() is the page on screen now, and a 'scout:view' event on window says when it changes
   // ('scout:tabs' when a tab is turned on or off).
   window.ScoutUI = { h, icon, rankPill, tierIcon, agentChip, tierInfo, ago, fmtDate, num, countdown, go, render, statsCard, formPips, idIcons, rrText, leaderboardPos, tabOn, openSettings: (section) => openSettings(section), snap: () => snap, view: () => view };
+  // A new language: the sidebar is re-labelled by i18n.js; the top bar and page are drawn again.
+  window.addEventListener('scout:lang', () => {
+    try {
+      if (snap) render();
+    } catch {
+      /* the next snapshot draws it */
+    }
+  });
 
   // Make a non-button element act like a button: focusable, Enter/Space work.
   // Table rows keep their row role, like the live match rows do.
@@ -848,7 +863,7 @@
       h(
         'div',
         { class: 'team-head' },
-        h('h3', { text: team.title }),
+        h('h3', { text: !window.ScoutI18n || window.ScoutI18n.lang() === 'en' ? team.title : team.key === 'ally' ? tr('page.yourTeam', null, team.title) : team.key === 'enemy' ? tr('page.enemyTeam', null, team.title) : team.title }),
         flagged ? h('span', { class: 'badge badge-suspect', text: `${flagged} suspect${flagged === 1 ? '' : 's'}` }) : null,
         h('span', { class: 'muted team-hint', text: `${team.players.length} players · click a player for stats` })
       ),
@@ -880,10 +895,10 @@
   /** The page shown when the game can't be read. `action` (optional) goes under the text. */
   function notConnected(action) {
     if (snap.status === 'no-game') {
-      return emptyState('Waiting for VALORANT', 'The Riot Client is open. Start VALORANT and sign in, and this page fills in by itself. Once Scoutboard has seen the game run once, opening just the Riot Client is enough for everything except Live match.', action);
+      return emptyState(tr('page.waitingTitle', null, 'Waiting for VALORANT'), 'The Riot Client is open. Start VALORANT and sign in, and this page fills in by itself. Once Scoutboard has seen the game run once, opening just the Riot Client is enough for everything except Live match.', action);
     }
     if (snap.status === 'error') {
-      return emptyState('Something went wrong', snap.message || 'Scoutboard could not read your game client. It will keep trying.', action);
+      return emptyState(tr('page.wrongTitle', null, 'Something went wrong'), snap.message || 'Scoutboard could not read your game client. It will keep trying.', action);
     }
     return emptyState(
       'VALORANT is not running',
@@ -1048,8 +1063,8 @@
     const head = h(
       'div',
       { class: 'match-head' },
-      h('span', { class: 'phase phase-menus', text: lobby && lobby.queueing ? 'In queue' : 'In the lobby' }),
-      h('h2', { text: (lobby && lobby.queue) || 'No queue picked' }),
+      h('span', { class: 'phase phase-menus', text: lobby && lobby.queueing ? tr('page.inQueue', null, 'In queue') : tr('page.inLobby', null, 'In the lobby') }),
+      h('h2', { text: (lobby && lobby.queue) || tr('page.noQueue', null, 'No queue picked') }),
       h('span', { class: 'match-meta', text: members.length > 1 ? `Party of ${members.length}` : 'Solo' })
     );
     const rows = members.map((m) =>
@@ -1075,11 +1090,11 @@
     const live = snap.live || { phase: 'menus' };
     if (snap.clientOnly) {
       // Signed in through the Riot Client only: everything but this page works.
-      return emptyState('Live match needs the game', 'VALORANT isn’t running. Your store, matches and friends still work from the Riot Client.');
+      return emptyState(tr('page.needsGame', null, 'Live match needs the game'), tr('page.needsGameBody', null, 'VALORANT isn’t running. Your store, matches and friends still work from the Riot Client.'));
     }
     if (live.phase === 'menus') {
       if (live.lobby) return lobbyView(live.lobby);
-      return emptyState('In the lobby', 'Queue up. Your team shows here during agent select, and both teams once the match loads.');
+      return emptyState(tr('page.inLobby', null, 'In the lobby'), 'Queue up. Your team shows here during agent select, and both teams once the match loads.');
     }
     const pregame = live.phase === 'pregame';
     const matchKey = `${live.phase}|${live.map}|${(live.teams || []).map((t) => t.players.map((p) => p.agent && p.agent.name).join(',')).join('/')}`;
@@ -1088,8 +1103,8 @@
     const head = h(
       'div',
       { class: 'match-head' },
-      h('span', { class: 'phase phase-' + live.phase, text: pregame ? 'Agent select' : 'In match' }),
-      h('h2', { text: live.map || 'Unknown map' }),
+      h('span', { class: 'phase phase-' + live.phase, text: pregame ? tr('set.agentSelect', null, 'Agent select') : tr('page.inMatch', null, 'In match') }),
+      h('h2', { text: live.map || tr('page.unknownMap', null, 'Unknown map') }),
       h('span', { class: 'match-meta', text: [live.mode, live.side].filter(Boolean).join(' · ') }),
       live.server ? h('span', { class: 'match-server', title: 'The game server this match is played on', text: `Server · ${live.server}` }) : null,
       pregame ? lockCountdown(live.lockEndsAt) : null,
@@ -1175,7 +1190,7 @@
       );
     });
     return [
-      h('div', { class: 'section-head' }, h('h2', { text: 'Ranked history' }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', onclick: () => api.refresh('matches').then(apply) })),
+      h('div', { class: 'section-head' }, h('h2', { text: tr('page.ranked', null, 'Ranked history') }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', onclick: () => api.refresh('matches').then(apply) })),
       summary,
       h(
         'div',
@@ -1289,7 +1304,7 @@
           'div',
           { class: 'nm-titles' },
           h('span', { class: 'nm-kicker' }, icon('moon'), 'Open now'),
-          h('h2', { class: 'nm-title', text: 'Night Market' }),
+          h('h2', { class: 'nm-title', text: tr('page.nightMarket', null, 'Night Market') }),
           h('p', { class: 'nm-sub', text: bestOff ? `Your ${offers.length} personal offers, best deal first · up to ${bestOff}% off` : `Your ${offers.length} personal offers` })
         ),
         s.nightEndsAt
@@ -1378,7 +1393,7 @@
     const cells = ['vp', 'kc', 'rad'].filter((k) => Number.isFinite(w[k])).map((k) =>
       h('div', { class: 'wallet-cell wallet-' + k, title: CURRENCY_LABEL[k][1] }, h('span', { class: 'wallet-coin', 'aria-hidden': 'true', text: CURRENCY_LABEL[k][0] }), h('span', { class: 'wallet-num', text: num(w[k]) }), h('span', { class: 'muted wallet-name', text: CURRENCY_LABEL[k][1] }))
     );
-    return cells.length ? h('div', { class: 'wallet', role: 'group', 'aria-label': 'Wallet' }, cells) : null;
+    return cells.length ? h('div', { class: 'wallet', role: 'group', 'aria-label': tr('page.wallet', null, 'Wallet') }, cells) : null;
   }
   const KIND_LABEL = { buddy: 'Gun buddy', spray: 'Spray', card: 'Player card', title: 'Player title', skin: 'Skin', item: 'Item' };
   function accessoryStore(acc) {
@@ -1387,7 +1402,7 @@
       h(
         'div',
         { class: 'section-head' },
-        h('h2', { text: 'Kingdom Credits store' }),
+        h('h2', { text: tr('page.kcStore', null, 'Kingdom Credits store') }),
         acc.endsAt ? h('span', { class: 'muted' }, 'New items in ', h('span', { class: 'countdown', 'data-ends': acc.endsAt, text: countdown(acc.endsAt - Date.now()) })) : null
       ),
       h(
@@ -1450,7 +1465,7 @@
       h(
         'div',
         { class: 'section-head' },
-        h('h2', { text: 'Daily offers' }),
+        h('h2', { text: tr('page.dailyOffers', null, 'Daily offers') }),
         h('span', { class: 'muted' }, 'New offers in ', h('span', { class: 'countdown', 'data-ends': s.dailyEndsAt, text: countdown(s.dailyEndsAt - Date.now()) })),
         h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', onclick: () => api.refresh('store').then(apply) })
       ),
@@ -1476,8 +1491,12 @@
     };
   }
 
+  /** A section of the Settings sheet. `title` is text, or [text, English text] so the
+   * section keeps its English key (openSettings('discord-status')) in every language. */
   function settingsSection(title, ...kids) {
-    const key = title.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
+    const en = Array.isArray(title) ? title[1] : title;
+    if (Array.isArray(title)) title = title[0];
+    const key = en.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
     return h('section', { class: 'set-section', 'data-section': key }, h('h3', { class: 'set-head', text: title }), kids);
   }
 
@@ -1548,6 +1567,24 @@
     );
   }
 
+  /** Settings → Language: Match Windows or one of the languages in i18n.js. */
+  function languagePick(body) {
+    const I = window.ScoutI18n;
+    if (!I) return h('p', { class: 'set-desc muted', text: 'Languages are not available in this version.' });
+    const sel = h(
+      'select',
+      { class: 'search-input set-input set-lang', 'aria-label': tr('set.language', null, 'Language'), 'data-focus': 'lang' },
+      [['auto', tr('set.system', null, 'Match Windows') + ' (' + I.NAMES[I.resolve('auto', navigator.languages)] + ')'], ...I.CODES.map((c) => [c, I.NAMES[c]])].map(([v, label]) => h('option', { value: v, text: label, selected: I.choice() === v }))
+    );
+    sel.addEventListener('change', () => {
+      I.setLang(sel.value);
+      const head = document.getElementById('sheetTitle');
+      if (head) head.textContent = tr('set.title', null, 'Settings');
+      drawBody(body, 'lang');
+    });
+    return sel;
+  }
+
   function buildSheetBody(body) {
     const st = settings || { alerts: { enabled: true, popup: true }, tabInOnMatch: false };
     const alerts = Object.assign({ enabled: true, popup: true }, st.alerts || {});
@@ -1557,9 +1594,9 @@
     const canTheme = typeof api.setTheme === 'function';
     const choice = st.theme === 'dark' || st.theme === 'system' ? st.theme : 'light';
     const themes = [
-      ['light', 'Light'],
-      ['dark', 'Dark'],
-      ['system', 'Match Windows'],
+      ['light', tr('set.light', null, 'Light')],
+      ['dark', tr('set.dark', null, 'Dark')],
+      ['system', tr('set.system', null, 'Match Windows')],
     ];
     const appearance = h(
       'div',
@@ -1610,7 +1647,8 @@
       applyTabs(); // the sidebar follows at once; a tab turned on loads when it's first opened
       drawBody(body, 'tab-' + key);
     }
-    const tabRows = TABS.map(([key, label, what]) => {
+    const tabRows = TABS.map(([key, label0, what]) => {
+      const label = tr('nav.' + (key === 'matches' ? 'ranked' : key), null, label0);
       const row = switchRow(label, null, tabOn(key), (on, input) => {
         input.disabled = true;
         setTab(key, on);
@@ -1622,8 +1660,8 @@
     });
 
     // Alerts
-    const alertsWarn = switchRow('Warn me about suspicious activity', 'Turns the window red and lists the players when someone in your match is under 0.8 K/D, under 40% win rate and under 120 ADR across their ranked games this act (up to the last 10).', alerts.enabled, (on) => setAlerts({ enabled: on, popup: alerts.popup }), !canAlerts);
-    const alertsFront = switchRow('Bring Scoutboard to the front when that happens', 'Opens the Scoutboard window over your other windows when that warning appears.', alerts.popup, (on) => setAlerts({ enabled: alerts.enabled, popup: on }), !canAlerts || !alerts.enabled);
+    const alertsWarn = switchRow(tr('set.alertsWarn', null, 'Warn me about suspicious activity'), 'Turns the window red and lists the players when someone in your match is under 0.8 K/D, under 40% win rate and under 120 ADR across their ranked games this act (up to the last 10).', alerts.enabled, (on) => setAlerts({ enabled: on, popup: alerts.popup }), !canAlerts);
+    const alertsFront = switchRow(tr('set.alertsFront', null, 'Bring Scoutboard to the front when that happens'), 'Opens the Scoutboard window over your other windows when that warning appears.', alerts.popup, (on) => setAlerts({ enabled: alerts.enabled, popup: on }), !canAlerts || !alerts.enabled);
     async function setAlerts(next) {
       try {
         const r = await api.setAlerts(next);
@@ -1639,7 +1677,7 @@
     // Match found: come to the front as soon as agent select starts. Off unless the user turns it on.
     const canTabIn = typeof api.setTabIn === 'function';
     const tabIn = switchRow(
-      'Bring Scoutboard to the front when a match is found',
+      tr('set.tabIn', null, 'Bring Scoutboard to the front when a match is found'),
       'Switches to this window as soon as agent select starts, once per match.',
       canTabIn && st.tabInOnMatch === true,
       async (on, input) => {
@@ -1658,7 +1696,7 @@
     // Dodge button in agent select (on while it is being tested).
     const canDodge = typeof api.setDodge === 'function';
     const dodgeSwitch = switchRow(
-      'Show the Dodge button in agent select',
+      tr('set.dodge', null, 'Show the Dodge button in agent select'),
       'Hold it for 2 seconds to leave agent select. You get the same RR loss and queue timeout as closing the game.',
       canDodge && st.dodgeButton !== false,
       async (on, input) => {
@@ -1706,7 +1744,7 @@
       if (next.enabled) followDiscordStatus(body);
     }
     const discordOn = switchRow(
-      'Show my status on Discord',
+      tr('set.discordOn', null, 'Show my status on Discord'),
       'Your rank and whether you’re in the menus, in agent select or in a match, on your Discord profile. Nothing about other players.',
       canDiscord && discord.enabled === true,
       (on, input) => {
@@ -1735,11 +1773,11 @@
     appIdInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') saveAppId();
     });
-    const showRank = switchRow('Show my rank', 'For example “Gold 3 · 47 RR” with the rank picture.', canDiscord && discord.showRank !== false, (on, input) => {
+    const showRank = switchRow(tr('set.showRank', null, 'Show my rank'), 'For example “Gold 3 · 47 RR” with the rank picture.', canDiscord && discord.showRank !== false, (on, input) => {
       input.disabled = true;
       setDiscord({ showRank: on }, 'discordRank');
     }, !canDiscord);
-    const showMatch = switchRow('Show what I’m doing', 'In the menus, Agent select or In a match, with the map and how long the match has run.', canDiscord && discord.showMatch !== false, (on, input) => {
+    const showMatch = switchRow(tr('set.showMatch', null, 'Show what I’m doing'), 'In the menus, Agent select or In a match, with the map and how long the match has run.', canDiscord && discord.showMatch !== false, (on, input) => {
       input.disabled = true;
       setDiscord({ showMatch: on }, 'discordMatch');
     }, !canDiscord);
@@ -1749,7 +1787,7 @@
       class: 'btn btn-quiet',
       type: 'button',
       'data-focus': 'discordTest',
-      text: discordTesting ? 'Testing…' : 'Test',
+      text: discordTesting ? 'Testing…' : tr('set.test', null, 'Test'),
       title: 'Check that Scoutboard can reach Discord on this PC',
       disabled: !canTest || !hasId || discordTesting,
       onclick: async () => {
@@ -1798,12 +1836,12 @@
       }
       drawBody(body, focusKey);
     }
-    const startWin = switchRow('Start Scoutboard with Windows', 'Opens Scoutboard when you sign in to Windows.', startOn, (on, input) => {
+    const startWin = switchRow(tr('set.startWin', null, 'Start Scoutboard with Windows'), 'Opens Scoutboard when you sign in to Windows.', startOn, (on, input) => {
       input.disabled = true;
       setStartup({ startWithWindows: on }, 'startWin');
     }, !canStartup);
     const startMin = startOn
-      ? switchRow('Start minimised', 'Opens in the taskbar instead of on top of your other windows.', startup.startMinimized === true, (on, input) => {
+      ? switchRow(tr('set.startMin', null, 'Start minimised'), 'Opens in the taskbar instead of on top of your other windows.', startup.startMinimized === true, (on, input) => {
           input.disabled = true;
           setStartup({ startMinimized: on }, 'startMin');
         })
@@ -1817,7 +1855,7 @@
     const updatesOn = typeof upd.checkUpdates === 'boolean' ? upd.checkUpdates : st.checkUpdates === true;
     const version = upd.version || st.version || st.appVersion || api.version || null;
     const updates = switchRow(
-      'Check for updates when Scoutboard opens',
+      tr('set.updatesCheck', null, 'Check for updates when Scoutboard opens'),
       'Asks GitHub once each time Scoutboard opens. If there’s a newer version, a note shows at the top right for a minute. Nothing is downloaded or installed.',
       canUpdates && repo && updatesOn,
       async (on, input) => {
@@ -1846,13 +1884,14 @@
 
     const step = (n, text) => h('p', { class: 'set-desc set-step' }, h('strong', { text: n + '  ' }), text);
     return [
-      settingsSection('Appearance', appearance, h('p', { class: 'set-desc muted', text: canTheme ? 'Match Windows follows the light or dark mode you picked in Windows.' : 'Themes are not available in this version.' })),
-      settingsSection('Tabs', h('div', { class: 'set-tabs' }, tabRows), h('p', { class: 'set-desc muted', text: 'A tab that’s off leaves the sidebar, isn’t loaded and does nothing in the background. Changes apply straight away. Live match is always on.' })),
-      settingsSection('Alerts', alertsWarn.el, alertsFront.el, canAlerts ? null : h('p', { class: 'set-desc muted', text: 'Alert settings are not available in this version.' })),
-      settingsSection('Match found', tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? 'Off by default.' : 'Off by default. This setting is not available in this version.' })),
-      settingsSection('Agent select', dodgeSwitch.el, h('p', { class: 'set-desc muted', text: canDodge ? 'On for testing. Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.' : 'This setting is not available in this version.' })),
+      settingsSection([tr('set.appearance', null, 'Appearance'), 'Appearance'], appearance, h('p', { class: 'set-desc muted', text: canTheme ? tr('set.themeNote', null, 'Match Windows follows the light or dark mode you picked in Windows.') : 'Themes are not available in this version.' })),
+      settingsSection([tr('set.language', null, 'Language'), 'Language'], languagePick(body), h('p', { class: 'set-desc muted', text: tr('set.languageNote', null, 'Agent, map and weapon names stay as the game shows them. Some pages are still in English.') })),
+      settingsSection([tr('set.tabs', null, 'Tabs'), 'Tabs'], h('div', { class: 'set-tabs' }, tabRows), h('p', { class: 'set-desc muted', text: tr('set.tabsNote', null, 'A tab that’s off leaves the sidebar, isn’t loaded and does nothing in the background. Changes apply straight away. Live match is always on.') })),
+      settingsSection([tr('set.alerts', null, 'Alerts'), 'Alerts'], alertsWarn.el, alertsFront.el, canAlerts ? null : h('p', { class: 'set-desc muted', text: 'Alert settings are not available in this version.' })),
+      settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : 'Off by default. This setting is not available in this version.' })),
+      settingsSection([tr('set.agentSelect', null, 'Agent select'), 'Agent select'], dodgeSwitch.el, h('p', { class: 'set-desc muted', text: canDodge ? 'On for testing. Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.' : 'This setting is not available in this version.' })),
       settingsSection(
-        'Discord status',
+        [tr('set.discord', null, 'Discord status'), 'Discord status'],
         discordOn.el,
         h('div', { class: 'set-inline set-between' }, discordNote, testBtn),
         showRank.el,
@@ -1873,12 +1912,12 @@
         ),
         fold)
       ),
-      settingsSection('Startup', startWin.el, startMin ? startMin.el : null, h('p', { class: 'set-desc muted', text: !canStartup ? 'Off by default. This setting is not available in this version.' : startup.available === false ? 'Off by default. It takes effect in the installed app, not in this development copy.' : 'Off by default.' })),
+      settingsSection([tr('set.startup', null, 'Startup'), 'Startup'], startWin.el, startMin ? startMin.el : null, h('p', { class: 'set-desc muted', text: !canStartup ? 'Off by default. This setting is not available in this version.' : startup.available === false ? 'Off by default. It takes effect in the installed app, not in this development copy.' : 'Off by default.' })),
       settingsSection(
-        'Updates',
+        [tr('set.updates', null, 'Updates'), 'Updates'],
         updates.el,
         !repo ? h('p', { class: 'set-desc muted', text: 'No update source is set up yet.' }) : !canUpdates ? h('p', { class: 'set-desc muted', text: 'This setting is not available in this version.' }) : null,
-        h('p', { class: 'set-desc muted', text: version ? `You have Scoutboard ${String(version).replace(/^v?/, 'v')}.` : 'Scoutboard’s version is not known.' })
+        h('p', { class: 'set-desc muted', text: version ? tr('set.version', { v: String(version).replace(/^v?/, 'v') }, `You have Scoutboard ${String(version).replace(/^v?/, 'v')}.`) : 'Scoutboard’s version is not known.' })
       ),
       h(
         'section',
@@ -1939,7 +1978,7 @@
     const panel = h(
       'div',
       { class: 'sheet panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sheetTitle' },
-      h('div', { class: 'sheet-head' }, h('h2', { id: 'sheetTitle', text: 'Settings' }), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close settings', title: 'Close', onclick: closeSettings }, icon('close'))),
+      h('div', { class: 'sheet-head' }, h('h2', { id: 'sheetTitle', text: tr('set.title', null, 'Settings') }), h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr('set.close', null, 'Close settings'), title: tr('set.close', null, 'Close'), onclick: closeSettings }, icon('close'))),
       body
     );
     $sheet = h('div', {
@@ -1986,7 +2025,7 @@
   document.querySelectorAll('.nav-item[data-view="about"], .nav-item[data-view="lineups"], .nav-item[data-view="proto"], .demo-toggle').forEach((b) => b.remove());
   const $foot = document.querySelector('.side-foot');
   if ($foot) {
-    const gear = h('button', { class: 'icon-btn gear-btn', type: 'button', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, icon('gear'));
+    const gear = h('button', { class: 'icon-btn gear-btn', type: 'button', 'aria-label': tr('nav.settings', null, 'Settings'), title: tr('nav.settings', null, 'Settings'), 'data-i18n-label': 'nav.settings', 'data-i18n-title': 'nav.settings', onclick: openSettings }, icon('gear'));
     $foot.append(h('div', { class: 'side-tools' }, gear));
   }
 
@@ -2007,10 +2046,11 @@
     const active = connected && nightActive(snap.store);
     let pill = store.querySelector('.nav-pill');
     if (active && !pill) {
-      pill = h('span', { class: 'nav-pill', title: 'The Night Market is open', text: 'Night Market' });
+      pill = h('span', { class: 'nav-pill', title: 'The Night Market is open', text: tr('nav.nightMarket', null, 'Night Market') });
       // the pill sits before the timer when both show
       store.insertBefore(pill, store.querySelector('.nav-timer'));
     } else if (!active && pill) pill.remove();
+    if (pill && pill.textContent !== tr('nav.nightMarket', null, 'Night Market')) pill.textContent = tr('nav.nightMarket', null, 'Night Market');
 
     // Daily store reset: a timer for the last two hours, gone otherwise.
     const ends = connected && snap.store ? Number(snap.store.dailyEndsAt) : NaN;
@@ -2019,7 +2059,7 @@
     if (left > 0 && left <= STORE_TIMER_MS) {
       const text = shortClock(left);
       if (!timer) {
-        timer = h('span', { class: 'nav-timer', title: 'Time until the daily store resets' });
+        timer = h('span', { class: 'nav-timer', title: tr('top.storeResetsTitle', null, 'Time until the daily store resets') });
         store.append(timer);
       }
       if (timer.textContent !== text) timer.textContent = text;
@@ -2233,9 +2273,9 @@
           'div',
           { class: 'me' },
           rankPill(a.rank),
-          a.level != null ? h('span', { class: 'chip me-level', title: 'Account level', text: `Level ${a.level}` }) : null,
+          a.level != null ? h('span', { class: 'chip me-level', title: tr('top.levelTitle', null, 'Account level'), text: tr('top.level', { n: a.level }, `Level ${a.level}`) }) : null,
           a.rank && a.rank.tier >= 3 && a.rank.tier < 24
-            ? h('div', { class: 'meter', title: `${a.rank.rr} of 100 rating`, vars: { '--rank': (data && data.color) || t.color, '--fill': Math.max(0, Math.min(100, a.rank.rr)) + '%' } }, h('span', { class: 'meter-fill' }), h('span', { class: 'meter-text', text: `${a.rank.rr} / 100 RR` }))
+            ? h('div', { class: 'meter', title: tr('top.rrOf', { rr: a.rank.rr }, `${a.rank.rr} of 100 rating`), vars: { '--rank': (data && data.color) || t.color, '--fill': Math.max(0, Math.min(100, a.rank.rr)) + '%' } }, h('span', { class: 'meter-fill' }), h('span', { class: 'meter-text', text: `${a.rank.rr} / 100 RR` }))
             : a.rank && a.rank.tier >= 24
               ? h('span', { class: 'chip me-rr', title: leaderboardPos(a.rank) ? 'Your place on the leaderboard, and your rating' : 'Your rating', text: rrText(a.rank) })
               : null
@@ -2246,21 +2286,21 @@
       const ranked = (snap.matches && snap.matches.items) || [];
       if (ranked.length) {
         const ses = sessionRecord(ranked);
-        if (ses.wins || ses.losses) info.push(h('span', { class: 'chip top-chip top-wl', title: 'Ranked wins and losses in the last 6 hours' }, h('span', { class: 'top-k', text: 'Session' }), h('span', { class: 'session-wl' }, h('span', { text: String(ses.wins) }), h('span', { class: 'session-wl-sep', text: '–' }), h('span', { text: String(ses.losses) }))));
+        if (ses.wins || ses.losses) info.push(h('span', { class: 'chip top-chip top-wl', title: tr('top.sessionTitle', null, 'Ranked wins and losses in the last 6 hours') }, h('span', { class: 'top-k', text: tr('top.session', null, 'Session') }), h('span', { class: 'session-wl' }, h('span', { text: String(ses.wins) }), h('span', { class: 'session-wl-sep', text: '–' }), h('span', { text: String(ses.losses) }))));
       }
       const st = snap.store;
-      if (st && st.wallet && Number.isFinite(st.wallet.vp)) info.push(h('span', { class: 'chip top-chip', title: 'VALORANT Points in your wallet' }, h('span', { class: 'top-k', text: 'VP' }), h('strong', { text: num(st.wallet.vp) })));
-      if (st && st.dailyEndsAt > Date.now()) info.push(h('span', { class: 'chip top-chip', title: 'Time until the daily store resets' }, h('span', { class: 'top-k', text: 'Store resets' }), h('span', { class: 'countdown', 'data-ends': st.dailyEndsAt, text: countdown(st.dailyEndsAt - Date.now()) })));
+      if (st && st.wallet && Number.isFinite(st.wallet.vp)) info.push(h('span', { class: 'chip top-chip', title: tr('top.vpTitle', null, 'VALORANT Points in your wallet') }, h('span', { class: 'top-k', text: 'VP' }), h('strong', { text: num(st.wallet.vp) })));
+      if (st && st.dailyEndsAt > Date.now()) info.push(h('span', { class: 'chip top-chip', title: tr('top.storeResetsTitle', null, 'Time until the daily store resets') }, h('span', { class: 'top-k', text: tr('top.storeResets', null, 'Store resets') }), h('span', { class: 'countdown', 'data-ends': st.dailyEndsAt, text: countdown(st.dailyEndsAt - Date.now()) })));
       const live = snap.live;
-      if (gameModeOn() && live && (live.phase === 'pregame' || live.phase === 'ingame')) info.push(h('span', { class: 'chip top-chip top-game', title: 'Game mode: background work is paused until the match ends' }, 'Game mode'));
+      if (gameModeOn() && live && (live.phase === 'pregame' || live.phase === 'ingame')) info.push(h('span', { class: 'chip top-chip top-game', title: tr('top.gameModeTitle', null, 'Game mode: background work is paused until the match ends') }, tr('top.gameMode', null, 'Game mode')));
       if (info.length) kids.push(h('div', { class: 'top-info' }, info));
     } else {
-      kids.push(h('div', { class: 'me' }, h('span', { class: 'muted me-off', text: 'Not connected' })));
+      kids.push(h('div', { class: 'me' }, h('span', { class: 'muted me-off', text: tr('top.notConnected', null, 'Not connected') })));
     }
     const tools = [];
     const alert = activeAlert();
     if (alert && view !== 'live') {
-      tools.push(h('button', { class: 'alert-chip', type: 'button', onclick: () => go('live') }, icon('warning'), `${SUSPECT_TITLE} · View`));
+      tools.push(h('button', { class: 'alert-chip', type: 'button', onclick: () => go('live') }, icon('warning'), `${SUSPECT_TITLE} · ${tr('top.view', null, 'View')}`));
     }
     const note = updateNote();
     if (note) tools.push(note);
@@ -2278,16 +2318,16 @@
 
   function renderConn() {
     let cls = 'off';
-    let text = 'VALORANT not running';
+    let text = tr('conn.off', null, 'VALORANT not running');
     if (snap.status === 'connected') {
       cls = snap.message ? 'warn' : 'on';
-      text = snap.clientOnly ? 'Riot Client only' : 'Connected' + (snap.account && snap.account.region ? ' · ' + snap.account.region.toUpperCase() : '');
+      text = snap.clientOnly ? tr('conn.clientOnly', null, 'Riot Client only') : tr('conn.connected', null, 'Connected') + (snap.account && snap.account.region ? ' · ' + snap.account.region.toUpperCase() : '');
     } else if (snap.status === 'no-game') {
       cls = 'warn';
-      text = 'Waiting for VALORANT';
+      text = tr('conn.waiting', null, 'Waiting for VALORANT');
     } else if (snap.status === 'error') {
       cls = 'warn';
-      text = 'Having trouble';
+      text = tr('conn.trouble', null, 'Having trouble');
     }
     if ($conn) {
       $conn.className = 'conn conn-' + cls;

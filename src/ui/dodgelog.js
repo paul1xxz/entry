@@ -355,7 +355,7 @@
       return [h('div', { class: 'dl-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: 'Loading the dodge log…' }))];
     }
     const kids = [penaltyBlock(), summary()];
-    kids.push(h('div', { class: 'dl-sub' }, h('h3', { text: 'Dodges and remakes' }), S.data.items.length ? h('span', { class: 'muted', text: String(S.data.items.length) }) : null, clearButton()));
+    kids.push(h('div', { class: 'dl-sub' }, h('h3', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.dodgesRemakes', null, 'Dodges and remakes') : 'Dodges and remakes') }), S.data.items.length ? h('span', { class: 'muted', text: String(S.data.items.length) }) : null, clearButton()));
     if (S.notice) kids.push(h('p', { class: 'dl-notice dl-notice-' + S.notice.tone, role: 'status', text: S.notice.text }));
     if (!S.data.items.length) {
       kids.push(h('p', { class: 'dl-empty muted', text: 'Nothing here for this account yet. When agent select ends without the match starting, it is added here by itself, with how your rating moved. Remakes are read from your match history. Entries are kept for 30 days.' }));
@@ -390,7 +390,7 @@
       h(
         'div',
         { class: 'section-head' },
-        h('h2', { text: 'Dodge log' }),
+        h('h2', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.dodgelog', null, 'Dodge log') : 'Dodge log') }),
         h('button', {
           class: 'btn btn-quiet',
           type: 'button',

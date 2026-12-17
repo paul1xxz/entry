@@ -412,6 +412,35 @@ try {
     const r13 = big.rounds[12];
     assert.equal(R.boardPayload(big, r13, R.frameAt(r13, big.players.map((p) => p.ref), 1000)).side, 'defence');
   });
+
+  // Whole rounds: every round runs from 0 to its real end (plus the short tail).
+  test('roundLength: time-out, detonation, defuse and elimination each run to their real end', () => {
+    const k = (time, victim) => ({ time, victim, killer: null });
+    const teamOf = new Map([['p0', 'Red'], ['p1', 'Red'], ['p2', 'Blue'], ['p3', 'Blue']]);
+    const ctx = { teamOf };
+    assert.equal(R.roundLength({ how: 'Time ran out', code: '', kills: [k(20000, 'p0')] }, ctx), R.ROUND_MS + 2000);
+    assert.equal(R.roundLength({ how: '', code: '', kills: [k(20000, 'p0')] }, ctx), R.ROUND_MS + 2000);
+    assert.equal(R.roundLength({ how: 'Spike detonated', code: 'Detonate', plant: { time: 60000 }, kills: [k(50000, 'p2')] }, ctx), 60000 + R.SPIKE_MS + 2000);
+    assert.equal(R.roundLength({ how: '', code: '', plant: { time: 99000 }, kills: [] }, ctx), 99000 + R.SPIKE_MS + 2000);
+    assert.equal(R.roundLength({ how: 'Spike defused', code: 'Defuse', plant: { time: 50000 }, defuse: { time: 80000 }, kills: [k(70000, 'p0')] }, ctx), 82000);
+    assert.equal(R.defuseTime({ plant: { time: 50000 }, defuse: { time: 7000 } }), 57000);
+    assert.equal(R.roundLength({ how: 'Spike defused', code: 'Defuse', plant: { time: 50000 }, defuse: { time: 7000 }, kills: [] }, ctx), 59000);
+    assert.equal(R.roundLength({ how: 'Elimination', code: 'Elimination', kills: [k(10000, 'p0'), k(30000, 'p1')] }, ctx), 32000);
+    assert.equal(R.roundEnd({ how: '', code: '', kills: [k(10000, 'p0'), k(30000, 'p1')] }, ctx), 'elimination');
+    assert.equal(R.roundLength({ how: 'Elimination', code: 'Elimination', plant: { time: 70000 }, kills: [k(65000, 'p2'), k(80000, 'p3')] }, ctx), 82000);
+  });
+
+  test('fixture replay: every round covers its last kill, plant, defuse, spike timer and round timer', () => {
+    const rp = R.buildReplay(fx.source(), fx.map);
+    for (const r of rp.rounds) {
+      const lastKill = r.kills.length ? r.kills[r.kills.length - 1].t : 0;
+      assert.ok(r.duration > lastKill, `round ${r.n} ends after its last kill`);
+      if (r.plant) assert.ok(r.duration > r.plant.t, `round ${r.n} after the plant`);
+      if (r.defuse) assert.ok(r.duration > r.defuse.t, `round ${r.n} after the defuse`);
+      if (r.detonated) assert.ok(r.duration >= r.plant.t + R.SPIKE_MS, `round ${r.n} runs the spike timer`);
+      if (/time ran out/i.test(r.how)) assert.ok(r.duration >= R.ROUND_MS, `round ${r.n} runs the round timer`);
+    }
+  });
 } finally {
   if (failed) {
     console.error('\nreplay tests FAILED');

@@ -395,7 +395,7 @@
         h(
           'div',
           { class: 'section-head fr-matches-head' },
-          h('h3', { text: 'Recent matches' }),
+          h('h3', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.recentMatches', null, 'Recent matches') : 'Recent matches') }),
           info.loaded ? h('span', { class: 'muted', text: `${info.count} loaded · every queue` }) : null,
           info.loaded ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', disabled: info.loading, onclick: info.refresh }) : null
         ),
@@ -488,7 +488,7 @@
     const { h } = UI();
     $.counts = h('span', { class: 'muted fr-counts' });
     $.requests = h('span', { class: 'fr-requests' });
-    $.head = h('div', { class: 'section-head fr-head' }, h('h2', { text: 'Friends' }), $.counts, $.requests);
+    $.head = h('div', { class: 'section-head fr-head' }, h('h2', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.friends', null, 'Friends') : 'Friends') }), $.counts, $.requests);
     $.search = h('input', {
       class: 'fr-search',
       type: 'search',
@@ -825,10 +825,10 @@
     if (S.detailError) {
       out.push(h('div', { class: 'gm-error', role: 'alert' }, h('strong', { text: 'Couldn’t load everything about this friend' }), h('p', { text: S.detailError }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'Try again', onclick: () => loadDetail(d.ref) })));
     }
-    out.push(h('section', { class: 'fr-block fr-stats' }, h('h3', { text: 'Competitive form' }), statsCard(d)));
+    out.push(h('section', { class: 'fr-block fr-stats' }, h('h3', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.compForm', null, 'Competitive form') : 'Competitive form') }), statsCard(d)));
     if (b && !d.partial) {
       if (d.hasMatches) out.push(h('section', { class: 'fr-block fr-matches' }, b.view()));
-      else out.push(h('section', { class: 'fr-block fr-matches' }, h('h3', { text: 'Recent matches' }), h('p', { class: 'muted fr-none', text: 'No recent matches to show for this friend.' })));
+      else out.push(h('section', { class: 'fr-block fr-matches' }, h('h3', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.recentMatches', null, 'Recent matches') : 'Recent matches') }), h('p', { class: 'muted fr-none', text: 'No recent matches to show for this friend.' })));
     }
     return out;
   }

@@ -3,6 +3,15 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '0.8.0',
+    items: [
+      'Replays now play every round to its real end: defuse, detonation, time-out or the last kill.',
+      'The Range in the Reaction test is now Neon Rush: three quick games, infinite ammo, combos and a results screen.',
+      'More colour across the app, and the sidebar is grouped into Play, Review, Practice, Account and Tools.',
+      'Languages: Spanish, Portuguese, French, German, Japanese, Korean and Turkish (Settings → Language).',
+    ],
+  },
+  {
     version: '0.7.0',
     items: [
       'Live match: the lobby shows your queue and party, agent select has a lock-in countdown, and a Game mode switch (on by default) pauses background work while you play.',

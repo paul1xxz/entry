@@ -437,16 +437,60 @@ function attackersFor(n, half) {
   return (n - half * 2) % 2 === 0 ? 'Red' : 'Blue';
 }
 
-/** How long a round lasts on the timeline (ms). */
-function roundLength(r) {
+/**
+ * A defuse time that is earlier than the plant was counted from the plant (some
+ * match data does that): put it on the round clock. Returns ms from round start.
+ */
+function defuseTime(r) {
+  if (!r.defuse) return null;
+  const d = r.defuse.time;
+  if (r.plant && d < r.plant.time && d <= SPIKE_MS) return r.plant.time + d;
+  return d;
+}
+
+/**
+ * How the round ended: 'defuse' | 'detonate' | 'time' | 'elimination' | 'surrender'.
+ * Uses Riot's result when there is one; otherwise works it out from the events
+ * (ctx.attackers and ctx.teamOf, when known, tell a time-out from an elimination).
+ */
+function roundEnd(r, ctx) {
+  const txt = (r.how || '') + ' ' + (r.code || '');
+  if (r.defuse || /defuse/i.test(txt)) return 'defuse';
+  if (/detonat/i.test(txt)) return 'detonate';
+  if (/time ran out|timer/i.test(txt)) return 'time';
+  if (/surrender/i.test(txt)) return 'surrender';
+  if (/eliminat/i.test(txt)) return 'elimination';
+  // no result given: infer it
+  const teamOf = ctx && ctx.teamOf;
+  const dead = { Red: 0, Blue: 0 };
+  const alive = { Red: 0, Blue: 0 };
+  if (teamOf) {
+    for (const t of teamOf.values()) if (alive[t] !== undefined) alive[t]++;
+    const seen = new Set();
+    for (const k of r.kills) if (!seen.has(k.victim)) { seen.add(k.victim); const t = teamOf.get(k.victim); if (dead[t] !== undefined) dead[t]++; }
+  }
+  const wiped = teamOf ? ['Red', 'Blue'].some((t) => alive[t] > 0 && dead[t] >= alive[t]) : false;
+  if (wiped) return 'elimination';
+  if (r.plant) return 'detonate';
+  if (teamOf) return 'time';
+  return r.kills.length ? 'elimination' : 'time';
+}
+
+/**
+ * How long a round lasts on the timeline (ms): from 0 to its real end, plus a short
+ * tail. Elimination ends at the last kill; a plant runs the 45 s spike timer to
+ * detonation; a defuse ends at the defuse; a time-out runs the full 100 s.
+ */
+function roundLength(r, ctx) {
   const lastKill = r.kills.length ? r.kills[r.kills.length - 1].time : 0;
+  const plantT = r.plant ? r.plant.time : 0;
+  const how = roundEnd(r, ctx);
   let end;
-  if (r.defuse) end = r.defuse.time;
-  else if (r.plant && /detonat/i.test(r.how + ' ' + r.code)) end = r.plant.time + SPIKE_MS;
-  else if (r.plant) end = Math.max(lastKill, r.plant.time);
-  else if (/time ran out|timer/i.test(r.how)) end = ROUND_MS;
+  if (how === 'defuse') end = defuseTime(r) !== null ? defuseTime(r) : r.plant ? plantT + SPIKE_MS : lastKill;
+  else if (how === 'detonate') end = r.plant ? plantT + SPIKE_MS : Math.max(lastKill, ROUND_MS);
+  else if (how === 'time') end = r.plant ? plantT + SPIKE_MS : ROUND_MS;
   else end = lastKill;
-  end = Math.max(end, lastKill, r.plant ? r.plant.time : 0);
+  end = Math.max(end, lastKill, plantT);
   return clamp(end + TAIL_MS, MIN_ROUND_MS, MAX_ROUND_MS);
 }
 
@@ -523,6 +567,7 @@ function buildReplay(source, map) {
     }
     let defuse = null;
     if (r.defuse) {
+      r = Object.assign({}, r, { defuse: Object.assign({}, r.defuse, { time: defuseTime(r) }) });
       eventPlayers(r.defuse.time, r.defuse.players);
       const at = P(r.defuse.at) || (plant && plant.u !== null ? { u: plant.u, v: plant.v } : null);
       if (r.defuse.by && at) add(r.defuse.by, r.defuse.time, at, null);
@@ -544,8 +589,8 @@ function buildReplay(source, map) {
       how: r.how,
       attackers,
       youAttack: myTeam ? attackers === myTeam : null,
-      duration: roundLength(r),
-      detonated: !!(r.plant && /detonat/i.test(r.how + ' ' + r.code)),
+      duration: roundLength(r, { teamOf }),
+      detonated: !!(r.plant && roundEnd(r, { teamOf }) === 'detonate'),
       plant,
       defuse,
       kills,
@@ -760,6 +805,8 @@ return {
   sanitizeSource,
   buildReplay,
   roundLength,
+  roundEnd,
+  defuseTime,
   halfLength,
   attackersFor,
   placeAt,

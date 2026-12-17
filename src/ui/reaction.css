@@ -52,7 +52,7 @@
   position: relative;
   height: 430px;
   border-radius: var(--radius);
-  background: #5d636c;
+  background: #0d0716;
   overflow: hidden;
   user-select: none;
 }
@@ -93,10 +93,14 @@
 .rx-clear { margin-left: auto; padding: 4px 12px; font-size: 12.5px; }
 .btn.rx-armed, .btn.rx-armed:hover { background: var(--danger); border-color: var(--danger); color: var(--accent-ink); font-weight: 600; }
 
-.rx-best { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.rx-best { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 0; }
 .rx-stat { display: flex; flex-direction: column; gap: 2px; padding: 2px 16px; min-width: 0; }
 .rx-stat:first-child { padding-left: 2px; }
-.rx-stat + .rx-stat { border-left: 1px solid var(--line); }
+.rx-stat { border-left: 3px solid var(--accent-line); padding-left: 12px; }
+.rx-stat:first-child { padding-left: 12px; border-left-color: #19c257; }
+.rx-stat-flick { border-left-color: #ff4d9d; }
+.rx-stat-track { border-left-color: #9b7bff; }
+.rx-stat-micro { border-left-color: #22b8d8; }
 .rx-stat .stat-label { font-size: 11px; }
 .rx-stat-value { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.3; }
 .rx-stat-on .rx-stat-value { color: var(--accent-strong); }
@@ -113,7 +117,11 @@
   font-size: 12.5px;
 }
 .rx-row + .rx-row { background: linear-gradient(var(--line-soft), var(--line-soft)) top center / calc(100% - 12px) 1px no-repeat; }
-.rx-row-mode { font-weight: 600; }
+.rx-row-mode { font-weight: 650; justify-self: start; padding: 1px 8px; border-radius: var(--pill); font-size: 11.5px; background: var(--surface-2); color: var(--text); }
+.rx-mode-reaction { background: var(--good-soft); color: var(--good-ink); }
+.rx-mode-flick { background: var(--accent-soft); color: var(--accent-strong); }
+.rx-mode-track { background: #ece6ff; color: #5b3fc0; }
+.rx-mode-micro { background: #dff6fc; color: #0b6a80; }
 .rx-row-value { font-size: 13.5px; text-align: right; }
 .rx-row-sub, .rx-row-when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rx-row-when { text-align: right; }
@@ -127,3 +135,21 @@
   .rx-pad { height: 240px; }
   .rx-arena { height: 330px; }
 }
+
+/* ---------- Neon Rush (rush.js): its own dark neon stage in both themes ---------- */
+.rush-arena { box-shadow: inset 0 0 0 1px rgba(255, 77, 157, 0.35); }
+.rush-arena .rx-arena-msg { background: radial-gradient(ellipse at center, rgba(13, 7, 22, 0.55), rgba(13, 7, 22, 0.25) 70%); }
+.rush-title { font-size: 40px; font-weight: 900; letter-spacing: 0.02em; background: linear-gradient(90deg, #ff4d9d, #b9a3ff 55%, #2fd9ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rush-score { font-size: 48px; font-weight: 900; color: #ffd166; }
+.rush-kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #ff9cc8; }
+.rush-best { padding: 2px 10px; border-radius: var(--pill); background: #ffd166; color: #3a2400; font-size: 12px; font-weight: 700; }
+.rush-small { font-size: 12.5px !important; }
+.rush-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 4px; }
+.rush-seg { background: rgba(255, 255, 255, 0.1); }
+.rush-seg .seg-btn { color: rgba(255, 255, 255, 0.88); }
+.rush-seg .seg-btn.on { background: #ff4d9d; color: #1a0010; }
+.rush-go { min-width: 190px; font-weight: 700; background: linear-gradient(90deg, #ff4d9d, #9b7bff); border-color: transparent; color: #ffffff; }
+.rush-go:hover { filter: brightness(1.08); }
+.rx-mode-targets { background: var(--surface-2); color: var(--muted); }
+:root[data-theme='dark'] .rx-mode-track { background: #2d2350; color: #c9b8ff; }
+:root[data-theme='dark'] .rx-mode-micro { background: #0f3440; color: #8fe3f5; }

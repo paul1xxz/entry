@@ -18,23 +18,38 @@
       <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-name">Scoutboard</span>
     </div>
-    <nav class="nav" aria-label="Sections">
-      <button class="nav-item" data-view="live" type="button">Live match</button>
-      <button class="nav-item" data-view="games" type="button">Matches</button>
-      <button class="nav-item" data-view="matches" type="button">Ranked history</button>
-      <button class="nav-item" data-view="friends" type="button">Friends</button>
-      <button class="nav-item" data-view="accounts" type="button">Accounts</button>
-      <button class="nav-item" data-view="store" type="button">Store</button>
-      <button class="nav-item" data-view="sync" type="button">Settings sync</button>
-      <button class="nav-item" data-view="dodgelog" type="button">Dodge log</button>
-      <button class="nav-item" data-view="reaction" type="button">Reaction test</button>
-      <button class="nav-item" data-view="crosshair" type="button">Crosshair</button>
-      <button class="nav-item" data-view="board" type="button">Strategy board</button>
-      <button class="nav-item" data-view="replays" type="button">Replays</button>
-      <button class="nav-item" data-view="autopause" type="button">Auto-pause</button>
+    <nav class="nav" aria-label="Sections" data-i18n-label="nav.sections">
+      <div class="nav-group" data-group="play" role="group" aria-labelledby="navg-play">
+        <span class="nav-group-label" id="navg-play" data-i18n="navg.play">Play</span>
+        <button class="nav-item" data-view="live" data-i18n="nav.live" type="button">Live match</button>
+        <button class="nav-item" data-view="games" data-i18n="nav.games" type="button">Matches</button>
+        <button class="nav-item" data-view="matches" data-i18n="nav.ranked" type="button">Ranked history</button>
+        <button class="nav-item" data-view="dodgelog" data-i18n="nav.dodgelog" type="button">Dodge log</button>
+      </div>
+      <div class="nav-group" data-group="review" role="group" aria-labelledby="navg-review">
+        <span class="nav-group-label" id="navg-review" data-i18n="navg.review">Review</span>
+        <button class="nav-item" data-view="replays" data-i18n="nav.replays" type="button">Replays</button>
+        <button class="nav-item" data-view="board" data-i18n="nav.board" type="button">Strategy board</button>
+      </div>
+      <div class="nav-group" data-group="practice" role="group" aria-labelledby="navg-practice">
+        <span class="nav-group-label" id="navg-practice" data-i18n="navg.practice">Practice</span>
+        <button class="nav-item" data-view="reaction" data-i18n="nav.reaction" type="button">Reaction test</button>
+        <button class="nav-item" data-view="crosshair" data-i18n="nav.crosshair" type="button">Crosshair</button>
+      </div>
+      <div class="nav-group" data-group="account" role="group" aria-labelledby="navg-account">
+        <span class="nav-group-label" id="navg-account" data-i18n="navg.account">Account</span>
+        <button class="nav-item" data-view="accounts" data-i18n="nav.accounts" type="button">Accounts</button>
+        <button class="nav-item" data-view="friends" data-i18n="nav.friends" type="button">Friends</button>
+        <button class="nav-item" data-view="store" data-i18n="nav.store" type="button">Store</button>
+      </div>
+      <div class="nav-group" data-group="tools" role="group" aria-labelledby="navg-tools">
+        <span class="nav-group-label" id="navg-tools" data-i18n="navg.tools">Tools</span>
+        <button class="nav-item" data-view="sync" data-i18n="nav.sync" type="button">Settings sync</button>
+        <button class="nav-item" data-view="autopause" data-i18n="nav.autopause" type="button">Auto-pause</button>
+      </div>
     </nav>
     <div class="side-foot">
-      <button class="nav-item nav-feedback" data-view="feedback" type="button" id="feedbackNav">Feedback</button>
+      <button class="nav-item nav-feedback" data-view="feedback" data-i18n="nav.feedback" type="button" id="feedbackNav">Feedback</button>
       <div class="conn" id="conn"><span class="conn-dot"></span><span class="conn-text">Starting</span></div>
     </div>
   </aside>
@@ -45,6 +60,7 @@
     </div>
     <section class="view" id="view" aria-live="polite"></section>
   </main>
+  <script src="i18n.js"></script>
   <script src="grades.js"></script>
   <script src="app.js"></script>
 </body>
