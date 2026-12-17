@@ -2,7 +2,7 @@
 // Feedback: a pre-filled "new issue" page on GitHub, opened in the browser. Only the
 // text the user typed (and the app version) goes in; nothing personal is added.
 
-const REPO = 'Paul1xxz/scoutboard';
+const REPO = 'Paul1xxz/entry';
 const MAX_TITLE = 120;
 const MAX_BODY = 4000;
 

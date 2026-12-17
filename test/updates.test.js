@@ -27,7 +27,7 @@ const REPO = 'someone/scoutboard';
   assert.equal(repoFromPackage({ scoutboard: { updateRepo: '../etc' } }), '');
   assert.equal(repoFromPackage({}), '');
   assert.equal(repoFromPackage(null), '');
-  assert.equal(repoFromPackage(require('../package.json')), 'Paul1xxz/scoutboard', 'the public repo is the update source');
+  assert.equal(repoFromPackage(require('../package.json')), 'Paul1xxz/entry', 'the public repo is the update source');
   ok('update source: only owner/name, empty by default');
 
   // ---- versions ----

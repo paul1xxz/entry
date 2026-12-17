@@ -1,9 +1,11 @@
 # Scoutboard
 
+**[Download for Windows](https://github.com/Paul1xxz/entry/releases/latest/download/Scoutboard.exe)** · [All releases](https://github.com/Paul1xxz/entry/releases) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md)
+
 A desktop companion for VALORANT on Windows. It reads data from your game; the one thing it can do in the game is the Dodge button (see below). It shows:
 
 - **Live match**: in the lobby, your queue and party (name, rank, level); a lock-in countdown in agent select; your team during agent select, and both teams once the match loads. For every player: rank (with the game's rank icons) and rating, peak rank, K/D, ADR and ACS, their last 10 competitive results, and which players queued together. Click a player for their recent games; click a game for its scoreboard.
-- **Dodge button** (agent select): hold it for 2 seconds to leave agent select. It is the same as closing the game: you get the normal RR loss and queue timeout. A click or a short press does nothing. It is on by default while it is being tested and can be switched off in Settings.
+- **Dodge button** (agent select): hold it for 2 seconds to leave agent select. It is the same as closing the game: you get the normal RR loss and queue timeout. A click or a short press does nothing. It is off by default; turn it on in Settings.
 - **Game mode** (on by default, a switch on the Live match page): while you are in agent select or a match, Scoutboard pauses its other background reads (friends, store, ranked history, the settings-sync offer) and picks them up after.
 - **Matches**: your match history (each row with a small picture of the map) with a tab per game mode and agent and map filters, stats coloured green or red by how good they are, and full scoreboards (rounds, rank at the time, ACS, kills, deaths, K/D, ADR, headshot %, first bloods).
 - **Ranked history**: your rank with its picture and RR bar, this session's wins and losses, and how each recent competitive game moved your rating (with the map's picture).
@@ -19,7 +21,7 @@ A desktop companion for VALORANT on Windows. It reads data from your game; the o
 - **Strategy board**: pick a map, drag (or click to pick up and click to place) agents and abilities, abilities with their real areas (smokes, walls, cones; turn them by their handle), sized text boxes, the game's callouts, a play in up to 5 steps, a round imported from a replay that plays inside the board, save boards, export a picture or a `.scoutboard` file and open one.
 - **Replays**: a 2D replay of any match from Riot's match data (positions are exact at each kill and estimated in between), with play, pause, speed, kill markers, drawing and storyboard notes that pop up while you watch. Saved replays stay after Riot's history drops the match. Export and import `.scoutreplay` files to share them with your notes.
 - **Auto-pause**: pauses Spotify, YouTube, Twitch and other media through Windows' media controls when a match starts, and can resume them afterwards. Discord is always left alone. Off by default.
-- **Settings** (gear button): close to tray (on by default: the window's X keeps Scoutboard in the system tray; quit from the tray icon's menu), bring Scoutboard to the front when a match is found (off by default), the Dodge button, appearance (Light, Dark or Match Windows), Discord status (off by default), Tabs (turn off any tab you don't use; it then isn't loaded and does no background work), Start with Windows (off), and the update check (off by default; it checks the public GitHub releases of Paul1xxz/scoutboard).
+- **Settings** (gear button): close to tray (on by default: the window's X keeps Scoutboard in the system tray; quit from the tray icon's menu), bring Scoutboard to the front when a match is found (off by default), the Dodge button, appearance (Light, Dark or Match Windows), Discord status (off by default), Tabs (turn off any tab you don't use; it then isn't loaded and does no background work), Start with Windows (off), and the update check (off by default; it checks the public GitHub releases of Paul1xxz/entry).
 - **Feedback** (bottom of the sidebar): opens a pre-filled GitHub issue in your browser, or copies the text.
 
 It is an original app. It is not Ascend, DailyVal or any other existing product, and it is not approved by Riot.
@@ -36,7 +38,7 @@ Windows will show a blue "Windows protected your PC" box the first time, because
 
 ## What it does and does not do
 
-- **No password.** It uses the session of the Riot Client already signed in on your PC. It reads the Riot Client's lockfile, asks the local client for session tokens, and keeps them in memory only. Nothing asks for, stores or sends a password.
+- **Never signs in for you.** It uses the session of the Riot Client already signed in on your PC. It reads the Riot Client's lockfile, asks the local client for session tokens, and keeps them in memory only. Logins you choose to save in Accounts are encrypted with your Windows account, only copied to your clipboard when you ask, and never sent anywhere.
 - **Reads only, except two buttons.** Every request goes through a fixed read-only allowlist in `src/riot/client.js`. Queueing, picking or locking agents, chat, invites and loadout changes are not on it, so the app cannot do them. Two things are separate, fixed requests that run only when you press their button: Dodge (held for 2 seconds, only for the match the servers say you are in) and Settings sync's Copy settings (your own settings, written to the account signed in now, after a backup).
 - **No game tampering.** It does not read game memory, inject anything or draw over the game.
 - **Light.** Hardware acceleration is off, the window does not redraw when nothing changed, it checks less often when nothing is happening (every 10 seconds with no client, 30 seconds in Riot-Client-only mode), and nothing animates on a loop.

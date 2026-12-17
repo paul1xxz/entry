@@ -1276,7 +1276,7 @@
     const copyBtn = h('button', { class: 'btn btn-quiet', type: 'button', text: 'Copy', disabled: !feedback.text.trim() || feedback.busy, onclick: () => act('feedbackCopy', 'Copied, with the link to open a GitHub issue.') });
     return [
       h('div', { class: 'section-head' }, h('h2', { text: 'Feedback' })),
-      h('p', { class: 'muted fb-lead', text: 'Send opens a new issue on GitHub (Paul1xxz/scoutboard) in your browser with your text filled in. Nothing else is added except the app version, and nothing is sent until you press Create on GitHub.' }),
+      h('p', { class: 'muted fb-lead', text: 'Send opens a new issue on GitHub (Paul1xxz/entry) in your browser with your text filled in. Nothing else is added except the app version, and nothing is sent until you press Create on GitHub.' }),
       box,
       h('div', { class: 'fb-actions' }, sendBtn, copyBtn, feedback.status ? h('span', { class: 'fb-status fb-' + feedback.status[0], role: 'status', text: feedback.status[1] }) : null),
     ];
@@ -1815,7 +1815,7 @@
       settingsSection([tr('set.language', null, 'Language'), 'Language'], languagePick(body), h('p', { class: 'set-desc muted', text: tr('set.languageNote', null, 'Agent, map and weapon names stay as the game shows them. Some pages are still in English.') })),
       settingsSection([tr('set.tabs', null, 'Tabs'), 'Tabs'], h('div', { class: 'set-tabs' }, tabRows), h('p', { class: 'set-desc muted', text: tr('set.tabsNote', null, 'A tab that’s off leaves the sidebar, isn’t loaded and does nothing in the background. Changes apply straight away. Live match is always on.') })),
       settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : 'Off by default. This setting is not available in this version.' })),
-      settingsSection([tr('set.agentSelect', null, 'Agent select'), 'Agent select'], dodgeSwitch.el, h('p', { class: 'set-desc muted', text: canDodge ? 'On for testing. Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.' : 'This setting is not available in this version.' })),
+      settingsSection([tr('set.agentSelect', null, 'Agent select'), 'Agent select'], dodgeSwitch.el, h('p', { class: 'set-desc muted', text: canDodge ? 'Off by default. Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.' : 'This setting is not available in this version.' })),
       settingsSection(
         [tr('set.discord', null, 'Discord status'), 'Discord status'],
         discordOn.el,

@@ -307,11 +307,10 @@ class Settings {
   }
 
   /**
-   * Show the Dodge button in agent select. On unless you turn it off (it is on
-   * by default while it is being tested).
+   * Show the Dodge button in agent select. Off unless you turn it on in Settings.
    */
   getDodge() {
-    return this.data.dodgeButton !== false;
+    return this.data.dodgeButton === true;
   }
 
   setDodge(on) {

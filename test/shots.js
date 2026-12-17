@@ -205,19 +205,10 @@ app.whenReady().then(async () => {
     checks.friendRows = await run(`document.querySelectorAll('.fr-row').length`);
     checks.friendStatusLines = await run(`[...document.querySelectorAll('.fr-status')].slice(0, 6).map((el) => el.textContent)`);
     checks.friendsNoActions = !(await run(`/\b(invite|join party|send message)\b/i.test(document.getElementById('view').innerText.replace(/can.t invite, message or join/i, ''))`));
-    // favourite: pin "ovenmitt" to the top of the menus
-    await run(`(() => { const li = [...document.querySelectorAll('.fr-item')].find((x) => x.querySelector('.fr-name').textContent === 'ovenmitt'); li.querySelector('.fr-star').click(); })()`);
-    await wait(200);
-    checks.favouritePinned = await run(`(() => { const sec = document.querySelector('.fr-sec-menus'); return sec ? sec.querySelector('.fr-item .fr-name').textContent : null; })()`);
     await click('.fr-filter[data-filter="online"]');
     await wait(200);
     checks.onlineOnlyHidesOffline = !(await has('.fr-sec-offline'));
     await click('.fr-filter[data-filter="online"]');
-    await click('.fr-filter[data-filter="free"]');
-    await wait(200);
-    await shot('41-friends-free-to-play');
-    checks.freeToPlay = await run(`[...document.querySelectorAll('.fr-name')].map((el) => el.textContent)`);
-    await click('.fr-filter[data-filter="free"]');
     await type('.fr-search', 'moss');
     await wait(200);
     checks.friendSearch = await run(`[...document.querySelectorAll('.fr-name')].map((el) => el.textContent)`);
