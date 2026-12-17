@@ -90,16 +90,17 @@ test('turning "Show Neon Rush" off closes an open panel', () => {
   assert.equal(L.step(s, { phase: 'menus', queueing: true }, HIDDEN, 'open').open, false);
 });
 
-test('the picker: Neon Rush plus seven single-player games; the last pick is kept', () => {
-  assert.deepEqual(L.GAMES, ['rush', 'snake', 'anagram', 'toss', 'merge', 'flap', 'stack', 'echo']);
+test('the picker: Neon Rush plus eight single-player games; the last pick is kept', () => {
+  assert.deepEqual(L.GAMES, ['rush', 'snake', 'breaker', 'blockfall', 'dodge', 'drift', 'runner', 'lanes', 'orbit']);
+  assert.equal(L.cleanPrefs('{"game":"anagram"}').game, 'rush', 'a removed game falls back to Neon Rush');
   assert.equal(L.cleanPrefs('{"game":"snake"}').game, 'snake');
   assert.equal(L.cleanPrefs('{"game":"tetris"}').game, 'rush', 'an unknown game falls back to Neon Rush');
-  assert.equal(L.pick(null, 'anagram').game, 'anagram');
-  assert.equal(L.pick({ game: 'toss' }, 'nope').game, 'toss', 'an unknown pick keeps the current game');
-  const p = L.pick({ show: true, keepInAgentSelect: true, openInQueue: true }, 'echo');
-  assert.deepEqual(p, { show: true, keepInAgentSelect: true, openInQueue: true, game: 'echo' }, 'picking keeps the other settings');
+  assert.equal(L.pick(null, 'blockfall').game, 'blockfall');
+  assert.equal(L.pick({ game: 'orbit' }, 'nope').game, 'orbit', 'an unknown pick keeps the current game');
+  const p = L.pick({ show: true, keepInAgentSelect: true, openInQueue: true }, 'dodge');
+  assert.deepEqual(p, { show: true, keepInAgentSelect: true, openInQueue: true, game: 'dodge' }, 'picking keeps the other settings');
   const core = require('../src/ui/minigames-core');
-  for (const id of L.GAMES.filter((g) => g !== 'rush')) assert.ok(core.GAME_IDS.includes(id), id + ' has rules');
+  assert.deepEqual(L.GAMES.filter((g) => g !== 'rush'), core.GAME_IDS, 'every picker game has rules, and nothing else');
 });
 
 test('every game follows the same panel rules: never in a match, agent select only when kept', () => {

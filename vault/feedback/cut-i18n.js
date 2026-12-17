@@ -1,0 +1,11 @@
+// 'nav.feedback' in S (first line) and in each of ru, pl, it, vi, th, id, zh-TW, zh-CN, ar (in that order)
+    'nav.feedback': ['Feedback', 'Comentarios', 'Feedback', 'Avis', 'Feedback', 'フィードバック', '피드백', 'Geri bildirim'],
+      'nav.feedback': "Отзыв",
+      'nav.feedback': "Opinie",
+      'nav.feedback': "Feedback",
+      'nav.feedback': "Góp ý",
+      'nav.feedback': "ความคิดเห็น",
+      'nav.feedback': "Masukan",
+      'nav.feedback': "意見回饋",
+      'nav.feedback': "反馈",
+      'nav.feedback': "ملاحظات",

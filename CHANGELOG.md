@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+- **Live match games:** new games: **Block breaker** (an endless wall of bricks creeps down; new, tougher rows keep coming, the ball speeds up and the paddle shrinks; three balls), **Blockfall** (falling four-cell pieces in a 10×20 well: turn, hold, soft and hard drop, line clears, faster every 10 lines) and five survival games where your time is the score, shown big at the top: **Bullet dodge** (mouse or WASD through aimed shots, rings, sweeping walls and spirals), **Drifter** (turn, thrust and shoot rocks that split; every wave is bigger), **Runner** (jump blocks, duck bars, ever faster), **Lanes** (switch lanes through faster, denser traffic) and **Orbit** (swap between two rings around a core past debris and comets). Best scores and best times are kept on this PC.
+- **Removed games:** Anagram rush, Paper toss, Merge, Flap, Stack and Echo (their saved bests are dropped). Neon Rush and Snake stay.
+- Every game now pauses when Entry, the game or the window loses focus (Esc pauses too), respects Windows' reduce-motion setting, keeps its popups small in the top-right corner, and ends with a compact results card. The panel rules are unchanged: nothing opens unless you press it, it closes when agent select starts (or, if kept, when the match loads) and it's never open in a match.
+- **Feedback removed for now.** It will come back as a Send button that files the report from inside the app (no GitHub account needed), with Copy as a fallback.
+- Discord status: the fallback picture is now the Entry logo.
+
 ## 1.1.0 (unreleased)
 
 - **Live match games:** the Neon Rush button on Live match is now a small games panel with a picker: Neon Rush plus seven quick single-player games, Snake, Anagram rush, Paper toss, Merge (2048-style), Flap, Stack and Echo. Best scores are kept on this PC. Same rules as before: nothing opens unless you press it, the panel closes when agent select starts (or, with "Keep games open in agent select", when the match loads), and it's never open in a match. Settings → Live match can hide it.

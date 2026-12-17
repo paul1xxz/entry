@@ -86,6 +86,9 @@ function rankName(tier, tiers) {
   return `${d} ${((t - 3) % 3) + 1}`;
 }
 
+/** Entry's logo, served by the download page, so no Discord art upload is needed. */
+const ENTRY_ICON = 'https://paul1xxz.github.io/entry/logo-512.png';
+
 function rankIcon(tier, tiers) {
   const data = tiers && Object.prototype.hasOwnProperty.call(tiers, tier) ? tiers[tier] : null;
   for (const src of data ? [data.large, data.icon] : []) {
@@ -119,9 +122,9 @@ function activityFromSnapshot(snap, tiers, opts = {}) {
     const name = rankName(tier, tiers);
     const rr = Number(rank.rr);
     act.details = fit(tier >= 3 && Number.isFinite(rr) ? `${name} · ${Math.round(rr)} RR` : name);
-    act.assets = { large_image: rankIcon(tier, tiers) || 'valorant', large_text: fit(name) || 'VALORANT' };
+    act.assets = { large_image: rankIcon(tier, tiers) || ENTRY_ICON, large_text: fit(name) || 'VALORANT' };
   } else {
-    act.assets = { large_image: 'valorant', large_text: 'VALORANT' };
+    act.assets = { large_image: ENTRY_ICON, large_text: 'VALORANT' };
   }
   if (showMatch) {
     const live = snap.live || { phase: 'menus' };

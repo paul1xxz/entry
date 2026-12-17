@@ -195,23 +195,23 @@ test('activity: Riot Client only, unranked, Radiant, no icons', () => {
   assert.equal(activityFromSnapshot(base({ clientOnly: true }), TIERS).state, 'Riot Client only');
   const un = activityFromSnapshot(base({ account: { rank: { tier: 0, rr: 0 } } }), {});
   assert.equal(un.details, 'Unranked');
-  assert.deepEqual(un.assets, { large_image: 'valorant', large_text: 'Unranked' });
+  assert.deepEqual(un.assets, { large_image: 'https://paul1xxz.github.io/entry/logo-512.png', large_text: 'Unranked' });
   const rad = activityFromSnapshot(base({ account: { rank: { tier: 27, rr: 612 } } }), {});
   assert.equal(rad.details, 'Radiant · 612 RR');
-  assert.equal(rad.assets.large_image, 'valorant');
+  assert.equal(rad.assets.large_image, 'https://paul1xxz.github.io/entry/logo-512.png');
   // an icon that isn't https is never passed on
-  assert.equal(activityFromSnapshot(base(), { 14: { name: 'Gold 3', large: 'http://x/y.png', icon: 'file:///c' } }).assets.large_image, 'valorant');
+  assert.equal(activityFromSnapshot(base(), { 14: { name: 'Gold 3', large: 'http://x/y.png', icon: 'file:///c' } }).assets.large_image, 'https://paul1xxz.github.io/entry/logo-512.png');
   assert.equal(rankName(9), 'Silver 1');
   assert.equal(rankName(26), 'Immortal 3');
 });
 
 test('activity: switches for rank and match', () => {
   const noRank = activityFromSnapshot(base({ live: { phase: 'ingame', map: 'Bind' } }), TIERS, { showRank: false, matchStart: 9 });
-  assert.deepEqual(noRank, { state: 'In a match · Bind', assets: { large_image: 'valorant', large_text: 'VALORANT' }, timestamps: { start: 9 } });
+  assert.deepEqual(noRank, { state: 'In a match · Bind', assets: { large_image: 'https://paul1xxz.github.io/entry/logo-512.png', large_text: 'VALORANT' }, timestamps: { start: 9 } });
   const noMatch = activityFromSnapshot(base({ live: { phase: 'ingame', map: 'Bind' } }), TIERS, { showMatch: false, matchStart: 9 });
   assert.deepEqual(noMatch, { details: 'Gold 3 · 47 RR', assets: { large_image: TIERS[14].large, large_text: 'Gold 3' } });
   const neither = activityFromSnapshot(base(), TIERS, { showRank: false, showMatch: false });
-  assert.deepEqual(neither, { details: 'Playing VALORANT', assets: { large_image: 'valorant', large_text: 'VALORANT' } });
+  assert.deepEqual(neither, { details: 'Playing VALORANT', assets: { large_image: 'https://paul1xxz.github.io/entry/logo-512.png', large_text: 'VALORANT' } });
 });
 
 test('activity: nothing when not connected or for sample data', () => {

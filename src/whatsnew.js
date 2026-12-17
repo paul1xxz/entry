@@ -3,6 +3,15 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.2.0',
+    items: [
+      'New Live match games: Block breaker, Blockfall (falling blocks) and five survival games: Bullet dodge, Drifter, Runner, Lanes and Orbit. Survival games show your time at the top.',
+      'Anagram rush, Paper toss, Merge, Flap, Stack and Echo have been removed. Neon Rush and Snake stay.',
+      'Games pause when you click away from Entry, and finished runs show a small results card.',
+      'Feedback has been removed for now; it will come back as a one-click Send inside the app.',
+    ],
+  },
+  {
     version: '1.1.0',
     items: [
       'Live match games: Snake, Anagram rush, Paper toss, Merge, Flap, Stack and Echo join Neon Rush, with a picker and best scores. Same rules: they close when the match loads.',

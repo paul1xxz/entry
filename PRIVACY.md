@@ -18,6 +18,5 @@ Entry runs on your PC. It has no server and no account, and it collects no analy
 - Requests to Riot (with your own session), the same ones the game client makes.
 - Agent, map and skin pictures from valorant-api.com (no account data is sent).
 - Only if you turn them on: the update check (GitHub releases of this repository), Discord status (your rank and whether you're in a match, sent to your local Discord app).
-- Feedback opens a GitHub issue in your browser; nothing is sent unless you submit it there.
 
 To remove everything, delete `%AppData%\Entry` and `Entry.exe` (and `%AppData%\Scoutboard` if you used Entry under its old name).
