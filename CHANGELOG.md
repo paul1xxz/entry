@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 (unreleased)
+
+- **Phone companion** (off by default; Settings → Phone companion): Entry on your phone over your home Wi-Fi, as a small read-only web app you can add to your home screen. Pair by scanning a QR code (or typing a 6-digit code). It shows your live match with ranks and stats (hidden names stay hidden), rank, RR and this session's wins and losses, recent matches with scoreboards, the store and wallet, the dodge log and friends online, in light or dark following the phone. The phone never signs in to Riot, can't dodge or change settings, and gets no passwords or account IDs. Home network only; the connection isn't encrypted, so use it on a Wi-Fi you trust. Settings lists paired phones with Remove.
+
 ## 1.0.0
 
 First public release, and a new name: **Entry** (formerly Scoutboard). The download is now `Entry.exe`.

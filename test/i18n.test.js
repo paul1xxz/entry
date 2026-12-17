@@ -76,6 +76,15 @@ test('every data-i18n key in index.html and every tr()/t() key in the UI exists'
   for (const k of keys) assert.ok(k in I.STRINGS.en, 'missing key ' + k);
 });
 
+test('the phone app (src/phone-ui) has every key it uses', () => {
+  const dir = path.join(__dirname, '..', 'src', 'phone-ui');
+  const keys = new Set();
+  for (const m of fs.readFileSync(path.join(dir, 'index.html'), 'utf8').matchAll(/data-i18n(?:-label|-title)?="([^"]+)"/g)) keys.add(m[1]);
+  for (const m of fs.readFileSync(path.join(dir, 'app.js'), 'utf8').matchAll(/\bT\('([a-z]+\.[A-Za-z.]+)'/g)) keys.add(m[1]);
+  assert.ok(keys.size > 60);
+  for (const k of keys) assert.ok(k in I.STRINGS.en, 'missing key ' + k);
+});
+
 if (failed) {
   console.error('\ni18n tests FAILED');
   process.exitCode = 1;

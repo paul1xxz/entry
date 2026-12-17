@@ -24,6 +24,7 @@ A desktop companion for VALORANT on Windows. It reads data from your game; the o
 - **Replays**: a 2D replay of any match (except deathmatch, which has no rounds) from Riot's match data (positions are exact at each kill and estimated in between), with play, pause, speed, kill markers, drawing and storyboard notes that pop up while you watch. Saved replays stay after Riot's history drops the match. Export and import `.scoutreplay` files to share them with your notes.
 - **Auto-pause**: pauses Spotify, YouTube, Twitch and other media through Windows' media controls when a match starts, and can resume them afterwards. Discord is always left alone. Off by default.
 - **Settings** (gear button): close to tray (on by default: the window's X keeps Entry in the system tray; quit from the tray icon's menu), bring Entry to the front when a match is found (off by default), the Dodge button, appearance (Light, Dark or Match Windows), Discord status (off by default), Tabs (turn off any tab you don't use; it then isn't loaded and does no background work), Start with Windows (off), and the update check (off by default; it checks the public GitHub releases of Paul1xxz/entry).
+- **Phone companion** (off by default; Settings → Phone companion): open Entry on your phone over your home Wi-Fi as a small web app (add it to your home screen). Pair by scanning a QR code; the phone shows your live match (ranks and stats, hidden names stay hidden), rank, RR and session wins/losses, recent matches with scoreboards, the store and your wallet, the dodge log and friends online. Read-only, and the phone never signs in to Riot.
 - **Feedback** (bottom of the sidebar): opens a pre-filled GitHub issue in your browser, or copies the text.
 
 It is an original app. It is not Ascend, DailyVal or any other existing product, and it is not approved by Riot.
@@ -50,6 +51,7 @@ Windows will show a blue "Windows protected your PC" box the first time, because
 - **Player stats** come from each player's recent competitive matches, read through your own session in the background. Only each player's own numbers are kept; the names of others in those matches are never stored.
 - **Players are not remembered.**
 - **Asset names and pictures** (agents, maps, skins, rank icons) come from valorant-api.com, a public catalogue; if they can't be loaded, a drawn emblem is shown instead. Nothing about your account is sent there.
+- **Phone companion** (off by default): when you turn it on, Entry listens on your PC's home-network address only and answers only devices on private (home) networks. A phone pairs with a one-time QR code (or 6-digit code, rate-limited) and gets a long random key in an HttpOnly cookie; the PC keeps only its SHA-256 hash, lists paired phones and can remove them. The phone gets what the window shows minus anything that identifies an account (no account, match or party IDs, tokens or passwords), and can't dodge or change settings. There's no HTTPS on a home network, so the traffic isn't encrypted: use it only on a Wi-Fi you trust. While Game mode holds, the phone gets the last saved copy instead of new reads.
 - **No enemy team in agent select.** The game does not send it until the match loads.
 
 ## Know the risk
@@ -75,6 +77,9 @@ src/settings-sync.js saved settings, backups, copy and undo
 src/accounts.js      saved accounts and encrypted logins
 src/dodgelog.js      dodge log
 src/discord.js       Discord status
+src/phone.js         phone companion server (home network only, read-only)
+src/qr.js            QR code encoder for phone pairing
+src/phone-ui/        the phone web app
 src/ui/              the window (plain HTML, CSS, JavaScript)
 test/                simulated Riot client, test data and checks
 ```
