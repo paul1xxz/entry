@@ -3,20 +3,21 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, shell, Tray } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, safeStorage, shell } = require('electron');
 const { RiotClient } = require('./riot/client');
 const { Assets } = require('./riot/assets');
 const { Service } = require('./riot/service');
-const { History } = require('./riot/history');
 const { MatchBrowser } = require('./riot/matches');
 const {
-  Settings, addRecent, resolveTheme, THEMES, OFFLINE_MODES, loginItemFor, friendRef, scrub,
+  Settings, resolveTheme, THEMES, loginItemFor, friendRef, scrub,
   discordAppIdFor, discordIdFromPackage, riotIdText, splitRiotId, trackerUrl, queueDelaysFrom, alwaysSkippedApp, autoPauseStep,
 } = require('./settings');
 const { UpdateCheck, repoFromPackage } = require('./updates');
 const { decideEffects, EffectState, bringToFront, decideSyncOffer } = require('./effects');
 const { Accounts, sanitizeInput, toPublic, copyWithClear } = require('./accounts');
-const { DodgeLog } = require('./dodgelog');
+const { DodgeLog, accountTag, remakesFrom } = require('./dodgelog');
+const { feedbackUrl, REPO: FEEDBACK_REPO } = require('./feedback');
+const { whatsNewFor } = require('./whatsnew');
 
 // Keep the app light, so the game keeps the PC to itself. These must be set before the app is ready.
 if (!app.isReady()) {
@@ -44,7 +45,7 @@ const fixtureState = {
 };
 const fixtureCache = {};
 let fixtureDir = null; // test runs: saved boards and replays go to a throwaway folder
-/** One fixture module (sample, sample-search, sample-accounts, sample-v4), or null outside fixture mode. */
+/** One fixture module (sample, sample-accounts, sample-v4), or null outside fixture mode. */
 function fixture(name) {
   if (!FIXTURES) return null;
   if (!(name in fixtureCache)) {
@@ -76,6 +77,7 @@ let assets = null;
 let settings = null;
 let accounts = null;
 let dodgeLog = null;
+let tagDodgeAccount = () => {};
 let sync = null; // SettingsSync, when src/settings-sync.js is there
 let riot = null; // the RiotClient; its account ID is only ever used inside this file and accounts.js
 const effects = new EffectState();
@@ -104,7 +106,7 @@ const offerState = { fp: null, offer: null, version: 0, busy: false };
 
 /** Work out the offer again (after a sign-in change or any change to saved settings). */
 async function refreshOffer() {
-  if (FIXTURES || !sync || !service || !riot || !tabOn('sync')) return;
+  if (FIXTURES || !sync || !service || !riot || !tabOn('sync') || gameHeld) return;
   const snap = service.snapshot;
   const label = accountLabel(snap);
   const fp = snap && snap.status === 'connected' && label ? syncFp(riot.puuid) : null;
@@ -415,6 +417,20 @@ function onSnapshot(snap) {
     /* the same */
   }
   try {
+    // Game mode: pause the friends reads while you play, and pick up where things were after.
+    const held = gameModeHolds(snap);
+    if (held !== gameHeld) {
+      gameHeld = held;
+      syncFriendsTimer();
+      if (!held) {
+        if (friendsState.on && windowVisible()) pushFriends();
+        if (!FIXTURES && tabOn('sync')) refreshOffer();
+      }
+    }
+  } catch {
+    /* never stops a snapshot */
+  }
+  try {
     watchPhase(snap);
   } catch {
     /* Auto-pause and Range in queue are niceties */
@@ -599,238 +615,6 @@ function maybeCheckUpdates() {
   });
 }
 
-// ---------- Appear offline: the chat proxy and the tray icon that keeps it running ----------
-
-const offlineLauncher = optional('./offline/launcher');
-const offlineState = {
-  ctl: null, // the running controller from src/offline, while VALORANT runs through Scoutboard
-  active: false,
-  mode: null, // what friends see right now (null until a launch)
-  fixtureTimer: null,
-  starting: false,
-  hiddenToTray: false, // the window was closed while chat ran through Scoutboard
-};
-let tray = null;
-let quitting = false;
-
-/** What the window and the tray see: never ports, hosts, certificates or chat. */
-function offlineStatus() {
-  const mode = OFFLINE_MODES.includes(offlineState.mode) ? offlineState.mode : settings ? settings.getOfflineMode() : 'offline';
-  return { active: offlineState.active, mode, available: FIXTURES || (!!offlineLauncher && process.platform === 'win32') };
-}
-
-function setOfflineActive(active, mode) {
-  const before = JSON.stringify(offlineStatus());
-  offlineState.active = !!active;
-  if (OFFLINE_MODES.includes(mode)) offlineState.mode = mode;
-  if (!offlineState.active) offlineState.ctl = null;
-  if (offlineState.active) ensureTray();
-  else dropTray();
-  updateTray();
-  const now = offlineStatus();
-  if (JSON.stringify(now) !== before && win && !win.isDestroyed()) win.webContents.send('offline:status', now);
-  // Closed to the tray earlier and the proxy is no longer needed: closing means quitting again.
-  if (!offlineState.active && offlineState.hiddenToTray && !quitting) {
-    offlineState.hiddenToTray = false;
-    quitting = true;
-    app.quit();
-  }
-}
-
-/** Pick a status string out of whatever the controller reports. */
-function readControllerStatus(s) {
-  if (typeof s === 'string') return { active: !['stopped', 'off', 'closed', 'error', 'idle'].includes(s), mode: null };
-  if (s && typeof s === 'object') {
-    const active = typeof s.active === 'boolean' ? s.active : typeof s.running === 'boolean' ? s.running : null;
-    return { active, mode: OFFLINE_MODES.includes(s.mode) ? s.mode : null };
-  }
-  return { active: null, mode: null };
-}
-
-/** The tray icon: a small pink disc drawn here, so nothing outside src/ is needed. */
-function trayImage() {
-  const size = 32;
-  const buf = Buffer.alloc(size * size * 4);
-  const c = (size - 1) / 2;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const d = Math.hypot(x - c, y - c);
-      const i = (y * size + x) * 4;
-      const edge = Math.max(0, Math.min(1, 15.5 - d)); // soft outer edge
-      const ring = d > 6 && d < 9.5 ? 1 : 0; // a white ring: "you, hidden"
-      const [r, g, b] = ring ? [255, 255, 255] : [0xe8, 0x3e, 0x8c];
-      buf[i] = b; // BGRA
-      buf[i + 1] = g;
-      buf[i + 2] = r;
-      buf[i + 3] = Math.round(255 * edge);
-    }
-  }
-  try {
-    return nativeImage.createFromBitmap(buf, { width: size, height: size, scaleFactor: 2 });
-  } catch {
-    return nativeImage.createEmpty();
-  }
-}
-
-const MODE_LABEL = { online: 'Showing online', offline: 'Appearing offline', mobile: 'Appearing on mobile' };
-
-function showWindow() {
-  if (!win || win.isDestroyed()) {
-    createWindow();
-    return;
-  }
-  if (win.isMinimized()) win.restore();
-  offlineState.hiddenToTray = false;
-  win.show();
-  win.focus();
-}
-
-/** Quit from the tray: chat goes through Scoutboard, so this asks first. */
-async function quitFromTray() {
-  if (offlineState.active) {
-    const opts = {
-      type: 'warning',
-      buttons: ['Quit', 'Cancel'],
-      defaultId: 1,
-      cancelId: 1,
-      noLink: true,
-      title: 'Quit Scoutboard?',
-      message: 'Quit Scoutboard?',
-      detail: 'VALORANT chat goes through Scoutboard while you appear offline. If you quit, chat disconnects: friends, party invites and messages stop working until you restart the Riot Client.',
-    };
-    let r;
-    try {
-      r = win && !win.isDestroyed() && win.isVisible() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
-    } catch {
-      return;
-    }
-    if (!r || r.response !== 0) return;
-  }
-  quitting = true;
-  app.quit();
-}
-
-function trayMenu() {
-  const st = offlineStatus();
-  return Menu.buildFromTemplate([
-    { label: st.active ? MODE_LABEL[st.mode] || 'Appear offline' : 'Appear offline is off', enabled: false },
-    { type: 'separator' },
-    ...OFFLINE_MODES.map((m) => ({
-      label: m === 'online' ? 'Online' : m === 'offline' ? 'Offline' : 'Mobile',
-      type: 'radio',
-      checked: st.mode === m,
-      enabled: st.active,
-      click: () => switchOfflineMode(m),
-    })),
-    { type: 'separator' },
-    { label: 'Show Scoutboard', click: showWindow },
-    { label: 'Quit Scoutboard…', click: () => quitFromTray() },
-  ]);
-}
-
-function ensureTray() {
-  if (tray) return;
-  try {
-    tray = new Tray(trayImage());
-    tray.on('click', showWindow);
-    tray.on('double-click', showWindow);
-    updateTray();
-  } catch {
-    tray = null; // no tray on this desktop: closing the window then quits as usual (see 'close')
-  }
-}
-
-function updateTray() {
-  if (!tray) return;
-  try {
-    const st = offlineStatus();
-    tray.setToolTip(`Scoutboard · ${MODE_LABEL[st.mode] || 'Appear offline'}`);
-    tray.setContextMenu(trayMenu());
-  } catch {
-    /* the tray is a convenience */
-  }
-}
-
-function dropTray() {
-  if (!tray) return;
-  try {
-    tray.destroy();
-  } catch {
-    /* already gone */
-  }
-  tray = null;
-}
-
-/** Change what friends see. Saved as the choice for next time; the running proxy re-sends your presence. */
-async function switchOfflineMode(mode) {
-  if (!OFFLINE_MODES.includes(mode)) return { ok: false, code: 'BAD_INPUT', message: 'Pick Online, Offline or Mobile.' };
-  settings.setOfflineMode(mode);
-  const ctl = offlineState.ctl;
-  if (offlineState.active && ctl && !FIXTURES) {
-    try {
-      const fn = ctl.setMode || ctl.mode;
-      if (typeof fn === 'function') await fn.call(ctl, mode);
-    } catch {
-      return Object.assign({ ok: false, code: 'ERROR', message: 'Couldn’t switch right now. Try again in a moment.' }, offlineStatus());
-    }
-  }
-  if (offlineState.active || offlineState.mode) setOfflineActive(offlineState.active, mode);
-  else if (win && !win.isDestroyed()) win.webContents.send('offline:status', offlineStatus());
-  updateTray();
-  return Object.assign({ ok: true }, offlineStatus());
-}
-
-/** Start the Riot Client through Scoutboard's chat proxy (src/offline), so friends see `mode`. */
-async function launchOffline(mode) {
-  const unavailable = { ok: false, code: 'UNAVAILABLE', message: 'Appear offline is not available in this version.' };
-  if (!offlineLauncher || typeof offlineLauncher.launch !== 'function') return unavailable;
-  if (offlineState.starting) return { ok: false, code: 'BUSY', message: 'VALORANT is already starting.' };
-  offlineState.starting = true;
-  try {
-    const ctl = await offlineLauncher.launch({ mode });
-    if (!ctl || ctl.ok === false || typeof ctl.on !== 'function') {
-      return {
-        ok: false,
-        code: ctl && typeof ctl.code === 'string' ? ctl.code : 'ERROR',
-        message: ctl && typeof ctl.message === 'string' ? ctl.message : 'Couldn’t start VALORANT through Scoutboard. Try again, or start it the normal way.',
-      };
-    }
-    offlineState.ctl = ctl;
-    const ended = () => {
-      if (offlineState.ctl !== ctl) return;
-      setOfflineActive(false);
-    };
-    // Only "running or not" and the mode are read from the controller: never hosts, ports or chat.
-    ctl.on('status', (st) => {
-      if (offlineState.ctl !== ctl) return;
-      const r = readControllerStatus(st);
-      if (r.active === false) ended();
-      else setOfflineActive(true, r.mode || undefined);
-    });
-    ctl.on('exit', ended);
-    ctl.on('error', () => {});
-    setOfflineActive(true, mode);
-    return Object.assign({ ok: true }, offlineStatus(), { status: offlineStatus() });
-  } catch {
-    return { ok: false, code: 'ERROR', message: 'Couldn’t start VALORANT through Scoutboard. Try again, or start it the normal way.' };
-  } finally {
-    offlineState.starting = false;
-  }
-}
-
-async function stopOffline() {
-  const ctl = offlineState.ctl;
-  offlineState.ctl = null;
-  if (offlineState.fixtureTimer) clearTimeout(offlineState.fixtureTimer);
-  if (ctl && typeof ctl.stop === 'function') {
-    try {
-      await ctl.stop();
-    } catch {
-      /* closing anyway */
-    }
-  }
-}
-
 // ---------- Friends (read-only). Account IDs stay here; the window gets opaque refs. ----------
 
 const friendIds = new Map(); // ref -> account ID (main process only)
@@ -848,8 +632,16 @@ function stopFriendsTimer() {
 }
 
 /** Poll every 15 s while the Friends page is open and the window can be seen, nothing otherwise. */
+/** Game mode (on by default): in agent select or a match, background work other than Live match waits. */
+function gameModeHolds(snap = service ? current() : null) {
+  if (!settings || !settings.getGameMode()) return false;
+  const phase = snap && snap.status === 'connected' && snap.live ? snap.live.phase : null;
+  return phase === 'pregame' || phase === 'ingame';
+}
+let gameHeld = false;
+
 function syncFriendsTimer() {
-  if (!friendsState.on || !windowVisible()) {
+  if (!friendsState.on || !windowVisible() || gameHeld) {
     stopFriendsTimer();
     return;
   }
@@ -886,7 +678,7 @@ async function pushFriends() {
   if (friendsState.on && win && !win.isDestroyed()) win.webContents.send('friends', r);
 }
 
-// ---------- Auto-pause and Range in queue: both off unless switched on, both stop with their tab ----------
+// ---------- Auto-pause: off unless switched on, stops with its tab ----------
 
 const autopauseMod = optional('./autopause');
 const pauseState = { phase: null, account: null, paused: [], last: null, apps: [], busy: false };
@@ -965,77 +757,7 @@ async function autoPauseAct(step) {
   }
 }
 
-// Range in queue: only through a request of the Riot Client's own (never keys or clicks in the game).
-const RANGE_NO_REQUEST = 'VALORANT has no way for apps to enter The Range for you. Use the in-game Range button while you queue.';
-const rangeState = { state: 'off', lastAt: null, message: null, queueing: false, busy: false };
-
-/** The Riot Client's own request for The Range while queueing, when src/riot has one. */
-function rangeRequest() {
-  for (const owner of [service, riot]) {
-    if (owner && typeof owner.enterRangeWhileQueued === 'function') return () => owner.enterRangeWhileQueued();
-  }
-  return null;
-}
-
-function rangeView() {
-  const available = !!rangeRequest();
-  const on = available && settings.getRangeQueue().enabled && tabOn('rangequeue');
-  const out = { ok: true, available, enabled: on, state: !available ? 'unavailable' : !on ? 'off' : rangeState.state === 'off' ? 'waiting' : rangeState.state };
-  if (!available) out.reason = RANGE_NO_REQUEST;
-  if (rangeState.lastAt) out.lastAt = rangeState.lastAt;
-  if (on && rangeState.message) out.message = rangeState.message;
-  return out;
-}
-
-function sendRange() {
-  if (win && !win.isDestroyed()) win.webContents.send('rangequeue', rangeView());
-}
-
-/** Whether the snapshot says you are waiting in a matchmaking queue. */
-function inQueue(snap) {
-  const live = snap && snap.live;
-  if (!snap || snap.status !== 'connected' || !live || live.phase !== 'menus') return false;
-  return live.queueing === true || live.inQueue === true || (live.queue && typeof live.queue === 'object' && live.queue.active === true);
-}
-
-async function rangeStep(snap) {
-  const request = rangeRequest();
-  if (!request || !settings.getRangeQueue().enabled || !tabOn('rangequeue')) {
-    rangeState.queueing = false;
-    rangeState.state = 'off';
-    return;
-  }
-  const queueing = inQueue(snap);
-  const was = rangeState.queueing;
-  rangeState.queueing = queueing;
-  if (!queueing) {
-    if (rangeState.state !== 'waiting') {
-      rangeState.state = 'waiting';
-      rangeState.message = null;
-      sendRange();
-    }
-    return;
-  }
-  if (was || rangeState.busy) return; // one request per queue
-  rangeState.busy = true;
-  rangeState.state = 'entering';
-  sendRange();
-  try {
-    const r = await request();
-    if (r && r.ok === false) throw Object.assign(new Error('refused'), { shown: typeof r.message === 'string' ? r.message : null });
-    rangeState.state = 'in-range';
-    rangeState.lastAt = Date.now();
-    rangeState.message = null;
-  } catch (err) {
-    rangeState.state = 'error';
-    rangeState.message = (err && err.shown) || 'VALORANT didn’t accept the request. Enter The Range from the game instead.';
-  } finally {
-    rangeState.busy = false;
-    sendRange();
-  }
-}
-
-/** Follows the match phase from real snapshots: Auto-pause on a found or loading match, Range in queue while queueing. */
+/** Follows the match phase from real snapshots: Auto-pause on a found or loading match. */
 function watchPhase(snap) {
   if (FIXTURES || !settings) return;
   const phase = snap && snap.status === 'connected' && snap.live && typeof snap.live.phase === 'string' ? snap.live.phase : null;
@@ -1047,7 +769,6 @@ function watchPhase(snap) {
     if (step === 'pause' && cfg.enabled) autoPauseAct('pause');
     else if (step === 'resume') autoPauseAct('resume');
   }
-  rangeStep(snap).catch(() => {});
 }
 
 /** Reads the Service does only for a tab are swapped for no-ops while that tab is off. */
@@ -1091,10 +812,6 @@ function applyTabs() {
   if (!tabs.sync) offerState.offer = null;
   else if (!FIXTURES) refreshOffer();
   if (!tabs.autopause) pauseState.paused = [];
-  if (!tabs.rangequeue) {
-    rangeState.state = 'off';
-    rangeState.queueing = false;
-  }
   applyServiceTabs();
   if (service && !FIXTURES && typeof service.soon === 'function') service.soon();
   push(true);
@@ -1157,14 +874,6 @@ function createWindow({ minimized = false } = {}) {
     w.once('ready-to-show', showMin);
     setTimeout(showMin, 5000);
   }
-  // While VALORANT chat runs through Scoutboard, closing the window hides it to the tray.
-  win.on('close', (e) => {
-    if (offlineState.active && !quitting && tray) {
-      e.preventDefault();
-      offlineState.hiddenToTray = true;
-      win.hide();
-    }
-  });
   // Friends are only read while their page can be seen.
   for (const ev of ['hide', 'minimize', 'show', 'restore']) {
     win.on(ev, () => {
@@ -1203,20 +912,22 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     riot = client;
-    const history = new History({ file: path.join(userData, 'players-met.json') });
-    const browser = new MatchBrowser({ client, assets, history });
+    const browser = new MatchBrowser({ client, assets });
     // Friends are named by a keyed hash of their account ID: the same ref after a restart, never the ID.
     const salt = settings.friendSalt();
-    service = new Service({ client, assets, history, matchBrowser: browser, friendRef: (id) => friendRef(salt, id) });
+    service = new Service({ client, assets, matchBrowser: browser, friendRef: (id) => friendRef(salt, id) });
     // "Signed in right now" means the app is connected at this moment, not just that it once was.
     accounts = new Accounts({
       file: path.join(userData, 'accounts.json'),
       safeStorage,
       getCurrentId: () => (!FIXTURES && service.snapshot && service.snapshot.status === 'connected' ? client.puuid : null),
-      // A typed account whose Riot ID is a player you have met can show that player's matches.
-      findPlayerId: (name, tag) => (typeof history.findByCurrentName === 'function' ? history.findByCurrentName(name, tag) : null),
     });
     dodgeLog = new DodgeLog({ file: path.join(userData, 'dodge-log.json') });
+    // The log only shows the signed-in account's dodges, tagged by a salted hash (never the ID).
+    tagDodgeAccount = () => {
+      const snap = service && service.snapshot;
+      dodgeLog.setAccount(snap && snap.status === 'connected' && client.puuid ? accountTag(settings.friendSalt(), client.puuid) : null);
+    };
 
     const syncMod = optional('./settings-sync');
     if (syncMod && typeof syncMod.SettingsSync === 'function') {
@@ -1235,6 +946,7 @@ if (!app.requestSingleInstanceLock()) {
     service.on('agentSelectEnded', (ev) => {
       try {
         if (!tabOn('dodgelog')) return;
+        tagDodgeAccount();
         const e = ev && typeof ev === 'object' ? ev : {};
         const snap = service.snapshot;
         const rank = snap && snap.account && snap.account.rank;
@@ -1246,7 +958,6 @@ if (!app.requestSingleInstanceLock()) {
           queue: e.queue,
           rrBefore: Number.isInteger(e.rrBefore) ? e.rrBefore : rank ? rank.rr : null,
           tierBefore: Number.isInteger(e.tierBefore) ? e.tierBefore : rank ? rank.tier : null,
-          account: accountLabel(snap),
         });
         sessionState.penaltiesStale = true;
       } catch {
@@ -1255,7 +966,10 @@ if (!app.requestSingleInstanceLock()) {
     });
     service.on('rankRead', (ev) => {
       try {
-        if (ev && typeof ev === 'object' && tabOn('dodgelog')) dodgeLog.settle(ev.rr, ev.tier, ev.at);
+        if (ev && typeof ev === 'object' && tabOn('dodgelog')) {
+          tagDodgeAccount();
+          dodgeLog.settle(ev.rr, ev.tier, ev.at);
+        }
       } catch {
         /* the same */
       }
@@ -1269,19 +983,22 @@ if (!app.requestSingleInstanceLock()) {
       setImmediate(() => onSnapshot(snap));
       return snap;
     });
+    // Store: what your skins are worth (an estimate; read on request, kept 10 minutes in the Service).
+    ipcMain.handle('store:worth', async () => {
+      if (FIXTURES) return { ok: true, worth: { vp: 48375, skins: 31, fromStore: 27, fromTier: 3, unpriced: 1, at: Date.now() } };
+      if (!tabOn('store')) return { ok: false, code: 'TAB_OFF', message: 'The Store tab is turned off in Settings.' };
+      if (gameHeld) return { ok: false, code: 'GAME_MODE', message: 'Paused while you play (Game mode). It loads after the match.' };
+      try {
+        return { ok: true, worth: await service.accountWorth() };
+      } catch (err) {
+        return { ok: false, code: (err && err.code) || 'ERROR', message: 'Couldn’t read your skins right now. Try again in a moment.' };
+      }
+    });
     ipcMain.handle('refresh', async (_e, what) => {
       if (FIXTURES) return current();
       const allowed = ['store', 'matches', 'all'];
       await service.refresh(allowed.includes(what) ? what : 'all');
       return current();
-    });
-    ipcMain.handle('search', (_e, q) => {
-      const query = typeof q === 'string' ? q.slice(0, 40) : '';
-      if (FIXTURES) {
-        const sample = fixture('sample');
-        return sample ? sample.search(query) : { results: [], total: 0 };
-      }
-      return { results: service.search(query), total: history.count };
     });
     // Past matches: your list (page by page) and one match's scoreboard.
     const failed = (err) => ({
@@ -1312,12 +1029,8 @@ if (!app.requestSingleInstanceLock()) {
       if (!Array.isArray(items) || !tabOn('dodgelog')) return;
       recentGames.at = Date.now();
       recentGames.account = accountLabel(service.snapshot);
-      recentGames.items = items.map((m) => ({ at: m && m.at, remake: !!(m && m.remake === true) }));
-      try {
-        dodgeLog.noteMatches(items, recentGames.account);
-      } catch {
-        /* the log is a convenience */
-      }
+      // Remakes are read from here every time; they are never stored.
+      recentGames.items = items.filter((m) => m && typeof m === 'object').map((m) => ({ id: m.id, at: m.at, map: m.map, mode: m.mode, remake: m.remake === true }));
     };
     ipcMain.handle('matches', async (_e, page) => {
       if (!validPage(page)) return { ok: false, code: 'BAD_INPUT', message: 'Invalid page' };
@@ -1372,12 +1085,6 @@ if (!app.requestSingleInstanceLock()) {
             const f = fixture('sample-friends');
             const row = f && typeof f.list === 'function' ? (f.list().friends || []).find((x) => x.ref === ref || x.playerRef === ref) : null;
             if (row) return row;
-            const sp = fixture('sample-search');
-            const prof = sp && typeof sp.profile === 'function' ? await sp.profile(ref) : null;
-            if (prof) return prof;
-          } else {
-            const d = history.details(ref);
-            if (d) return d;
           }
         } catch {
           /* unknown ref */
@@ -1402,7 +1109,7 @@ if (!app.requestSingleInstanceLock()) {
       return { ok: true };
     });
     const settingsView = () => ({
-      playersMet: history.count,
+      gameMode: settings.getGameMode(),
       alerts: settings.getAlerts(),
       tabInOnMatch: settings.getTabIn(),
       dodgeButton: settings.getDodge(),
@@ -1424,11 +1131,15 @@ if (!app.requestSingleInstanceLock()) {
       checkUpdates: settings.getCheckUpdates(),
       updates: { checkUpdates: settings.getCheckUpdates(), available: updateCheck.available || !!FIXTURE_UPDATE, version: app.getVersion() },
       version: app.getVersion(),
-      // Appear offline: the mode for the next launch and whether it is running now.
-      offlineMode: settings.getOfflineMode(),
-      offline: offlineStatus(),
     });
     ipcMain.handle('settings:get', () => settingsView());
+    // Game mode (on by default): the switch on the Live match page.
+    ipcMain.handle('settings:gameMode', (_e, on) => {
+      if (typeof on === 'boolean') settings.setGameMode(on);
+      if (service && typeof service.setGameMode === 'function') service.setGameMode(settings.getGameMode());
+      push(true);
+      return settingsView();
+    });
     // Bring Scoutboard to the front when a match is found (off unless switched on).
     ipcMain.handle('settings:tabIn', (_e, on) => {
       if (typeof on === 'boolean') settings.setTabIn(on);
@@ -1472,18 +1183,6 @@ if (!app.requestSingleInstanceLock()) {
       return f && typeof f[name] === 'function' ? f[name](...args) : fallback;
     };
     const fixturePause = () => ({ ok: true, available: false, reason: 'Auto-pause is not available in this test run.', settings: settings.getAutoPause(), apps: [] });
-    // No request exists for this, so test runs say the same as the real app: not available.
-    ipcMain.handle('rangequeue:status', () => rangeView());
-    ipcMain.handle('rangequeue:set', (_e, on) => {
-      if (typeof on === 'boolean' && rangeRequest()) {
-        settings.setRangeQueue(on);
-        rangeState.state = on ? 'waiting' : 'off';
-        rangeState.queueing = false;
-        rangeState.message = null;
-        if (on) rangeStep(service.snapshot).catch(() => {});
-      }
-      return rangeView();
-    });
     ipcMain.handle('autopause:status', async () => {
       if (FIXTURES) return v4call('autoPauseStatus', [], fixturePause());
       if (!tabOn('autopause')) return tabOff;
@@ -1527,6 +1226,7 @@ if (!app.requestSingleInstanceLock()) {
         await service.dodge();
         // Usually already logged from the Service's own report; the log keeps one entry per dodge.
         try {
+          if (tabOn('dodgelog')) tagDodgeAccount();
           if (tabOn('dodgelog')) dodgeLog.record({
             how: 'button',
             at: Date.now(),
@@ -1535,7 +1235,6 @@ if (!app.requestSingleInstanceLock()) {
             queue,
             rrBefore: rank ? rank.rr : null,
             tierBefore: rank ? rank.tier : null,
-            account: accountLabel(before),
           });
           sessionState.penaltiesStale = true;
         } catch {
@@ -1604,8 +1303,12 @@ if (!app.requestSingleInstanceLock()) {
       const queueDelays = connected ? await readQueueDelays(penalties) : undefined;
       if (connected && tabOn('dodgelog')) await loadRecentGames();
       // Dodges and remakes in your last 10 games: { games, dodges, remakes }, or null when your matches aren't known.
-      const last10 = recentGames.items && recentGames.account === accountLabel(s) ? dodgeLog.lastGames(recentGames.items) : null;
-      const out = { ok: true, items: dodgeLog.list(), penalties: penalties || [], queueDelays, last10, checkedAt: penalties || queueDelays ? Date.now() : null };
+      tagDodgeAccount();
+      const games = recentGames.items && recentGames.account === accountLabel(s) ? recentGames.items : null;
+      const last10 = games ? dodgeLog.lastGames(games) : null;
+      const items = dodgeLog.list().concat(remakesFrom(games)).sort((a, b) => b.at - a.at);
+      const lastLoss = dodgeLog.lastLoss(games);
+      const out = { ok: true, items, penalties: penalties || [], queueDelays, last10, lastLoss, checkedAt: penalties || queueDelays ? Date.now() : null };
       // No projected next penalty: there is no recent, credible public description of the escalation.
       return out;
     });
@@ -1780,68 +1483,6 @@ if (!app.requestSingleInstanceLock()) {
       })
     );
 
-    // ---------- Player search and profiles. Players are only ever named by an opaque ref. ----------
-    let profiles = null;
-    const getProfiles = () => {
-      if (!profiles) {
-        const { Profiles } = require('./riot/profiles');
-        profiles = new Profiles({ client, history, service });
-      }
-      return profiles;
-    };
-    const players = () => (FIXTURES && fixture('sample-search') ? fixture('sample-search') : getProfiles());
-    const validRef = (ref) => typeof ref === 'string' && /^[a-z0-9-]{1,40}$/.test(ref);
-
-    ipcMain.handle('players:search', async (_e, q) => {
-      if (q != null && typeof q !== 'string') return badInput('Invalid search');
-      const query = (q || '').slice(0, 40);
-      try {
-        const r = (await players().search(query)) || {};
-        return { ok: true, results: Array.isArray(r.results) ? r.results : [], total: Number(r.total) || 0 };
-      } catch (err) {
-        return failed(err);
-      }
-    });
-    ipcMain.handle('players:profile', async (_e, ref) => {
-      if (!validRef(ref)) return badInput('Invalid player');
-      try {
-        const profile = await players().profile(ref);
-        if (!profile) return { ok: false, code: 'NOT_FOUND', message: 'Player not found' };
-        return { ok: true, profile };
-      } catch (err) {
-        return failed(err);
-      }
-    });
-    ipcMain.handle('players:tags', async (_e, ref, tags) => {
-      if (!validRef(ref)) return badInput('Invalid player');
-      if (!Array.isArray(tags) || tags.length > 8 || !tags.every((t) => typeof t === 'string' && t.length <= 20)) {
-        return badInput('Up to 8 tags of up to 20 characters');
-      }
-      const clean = [...new Set(tags.map((t) => t.trim()).filter(Boolean))];
-      try {
-        await players().setTags(ref, clean);
-        return { ok: true };
-      } catch (err) {
-        return failed(err);
-      }
-    });
-    // The last five player searches. Fixture-mode searches are kept apart and forgotten on exit.
-    let fixtureSearches = [];
-    const searchesView = () => ({ items: FIXTURES ? fixtureSearches.slice() : settings.getSearches() });
-    ipcMain.handle('searches:get', () => searchesView());
-    ipcMain.handle('searches:add', (_e, text) => {
-      if (typeof text === 'string' && text.length <= 200) {
-        if (FIXTURES) fixtureSearches = addRecent(fixtureSearches, text);
-        else settings.addSearch(text);
-      }
-      return searchesView();
-    });
-    ipcMain.handle('searches:clear', () => {
-      if (FIXTURES) fixtureSearches = [];
-      else settings.clearSearches();
-      return searchesView();
-    });
-
     // ---------- Saved accounts ----------
     // Whatever the window sends is cut down to the known fields before anything else sees it.
     // Passwords never leave this process in a list; only copyLogin and reveal touch one.
@@ -1994,43 +1635,33 @@ if (!app.requestSingleInstanceLock()) {
     });
     ipcMain.handle('update:get', () => foundUpdate);
     // Opens the release page in the browser: only a page under this repo's releases.
+    // Feedback: a pre-filled GitHub issue in the browser (only the typed text and the app version).
+    ipcMain.handle('feedback:open', (_e, text) => {
+      if (typeof text !== 'string' || text.length > 20000) return { ok: false, code: 'BAD_INPUT', message: 'Write something first.' };
+      const r = feedbackUrl({ text, version: app.getVersion() });
+      if (!r.ok) return r;
+      if (FIXTURES) return { ok: true, opened: false };
+      shell.openExternal(r.url);
+      return { ok: true, opened: true };
+    });
+    ipcMain.handle('feedback:copy', (_e, text) => {
+      const r = feedbackUrl({ text: typeof text === 'string' ? text.slice(0, 20000) : '', version: app.getVersion() });
+      if (!r.ok) return r;
+      clipboard.writeText(`${r.title}\n\n${r.body}\n\nhttps://github.com/${FEEDBACK_REPO}/issues/new`);
+      return { ok: true };
+    });
+    // What's new: the card for this version until it is dismissed.
+    ipcMain.handle('whatsnew:get', () => whatsNewFor(app.getVersion(), settings.getSeenVersion()));
+    ipcMain.handle('whatsnew:dismiss', () => {
+      settings.setSeenVersion(app.getVersion());
+      return { ok: true };
+    });
     ipcMain.handle('update:open', (_e, url) => {
       if (!foundUpdate || url !== foundUpdate.url) return { ok: false, code: 'BAD_INPUT', message: 'Not a release page' };
       if (FIXTURES) return { ok: true, opened: false }; // test runs never open a browser
       if (!updateCheck.allows(url)) return { ok: false, code: 'BAD_INPUT', message: 'Not a release page' };
       shell.openExternal(url);
       return { ok: true };
-    });
-
-    // ---------- Appear offline ----------
-    ipcMain.handle('offline:status', () => offlineStatus());
-    ipcMain.handle('offline:mode', (_e, mode) => switchOfflineMode(mode));
-    ipcMain.handle('offline:launch', async (_e, mode) => {
-      const want = OFFLINE_MODES.includes(mode) ? mode : settings.getOfflineMode();
-      settings.setOfflineMode(want);
-      if (offlineState.active) return Object.assign({ ok: true }, offlineStatus(), { status: offlineStatus() });
-      if (FIXTURES) {
-        // Test runs: nothing is started; the status turns active as if the Riot Client came up.
-        if (process.env.SCOUTBOARD_FIXTURE_RIOT_RUNNING === '1') {
-          return { ok: false, code: 'RIOT_RUNNING', message: 'The Riot Client is open. Close it first, then press Launch VALORANT again.' };
-        }
-        setOfflineActive(true, want);
-        return Object.assign({ ok: true }, offlineStatus(), { status: offlineStatus() });
-      }
-      return launchOffline(want);
-    });
-    // "Close the Riot Client": only from its clearly labelled button, which asks first in the window.
-    ipcMain.handle('offline:closeRiot', async () => {
-      if (FIXTURES) return { ok: true };
-      const fn = offlineLauncher && (offlineLauncher.closeRiotClient || offlineLauncher.closeRiot);
-      if (typeof fn !== 'function') return { ok: false, code: 'UNAVAILABLE', message: 'Close the Riot Client yourself (right-click its icon by the clock and pick Exit).' };
-      try {
-        const r = await fn.call(offlineLauncher);
-        if (r && r.ok === false) return { ok: false, code: typeof r.code === 'string' ? r.code : 'ERROR', message: typeof r.message === 'string' ? r.message : 'Couldn’t close the Riot Client.' };
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, code: (err && err.code) || 'ERROR', message: 'Couldn’t close the Riot Client. Close it yourself, then press Launch VALORANT.' };
-      }
     });
 
     // ---------- Friends ----------
@@ -2045,17 +1676,6 @@ if (!app.requestSingleInstanceLock()) {
       const code = (err && err.code) || 'ERROR';
       if (['NO_CLIENT', 'NO_GAME', 'NOT_SIGNED_IN', 'NO_REGION', 'NO_LOCKFILE'].includes(code)) return notConnected;
       return { ok: false, code: 'ERROR', message: 'Could not read your friends list. Scoutboard tries again in a moment.' };
-    };
-    /** Games together from Scoutboard's own history: { games, wins|null }, or null. */
-    const togetherWith = (id) => {
-      try {
-        const ref = history.refFor(id);
-        const d = ref ? history.details(ref) : null;
-        if (!d || !d.ally) return null;
-        return { games: d.ally, wins: null };
-      } catch {
-        return null;
-      }
     };
     readFriendsImpl = async () => {
       if (!tabOn('friends')) return friendsOff;
@@ -2082,8 +1702,9 @@ if (!app.requestSingleInstanceLock()) {
         if (!ref) continue;
         if (!id) id = friendId(ref);
         if (id) friendIds.set(ref, id);
-        const together = f.together && typeof f.together === 'object' ? f.together : id ? togetherWith(id) : null;
-        const row = Object.assign({}, f, { ref, playerRef: (id && history.refFor(id)) || f.playerRef || null, together: together || null });
+        const row = Object.assign({}, f, { ref });
+        delete row.together;
+        delete row.playerRef;
         delete row.id;
         rows.push(row);
       }
@@ -2131,35 +1752,11 @@ if (!app.requestSingleInstanceLock()) {
       const row = friendsState.last && friendsState.last.ok && Array.isArray(friendsState.last.friends) ? friendsState.last.friends.find((f) => f.ref === ref) : null;
       try {
         let extra = {};
-        if (typeof service.friendDetail === 'function') {
-          extra = (await service.friendDetail(id)) || {};
-        } else {
-          // One rating read on demand, the last 10 competitive games when the game is running,
-          // and what Scoutboard remembers about playing together.
-          const profs = getProfiles();
-          const rank = await profs.rankOf(id).catch(() => null);
-          let stats = null;
-          const st = service.stats;
-          if (st && typeof st.want === 'function') {
-            try {
-              st.want([id]);
-              const got = st.get(id);
-              stats = got ? got : { status: 'loading' };
-            } catch {
-              stats = null;
-            }
-          }
-          const hRef = history.refFor(id);
-          const d = hRef ? history.details(hRef) : null;
-          extra = {
-            rank: rank ? { tier: rank.tier, rr: rank.rr, peak: rank.peak } : row ? row.rank : null,
-            stats,
-            tags: d ? d.tags : [],
-            together: d && d.ally ? { games: d.ally, wins: null, lastAt: d.lastAt || null, matches: (d.shared || []).filter((m) => m.side === 'ally').slice(0, 10).map((m) => ({ id: m.id, at: m.at, map: m.map, sameTeam: true })) } : null,
-            hasMatches: true,
-          };
-        }
-        const friend = Object.assign({}, row || {}, extra && typeof extra === 'object' ? extra : {}, { ref, playerRef: history.refFor(id) || null });
+        if (typeof service.friendDetail === 'function') extra = (await service.friendDetail(id)) || {};
+        else extra = { rank: row ? row.rank : null, stats: null, hasMatches: true };
+        const friend = Object.assign({}, row || {}, extra && typeof extra === 'object' ? extra : {}, { ref });
+        delete friend.together;
+        delete friend.tags;
         return { ok: true, friend: scrub(friend, knownIds()) };
       } catch (err) {
         return friendError(err);
@@ -2206,26 +1803,6 @@ if (!app.requestSingleInstanceLock()) {
         return failed(err);
       }
     });
-    // Your tags for a friend you have played with (kept with Scoutboard's player history).
-    ipcMain.handle('friends:tags', async (_e, ref, tags) => {
-      if (!validFriendRef(ref)) return badInput('Invalid friend');
-      if (!Array.isArray(tags) || tags.length > 8 || !tags.every((t) => typeof t === 'string' && t.length <= 20)) {
-        return badInput('Up to 8 tags of up to 20 characters');
-      }
-      const clean = [...new Set(tags.map((t) => t.trim()).filter(Boolean))];
-      if (FIXTURES) return { ok: true, tags: clean };
-      const id = friendId(ref);
-      if (!id) return unknownFriend;
-      const hRef = history.refFor(id);
-      if (!hRef) return { ok: false, code: 'NOT_MET', message: 'Tags can be added once you have played a match with this friend.' };
-      try {
-        await getProfiles().setTags(hRef, clean);
-        return { ok: true, tags: clean };
-      } catch (err) {
-        return failed(err);
-      }
-    });
-
     // ---------- Game data for the Strategy board and Replays (maps and agents) ----------
     const catalogMod = optional('./riot/catalog');
     let catalog = null;
@@ -2383,6 +1960,20 @@ if (!app.requestSingleInstanceLock()) {
         return failed(err);
       }
     });
+    // A .scoutreplay file someone shared: the id-free source and their notes, checked again by the store.
+    ipcMain.handle('replays:import', (_e, doc) => {
+      if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return badInput('That file is not a replay.');
+      const size = (() => {
+        try {
+          return JSON.stringify(doc).length;
+        } catch {
+          return Infinity;
+        }
+      })();
+      if (size > 4 * 1024 * 1024) return badInput('That replay file is too big.');
+      const source = doc.source && typeof doc.source === 'object' ? Object.assign({}, doc.source, { matchId: null }) : null;
+      return storeCall(getReplays(), replaysUnavailable, 'save', [{ replay: source, name: typeof doc.name === 'string' ? doc.name : '', edits: doc.edits }]);
+    });
     ipcMain.handle('replays:rename', (_e, id, name) => {
       if (!validDocId(id)) return badInput('Invalid replay');
       if (!validDocName(name)) return badInput('Give the replay a name');
@@ -2397,17 +1988,8 @@ if (!app.requestSingleInstanceLock()) {
       return storeCall(getReplays(), replaysUnavailable, 'saveEdits', [id, clean]);
     });
 
-    ipcMain.handle('history:clear', () => {
-      history.clear();
-      return true;
-    });
     // Test runs only: switch the fixture's match phase.
     if (FIXTURES) {
-      // The Riot Client "closing": Appear offline ends, the tray goes, closing the window quits again.
-      ipcMain.handle('fixtures:offlineEnd', () => {
-        setOfflineActive(false);
-        return offlineStatus();
-      });
       ipcMain.handle('fixtures:phase', (_e, phase) => {
         if (PHASES.includes(phase)) fixtureState.phase = phase;
         push(true);
@@ -2419,28 +2001,22 @@ if (!app.requestSingleInstanceLock()) {
     applyTheme();
     applyLoginItem();
     applyServiceTabs();
+    if (service && typeof service.setGameMode === 'function') service.setGameMode(settings.getGameMode());
     createWindow({ minimized: START_MINIMIZED });
     applyDiscord();
     maybeCheckUpdates();
     if (!FIXTURES) service.start();
   });
 
-  app.on('before-quit', () => {
-    quitting = true;
-  });
-
   app.on('window-all-closed', () => {
     if (service) service.stop();
     stopDiscord();
-    if (service && service.history) service.history.flush();
     app.quit();
   });
 
-  // The chat proxy and the tray go with the app; a fixture-mode folder is removed.
+  // A fixture-mode folder is removed.
   app.on('will-quit', () => {
     stopFriendsTimer();
-    stopOffline();
-    dropTray();
     if (fixtureDir) {
       try {
         fs.rmSync(fixtureDir, { recursive: true, force: true });

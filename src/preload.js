@@ -17,8 +17,6 @@ const api = {
     ipcRenderer.on('snapshot', (_event, snap) => cb(snap));
   },
   refresh: (what) => ipcRenderer.invoke('refresh', what),
-  search: (q) => ipcRenderer.invoke('search', q),
-  clearHistory: () => ipcRenderer.invoke('history:clear'),
   matches: (page) => ipcRenderer.invoke('matches', page),
   match: (id) => ipcRenderer.invoke('match', id),
   getSettings: () => ipcRenderer.invoke('settings:get'),
@@ -41,12 +39,16 @@ const api = {
   discordTest: () => ipcRenderer.invoke('discord:test'),
   // Settings → Tabs: { [tab]: boolean }; a tab that is off stops its background work.
   setTabs: (patch) => ipcRenderer.invoke('settings:tabs', patch),
-  // Range in queue: { ok, available, reason?, enabled, state, lastAt?, message? }.
-  rangeQueueStatus: () => ipcRenderer.invoke('rangequeue:status'),
-  setRangeQueue: (on) => ipcRenderer.invoke('rangequeue:set', on === true),
-  onRangeQueue: (cb) => {
-    ipcRenderer.on('rangequeue', (_event, s) => cb(s));
-  },
+  // Feedback tab: opens a pre-filled GitHub issue (or copies the text). { ok, code?, message? }
+  feedbackOpen: (text) => ipcRenderer.invoke('feedback:open', text),
+  feedbackCopy: (text) => ipcRenderer.invoke('feedback:copy', text),
+  // What's new: { version, items } once per new version, or null.
+  whatsNew: () => ipcRenderer.invoke('whatsnew:get'),
+  dismissWhatsNew: () => ipcRenderer.invoke('whatsnew:dismiss'),
+  // Store: { ok, worth: { vp, skins, fromStore, fromTier, unpriced, at } } (an estimate).
+  storeWorth: () => ipcRenderer.invoke('store:worth'),
+  // Game mode (on by default): while in a match only Live match is read. Returns the settings view.
+  setGameMode: (on) => ipcRenderer.invoke('settings:gameMode', on === true),
   // Auto-pause: { ok, available, reason?, settings: { enabled, when, resume, skip }, apps, last? }.
   autoPauseStatus: () => ipcRenderer.invoke('autopause:status'),
   setAutoPause: (partial) => ipcRenderer.invoke('autopause:set', partial),
@@ -54,10 +56,6 @@ const api = {
   onAutoPause: (cb) => {
     ipcRenderer.on('autopause', (_event, s) => cb(s));
   },
-  // Player search and profiles (players are named by opaque refs only).
-  playersSearch: (q) => ipcRenderer.invoke('players:search', q),
-  playerProfile: (ref) => ipcRenderer.invoke('players:profile', ref),
-  playerTags: (ref, tags) => ipcRenderer.invoke('players:tags', ref, tags),
   // Bring Scoutboard to the front when a match is found (off unless switched on).
   setTabIn: (on) => ipcRenderer.invoke('settings:tabIn', on),
   // Dodge: leave agent select (normal dodge penalty). Shown only when switched on.
@@ -75,10 +73,6 @@ const api = {
   syncRemove: (id) => ipcRenderer.invoke('sync:remove', id),
   syncSetDefault: (id) => ipcRenderer.invoke('sync:setDefault', id),
   syncDismiss: () => ipcRenderer.invoke('sync:dismiss'),
-  // The last five player searches.
-  recentSearches: () => ipcRenderer.invoke('searches:get'),
-  addRecentSearch: (text) => ipcRenderer.invoke('searches:add', text),
-  clearRecentSearches: () => ipcRenderer.invoke('searches:clear'),
   // Saved accounts. Lists never carry a password (only hasPassword); copying happens in
   // the main process, which clears the clipboard again after 30 s.
   accountsList: () => ipcRenderer.invoke('accounts:list'),
@@ -103,16 +97,6 @@ const api = {
   },
   openUpdate: (url) => ipcRenderer.invoke('update:open', url),
 
-  // Appear offline: start VALORANT through Scoutboard's chat proxy. Status is { active, mode, available }.
-  launchValorant: (mode) => ipcRenderer.invoke('offline:launch', mode),
-  setOfflineMode: (mode) => ipcRenderer.invoke('offline:mode', mode),
-  offlineStatus: () => ipcRenderer.invoke('offline:status'),
-  onOffline: (cb) => {
-    ipcRenderer.on('offline:status', (_event, s) => cb(s));
-  },
-  // Only from its clearly labelled button, after the window has asked.
-  closeRiotClient: () => ipcRenderer.invoke('offline:closeRiot'),
-
   // Friends (read-only; friends are named by opaque refs). friendsWatch(true) while the page is open.
   friends: () => ipcRenderer.invoke('friends:get'),
   friendsWatch: (on) => ipcRenderer.invoke('friends:watch', on === true),
@@ -124,7 +108,6 @@ const api = {
     ipcRenderer.invoke('friends:matches', ref && typeof ref === 'object' ? { ref: ref.ref, page: ref.page } : { ref, page }),
   friendMatch: (ref, matchId) =>
     ipcRenderer.invoke('friends:match', ref && typeof ref === 'object' ? { ref: ref.ref, matchId: ref.matchId } : { ref, matchId }),
-  friendTags: (ref, tags) => ipcRenderer.invoke('friends:tags', ref, tags),
 
   // Maps and agents for the Strategy board and Replays: kind 'maps' | 'agents'.
   catalog: (kind) => ipcRenderer.invoke('catalog', kind),
@@ -142,6 +125,8 @@ const api = {
   replaySource: (obj) => ipcRenderer.invoke('replays:source', replayArg(obj)),
   replaySave: (obj) => ipcRenderer.invoke('replays:save', replayArg(obj)),
   replaysList: () => ipcRenderer.invoke('replays:list'),
+  // Import a shared .scoutreplay file: { name, source, edits } → { ok, id }.
+  replayImport: (doc) => ipcRenderer.invoke('replays:import', doc),
   replayGet: (id) => ipcRenderer.invoke('replays:get', id),
   replayRename: (id, name) => ipcRenderer.invoke('replays:rename', id, name),
   replayRemove: (id) => ipcRenderer.invoke('replays:remove', id),
@@ -169,7 +154,6 @@ function replayArg(obj) {
 }
 if (fixtures) {
   api.fixturePhase = (phase) => ipcRenderer.invoke('fixtures:phase', phase);
-  api.fixtureOfflineEnd = () => ipcRenderer.invoke('fixtures:offlineEnd');
 }
 
 contextBridge.exposeInMainWorld('scoutboard', api);

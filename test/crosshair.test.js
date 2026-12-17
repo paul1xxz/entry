@@ -58,13 +58,15 @@ test('round-trips real-world codes unchanged', () => {
   }
 });
 
-test('presets all parse, round-trip and have no warnings', () => {
-  assert.ok(X.PRESETS.length >= 6 && X.PRESETS.length <= 8);
+test('pro presets all parse with no warnings and survive a re-save', () => {
+  assert.equal(X.PRESETS.length, 8);
   for (const e of X.PRESETS) {
     const r = X.parseCode(e.code);
     assert.ok(r.ok, e.name);
-    assert.equal(X.toCode(r.crosshair), e.code, e.name);
-    assert.deepEqual(r.warnings, []);
+    assert.deepEqual(r.warnings, [], e.name);
+    const again = X.parseCode(X.toCode(r.crosshair));
+    assert.ok(again.ok, e.name);
+    assert.equal(X.toCode(again.crosshair), X.toCode(r.crosshair), e.name);
   }
 });
 
@@ -281,19 +283,22 @@ test('simple controls map onto the code fields', () => {
 
 test('applyPreset keeps the ADS and sniper parts of what you had', () => {
   const had = X.parseCode('0;s;1;P;c;1;A;c;7;S;d;0').crosshair;
-  const p = X.applyPreset(had, X.PRESETS.find((p) => p.id === 'dot').code);
-  assert.equal(X.toCode(p), '0;s;1;P;c;5;h;0;d;1;z;3;0b;0;1b;0;A;c;7;S;d;0');
+  const p = X.applyPreset(had, X.PRESETS.find((p) => p.id === 'tenz').code);
+  assert.equal(X.toCode(p), '0;s;1;P;c;5;h;0;0l;4;0o;2;0a;1;1b;0;A;c;7;S;d;0');
   assert.equal(X.applyPreset(null, '0').color, 0);
   assert.equal(X.applyPreset(had, 'nonsense'), null);
 });
 
-test('presets cover the named starting points', () => {
-  const names = X.PRESETS.map((p) => p.name);
-  for (const n of ['Dot', 'Small cross', 'Classic', 'Cross + dot', 'Thin plus']) assert.ok(names.includes(n), n);
-  assert.ok(names.some((n) => /^Pro-style/.test(n)));
-  assert.equal(X.styleOf(X.parseCode(X.PRESETS.find((p) => p.name === 'Dot').code).crosshair), 'dot');
-  assert.equal(X.styleOf(X.parseCode(X.PRESETS.find((p) => p.name === 'Cross + dot').code).crosshair), 'crossdot');
+test('presets are named pro crosshairs, incl. Tenz 1-4-2-2 and Sinatraa with outlines', () => {
+  const by = (n) => X.parseCode(X.PRESETS.find((p) => p.name === n).code).crosshair;
+  const t = by('Tenz');
+  assert.equal(X.styleOf(t), 'cross');
+  assert.equal(X.toCode(t), '0;P;c;5;h;0;0l;4;0o;2;0a;1;1b;0'); // cyan, no outline, inner 1 opacity, 4 long, 2 thick, 2 gap
+  const s = by('Sinatraa');
+  assert.equal(X.toCode(s).includes(';o;1;'), true); // full-opacity outlines
+  assert.equal(X.styleOf(by('Demon1')), 'dot');
   assert.equal(new Set(X.PRESETS.map((p) => p.id)).size, X.PRESETS.length);
+  for (const p of X.PRESETS) assert.ok(!/^(Dot|Classic|Small cross|Thin plus)$/.test(p.name));
 });
 
 test('stored page state is cleaned', () => {
@@ -310,16 +315,12 @@ test('stored page state is cleaned', () => {
   assert.equal(bad.scene, null);
 });
 
-test('map scenes use valorant-api.com pictures; drawn scenes need no network', () => {
-  const maps = X.SCENES.filter((s) => s.img);
-  const drawn = X.SCENES.filter((s) => s.draw);
-  assert.ok(maps.length >= 3);
-  assert.ok(drawn.length >= 2);
-  for (const m of maps) assert.match(m.img, /^https:\/\/media\.valorant-api\.com\/maps\/[0-9a-f-]{36}\/splash\.png$/);
-  assert.deepEqual(drawn.map((d) => d.draw).sort(), ['corridor', 'sky']);
-  // the Doorway scene is gone for good
-  assert.ok(!X.SCENES.some((s) => /door/i.test(s.id + s.name + (s.draw || ''))));
-  assert.ok(X.SCENES.length <= 5);
+test('scenes are real map pictures only, with a plain fallback', () => {
+  assert.ok(X.SCENES.length >= 3 && X.SCENES.length <= 5);
+  for (const m of X.SCENES) assert.match(m.img, /^https:\/\/media\.valorant-api\.com\/maps\/[0-9a-f-]{36}\/splash\.png$/);
+  assert.ok(!X.SCENES.some((s) => /sky|corridor|door/i.test(s.id + s.name) || s.draw));
+  assert.equal(X.PLAIN.plain, true);
+  assert.ok(!X.PLAIN.img);
 });
 
 test('outline thickness and opacity are simple controls that write the t and o keys', () => {

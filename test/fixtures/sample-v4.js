@@ -208,7 +208,8 @@ function dodgeLog() {
     penalties: penalties(),
     queueDelays: queueDelays(),
     // "in your last 10 games": counted from the match list by the main process
-    lastGames: items.length ? { games: 10, dodges: 2, remakes: 1 } : { games: 10, dodges: 0, remakes: 0 },
+    lastGames: items.length ? { games: 10, dodges: 3, remakes: 2, dodgeLevel: 'bad', remakeLevel: 'warn' } : { games: 10, dodges: 0, remakes: 0 },
+    lastLoss: items.length ? { rr: -3, at: started - 38 * MIN, gamesAgo: 1 } : null,
     checkedAt: Date.now(),
   };
   // The real app sends a projection only when a credible, recent public description of

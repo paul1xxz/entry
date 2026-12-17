@@ -10,9 +10,8 @@ const RECENT_MAX_CHARS = 40;
 const THEMES = Object.freeze(['light', 'dark', 'system']);
 const DISCORD_DEFAULTS = Object.freeze({ enabled: false, appId: '', showRank: true, showMatch: true });
 const DISMISS_LIMIT = 100;
-const OFFLINE_MODES = Object.freeze(['online', 'offline', 'mobile']);
 // Tabs that can be turned off in Settings → Tabs. Live match and Settings are always there.
-const TAB_IDS = Object.freeze(['games', 'matches', 'search', 'friends', 'accounts', 'store', 'sync', 'dodgelog', 'reaction', 'crosshair', 'board', 'replays', 'rangequeue', 'autopause']);
+const TAB_IDS = Object.freeze(['games', 'matches', 'friends', 'accounts', 'store', 'sync', 'dodgelog', 'reaction', 'crosshair', 'board', 'replays', 'autopause']);
 // Everything is on unless turned off (none of these tabs is experimental-by-default).
 const TAB_DEFAULTS = Object.freeze(Object.fromEntries(TAB_IDS.map((t) => [t, true])));
 const AUTOPAUSE_WHEN = Object.freeze(['found', 'loads']);
@@ -439,19 +438,6 @@ class Settings {
     return this.getCheckUpdates();
   }
 
-  /** Appear offline: how you show to friends when VALORANT is launched through Scoutboard. */
-  getOfflineMode() {
-    return OFFLINE_MODES.includes(this.data.offlineMode) ? this.data.offlineMode : 'offline';
-  }
-
-  setOfflineMode(mode) {
-    if (OFFLINE_MODES.includes(mode) && mode !== this.getOfflineMode()) {
-      this.data.offlineMode = mode;
-      this.write();
-    }
-    return this.getOfflineMode();
-  }
-
   /** Settings → Tabs: { [tab]: boolean } for every tab that can be turned off. */
   getTabs() {
     return cleanTabs(this.data.tabs);
@@ -476,18 +462,30 @@ class Settings {
     return TAB_IDS.includes(id) ? this.getTabs()[id] : true;
   }
 
-  /** Range in queue: { enabled } (off unless turned on). */
-  getRangeQueue() {
-    const r = this.data.rangeQueue && typeof this.data.rangeQueue === 'object' ? this.data.rangeQueue : {};
-    return { enabled: r.enabled === true };
+  /** "What's new": the version whose card was last dismissed (or null). */
+  getSeenVersion() {
+    return typeof this.data.seenVersion === 'string' ? this.data.seenVersion : null;
   }
 
-  setRangeQueue(on) {
-    if (typeof on === 'boolean' && on !== this.getRangeQueue().enabled) {
-      this.data.rangeQueue = { enabled: on };
+  setSeenVersion(v) {
+    if (typeof v === 'string' && /^\d+\.\d+\.\d+/.test(v) && v !== this.getSeenVersion()) {
+      this.data.seenVersion = v.slice(0, 30);
       this.write();
     }
-    return this.getRangeQueue();
+    return this.getSeenVersion();
+  }
+
+  /** Game mode (on by default): while you are in a match, background work other than Live match pauses. */
+  getGameMode() {
+    return this.data.gameMode !== false;
+  }
+
+  setGameMode(on) {
+    if (typeof on === 'boolean' && on !== this.getGameMode()) {
+      this.data.gameMode = on;
+      this.write();
+    }
+    return this.getGameMode();
   }
 
   /**
@@ -558,7 +556,6 @@ module.exports = {
   ALERT_DEFAULTS,
   DISCORD_DEFAULTS,
   THEMES,
-  OFFLINE_MODES,
   TAB_IDS,
   TAB_DEFAULTS,
   AUTOPAUSE_WHEN,

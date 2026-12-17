@@ -259,7 +259,7 @@
   function drawHome() {
     if (!root || S.screen !== 'home') return;
     const kids = [
-      h('div', { class: 'section-head' }, h('h2', { text: 'Replays' }), h('span', { class: 'muted rp-lead', text: '2D replays built from match data. Positions are exact at kills and estimated in between.' }), h('button', { class: 'btn btn-quiet', type: 'button', disabled: S.loadingHome, text: 'Refresh', onclick: () => refreshHome(false) })),
+      h('div', { class: 'section-head' }, h('h2', { text: 'Replays' }), h('span', { class: 'muted rp-lead', text: '2D replays built from match data. Positions are exact at kills and estimated in between.' }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'Import file', title: 'Open a .scoutreplay file a friend shared', onclick: importReplayFile }), h('button', { class: 'btn btn-quiet', type: 'button', disabled: S.loadingHome, text: 'Refresh', onclick: () => refreshHome(false) })),
     ];
     if (S.opening) kids.push(h('div', { class: 'rp-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: S.opening })));
     if (S.openError) kids.push(h('p', { class: 'rp-notice rp-notice-bad', role: 'alert', text: S.openError }));
@@ -312,6 +312,7 @@
       byRef: new Map(replay.players.map((p) => [p.ref, p])),
       edits: { notes: Array.isArray(edits.notes) ? edits.notes : [], marks: Array.isArray(edits.marks) ? edits.marks : [] },
       cards: [],
+      source: doc.source,
     };
     S.cur.cards = R().storyboard(S.cur.edits.notes, S.cur.edits.marks);
     Object.assign(S, { screen: 'player', round: 0, t: 0, playing: false, scrubbing: false, popup: null, editing: null, saveState: '' });
@@ -746,6 +747,7 @@
       h('div', { class: 'rp-title' }, h('h2', { text: c.name }), h('span', { class: 'muted', text: sub })),
       P.saveEl,
       c.id ? h('span', { class: 'rp-saved-tag', text: 'Saved' }) : h('button', { class: 'btn btn-quiet rp-save', type: 'button', text: 'Save replay', title: 'Keep this match in Replays, even after Riot’s match history drops it', onclick: () => scheduleSave() }),
+      h('button', { class: 'btn btn-quiet rp-export', type: 'button', text: 'Export file', title: 'Save this replay with your notes as a .scoutreplay file to share', onclick: exportReplayFile }),
       h('button', { class: 'btn btn-quiet rp-toboard', type: 'button', disabled: !board, text: 'Open in Strategy board', title: board ? 'Copy this frame (map, agents and positions) into a new board' : 'Turn on the Strategy board tab in Settings to use this', onclick: toBoard })
     );
     renderSaveState();
@@ -778,6 +780,58 @@
     );
   }
 
+  /** Whole-match utility casts ("C 4 · Q 9 · E 12 · X 2"): Riot's match data has no per-cast times. */
+  function castsText(p) {
+    const c = p && p.casts;
+    if (!c) return '';
+    return ['C', 'Q', 'E', 'X'].filter((k) => Number.isInteger(c[k])).map((k) => `${k} ${c[k]}`).join(' · ');
+  }
+
+  // ----- .scoutreplay files: the id-free replay data plus your notes and edits -----
+  function exportReplayFile() {
+    const c = S.cur;
+    if (!c || !c.source) return;
+    const doc = { format: 'scoutreplay', v: 1, name: c.name, source: Object.assign({}, c.source, { matchId: null }), edits: c.edits };
+    const blob = new Blob([JSON.stringify(doc)], { type: 'application/json' });
+    const name = (c.name || 'replay').replace(/[^A-Za-z0-9 _–-]+/g, '').trim().slice(0, 60) || 'replay';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name + '.scoutreplay';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function importReplayFile() {
+    const input = h('input', { type: 'file', accept: '.scoutreplay,application/json', hidden: true });
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      input.remove();
+      if (!f) return;
+      S.notice = null;
+      let doc = null;
+      try {
+        if (f.size > 4 * 1024 * 1024) throw new Error('big');
+        doc = JSON.parse(await f.text());
+      } catch {
+        doc = null;
+      }
+      if (!doc || doc.format !== 'scoutreplay' || !doc.source) {
+        S.notice = 'That file is not a Scoutboard replay (.scoutreplay).';
+        return drawHome();
+      }
+      const r = await call('replayImport', { name: doc.name, source: doc.source, edits: doc.edits });
+      if (!r.ok) {
+        S.notice = r.message || 'The replay could not be imported.';
+        return drawHome();
+      }
+      await refreshHome(false);
+      openSaved(r.id);
+    });
+    document.body.append(input);
+    input.click();
+  }
+
   function renderRoster() {
     const rp = S.cur.replay;
     const team = (side, label) =>
@@ -787,7 +841,7 @@
         h('span', { class: 'rp-team-label', text: label }),
         rp.players
           .filter((p) => p.side === side)
-          .map((p) => h('button', { class: 'rp-player-chip', type: 'button', 'data-ref': p.ref, title: `${fullLabel(p)}: pause and click to add a note`, onclick: () => (S.playing ? pause() : null, openNote(p.ref)) }, avatar(p), h('span', { class: 'rp-player-name', text: labelOf(p) })))
+          .map((p) => h('button', { class: 'rp-player-chip', type: 'button', 'data-ref': p.ref, title: `${fullLabel(p)}: pause and click to add a note` + (castsText(p) ? `\nUtility used this match: ${castsText(p)}` : ''), onclick: () => (S.playing ? pause() : null, openNote(p.ref)) }, avatar(p), h('span', { class: 'rp-player-name', text: labelOf(p) }), castsText(p) ? h('span', { class: 'rp-casts muted', text: castsText(p) }) : null))
       );
     P.roster.replaceChildren(team('ally', 'Your team'), team('enemy', 'Enemy'));
   }
@@ -1537,7 +1591,7 @@
     const round = curRound();
     const frame = R().frameAt(round, c.refs, S.t);
     const m = markAt(S.round, S.t);
-    const payload = R().boardPayload(c.replay, round, frame, { mapId: c.map ? c.map.id : null, moved: m ? m.moved : null, drawing: m && m.drawing && m.drawing.length ? JSON.parse(JSON.stringify(m.drawing)) : [] });
+    const payload = R().boardPayload(c.replay, round, frame, { mapId: c.map ? c.map.id : null, moved: m ? m.moved : null, drawing: m && m.drawing && m.drawing.length ? JSON.parse(JSON.stringify(m.drawing)) : [], refs: c.refs, t: S.t, sample: (t) => R().frameAt(round, c.refs, t) });
     Promise.resolve(flushSave())
       .then(() => SB.openFrom(payload))
       .then(() => UI().view() !== 'board' && UI().go('board'))

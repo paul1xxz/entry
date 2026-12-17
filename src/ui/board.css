@@ -189,3 +189,11 @@
 .bd-play { padding: 5px 13px; }
 .bd-stepnote { flex: 1 1 120px; max-width: 420px; }
 .bd-trailsbtn { cursor: pointer; }
+
+/* 0.7.0: click-to-carry, round player */
+.bd-ghost-carry { pointer-events: none; opacity: 0.9; }
+.bd-carrying, .bd-carrying * { cursor: copy; }
+.bd-tl { display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin-top: 8px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.bd-tl[hidden] { display: none; }
+.bd-tl-range { flex: 1; min-width: 120px; accent-color: var(--accent); }
+.bd-tl-time { font-variant-numeric: tabular-nums; font-size: 12.5px; min-width: 84px; text-align: right; }

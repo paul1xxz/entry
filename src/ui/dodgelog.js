@@ -85,6 +85,13 @@
     if (dodges == null && remakes == null) return null;
     return { games: int(l.games) || 10, dodges, remakes };
   }
+  /** "Last dodge RR loss": { rr (negative), at, gamesAgo|null }, or null. */
+  function cleanLoss(v) {
+    if (!v || typeof v !== 'object' || !Number.isInteger(v.rr) || v.rr >= 0) return null;
+    return { rr: v.rr, at: numOrNull(v.at), gamesAgo: Number.isInteger(v.gamesAgo) && v.gamesAgo >= 0 ? v.gamesAgo : null };
+  }
+  /** Last-10 counts: yellow at 2, red at 3. */
+  const levelCls = (n) => (n == null || n < 2 ? null : n >= 3 ? 'dl-count-bad' : 'dl-count-warn');
   /**
    * The projected next penalty, only when the main process sends one (it does so only
    * with a credible, recent public description of the escalation): a sentence, or
@@ -150,6 +157,7 @@
         items: (Array.isArray(r.items) ? r.items : []).map(cleanItem).filter(Boolean).sort((a, b) => b.at - a.at),
         delays: delaysFrom(r, now),
         last: cleanLast(r),
+        loss: cleanLoss(r.lastLoss),
         projection: cleanProjection(r.projection),
         checkedAt: numOrNull(r.checkedAt),
       };
@@ -249,9 +257,8 @@
 
   function summary() {
     const { h } = UI();
-    const items = S.data.items;
     const last = S.data.last;
-    const lost = items.reduce((sum, x) => sum + (x.rrChange != null && x.rrChange < 0 ? -x.rrChange : 0), 0);
+    const loss = S.data.loss;
     const tile = (label, value, cls, title) => h('div', { class: 'stat', title }, h('span', { class: 'stat-label', text: label }), h('span', { class: 'stat-value' + (cls ? ' ' + cls : ''), text: value }));
     const n = last ? last.games : 10;
     const count = (v) => (v == null ? '–' : String(v));
@@ -259,9 +266,14 @@
     return h(
       'div',
       { class: 'stats dl-stats' },
-      tile(`Dodges in your last ${n} games`, count(last && last.dodges), last && last.dodges ? 'down' : null, unknown || `Agent selects that ended without a match since the oldest of your last ${n} games`),
-      tile(`Remakes in your last ${n} games`, count(last && last.remakes), null, unknown || `How many of your last ${n} games ended by a remake vote`),
-      tile('RR lost to dodges', lost ? `−${lost}` : '0', lost ? 'down' : null, 'Across everything in this log')
+      tile(`Dodges in your last ${n} games`, count(last && last.dodges), levelCls(last && last.dodges), unknown || `Agent selects that ended without a match since the oldest of your last ${n} games. Yellow at 2, red at 3.`),
+      tile(`Remakes in your last ${n} games`, count(last && last.remakes), levelCls(last && last.remakes), unknown || `How many of your last ${n} games ended by a remake vote (read from your match history). Yellow at 2, red at 3.`),
+      tile(
+        'Last dodge RR loss',
+        loss ? `−${-loss.rr} RR` + (loss.gamesAgo != null ? `, ${loss.gamesAgo} game${loss.gamesAgo === 1 ? '' : 's'} ago` : '') : 'None',
+        loss ? 'down' : null,
+        'The newest dodge in this log that cost you RR, and how many games you have played since'
+      )
     );
   }
 
@@ -346,7 +358,7 @@
     kids.push(h('div', { class: 'dl-sub' }, h('h3', { text: 'Dodges and remakes' }), S.data.items.length ? h('span', { class: 'muted', text: String(S.data.items.length) }) : null, clearButton()));
     if (S.notice) kids.push(h('p', { class: 'dl-notice dl-notice-' + S.notice.tone, role: 'status', text: S.notice.text }));
     if (!S.data.items.length) {
-      kids.push(h('p', { class: 'dl-empty muted', text: 'Nothing here yet. When agent select ends without the match starting, it is added here by itself, with how your rating moved. Matches that end by a remake are added too.' }));
+      kids.push(h('p', { class: 'dl-empty muted', text: 'Nothing here for this account yet. When agent select ends without the match starting, it is added here by itself, with how your rating moved. Remakes are read from your match history. Entries are kept for 30 days.' }));
     } else {
       kids.push(
         h(

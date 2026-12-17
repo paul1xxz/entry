@@ -61,3 +61,7 @@
 .sd-width { display: block; width: 16px; border-radius: 4px; background: currentColor; }
 .sd-width-thin { height: 2px; }
 .sd-width-thick { height: 5px; }
+/* 0.7.0: handles to turn an ability and resize a text box */
+.sd-handle { cursor: grab; }
+.sd-handle-resize { cursor: nwse-resize; }
+.sd-editable.sd-tool-text .sd-item[data-sd-type='text'] { cursor: text; }

@@ -22,7 +22,6 @@
       <button class="nav-item" data-view="live" type="button">Live match</button>
       <button class="nav-item" data-view="games" type="button">Matches</button>
       <button class="nav-item" data-view="matches" type="button">Ranked history</button>
-      <button class="nav-item" data-view="search" type="button">Player search</button>
       <button class="nav-item" data-view="friends" type="button">Friends</button>
       <button class="nav-item" data-view="accounts" type="button">Accounts</button>
       <button class="nav-item" data-view="store" type="button">Store</button>
@@ -32,10 +31,10 @@
       <button class="nav-item" data-view="crosshair" type="button">Crosshair</button>
       <button class="nav-item" data-view="board" type="button">Strategy board</button>
       <button class="nav-item" data-view="replays" type="button">Replays</button>
-      <button class="nav-item" data-view="rangequeue" type="button">Range in queue</button>
       <button class="nav-item" data-view="autopause" type="button">Auto-pause</button>
     </nav>
     <div class="side-foot">
+      <button class="nav-item nav-feedback" data-view="feedback" type="button" id="feedbackNav">Feedback</button>
       <div class="conn" id="conn"><span class="conn-dot"></span><span class="conn-text">Starting</span></div>
     </div>
   </aside>
@@ -46,6 +45,7 @@
     </div>
     <section class="view" id="view" aria-live="polite"></section>
   </main>
+  <script src="grades.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

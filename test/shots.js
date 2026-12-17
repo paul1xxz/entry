@@ -96,27 +96,6 @@ app.whenReady().then(async () => {
   await nav('matches');
   await shot('08-ranked-history');
 
-  // Player search: the home has recent searches and nothing under them
-  await nav('search');
-  await wait(500);
-  await shot('09-search-home');
-  checks.searchTips = await has('.sp-tips, .sp-tip');
-  checks.searchPlaceholder = await run(`(document.querySelector('.sp-input') || {}).placeholder || null`);
-  await type('.search-input', 'br');
-  await wait(600);
-  await shot('10-search-results');
-  await click('.sp-card');
-  await wait(900);
-  await shot('11-player-profile');
-  checks.noNameHistoryLookup = !(await run(`/Look up name history|Full name history|API key/i.test(document.body.innerText)`));
-  await run(`document.getElementById('view').scrollTop = 600`);
-  await shot('12-player-profile-lower');
-  await top();
-  await click('.sp-back');
-  await type('.search-input', '');
-  await wait(600);
-  checks.recentSearches = await run(`[...document.querySelectorAll('.sp-recent-chip')].map((el) => el.textContent)`);
-
   // Accounts: login lines, then one account's match history and a scoreboard from it
   await nav('accounts');
   await wait(700);
@@ -189,30 +168,7 @@ app.whenReady().then(async () => {
   delete process.env.SCOUTBOARD_FIXTURE_PROJECTION;
   await noSampleWording('dodge log');
 
-  // Range in queue: the switch and its status, then the "can't be done" explanation
   const navHas = (view) => has(`.nav-item[data-view="${view}"]`);
-  if (await navHas('rangequeue')) {
-    await nav('rangequeue');
-    await wait(900);
-    await shot('60-range-in-queue');
-    checks.rangeOffByDefault = await run(`(() => { const i = document.querySelector('.rq-switch'); return i ? !i.checked : null; })()`);
-    if (await has('.rq-switch')) {
-      await click('.rq-switch');
-      await wait(500);
-      checks.rangeStatusOn = await text('.rq-status');
-      await shot('61-range-in-queue-on');
-      await click('.rq-switch');
-      await wait(300);
-    }
-    process.env.SCOUTBOARD_FIXTURE_RANGE = 'unavailable';
-    await nav('live');
-    await nav('rangequeue');
-    await wait(700);
-    checks.rangeUnavailable = await text('.rq-unavailable');
-    checks.rangeUnavailableNoSwitch = !(await has('.rq-switch'));
-    await shot('62-range-in-queue-unavailable');
-    delete process.env.SCOUTBOARD_FIXTURE_RANGE;
-  }
 
   // Auto-pause: choices, the media apps with a switch each, Discord always left alone
   if (await navHas('autopause')) {
@@ -370,7 +326,7 @@ app.whenReady().then(async () => {
       await wait(1200);
       await shot('38-dark-replays');
     }
-    for (const [view, name] of [['rangequeue', '46-dark-range-in-queue'], ['autopause', '47-dark-auto-pause']]) {
+    for (const [view, name] of [['autopause', '47-dark-auto-pause']]) {
       if (!(await navHas(view))) continue;
       await nav(view);
       await wait(800);

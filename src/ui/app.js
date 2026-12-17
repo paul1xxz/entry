@@ -32,7 +32,7 @@
 
   // ---------- base look for the shell's v5 parts ----------
   // Zero-specificity rules (:where) put first in style.css, so the real stylesheet always wins;
-  // they only keep the update note, Appear offline and the server line usable if a rule is missing.
+  // they only keep the update note and the server line usable if a rule is missing.
   // Tokens only, so dark mode follows. (CSSOM rules are allowed by the page's CSP.)
   const BASE_CSS = [
     ':where(.top-tools){display:flex;align-items:center;gap:10px;flex:none;margin-left:auto;min-width:0}',
@@ -43,21 +43,6 @@
     ':where(.update-pill-close:hover){background:var(--accent-soft-hover)}',
     ':where(.update-pill .ico){width:15px;height:15px}',
     ':where(.update-pill-close .ico){width:13px;height:13px}',
-    ':where(.offline-pill){display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 12px;border-radius:var(--pill);border:1px solid var(--accent-line);background:var(--accent-tint);color:var(--accent-strong);font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}',
-    ':where(.offline-pill:hover){background:var(--accent-soft)}',
-    ':where(.offline-pill .ico){width:15px;height:15px}',
-    ':where(.offline-pill .offline-pill-caret){width:13px;height:13px}',
-    ':where(.launch-btn,.launch-btn-main){display:inline-flex;align-items:center;gap:7px;white-space:nowrap}',
-    ':where(.launch-btn .ico,.launch-btn-main .ico){width:12px;height:12px}',
-    ':where(.offline-pop){width:340px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;gap:10px;padding:16px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:0 12px 32px var(--scrim);font-size:13px}',
-    ':where(.offline-pop-head){display:flex;flex-direction:column;gap:2px}',
-    ':where(.offline-pop-head .muted,.offline-pop-what,.offline-pop-risk,.offline-pop-more){font-size:12.5px;line-height:1.45}',
-    ':where(.offline-pop .offline-seg,.offline-pop-more){align-self:flex-start}',
-    ':where(.offline-actions){display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
-    ':where(.launch-card){display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;margin-top:14px;padding-top:18px;border-top:1px solid var(--line-soft)}',
-    ':where(.launch-card-label){font-size:13.5px;font-weight:600;color:var(--text)}',
-    ':where(.launch-card-what,.launch-card-hint,.launch-card-more){font-size:12.5px}',
-    ':where(.launch-card .offline-actions){justify-content:center}',
     ':where(.match-server){padding:2px 10px;border-radius:var(--pill);background:var(--surface-2);color:var(--muted);font-size:12.5px;font-weight:500;white-space:nowrap}',
     // copy / tracker icons beside a visible player name
     ':where(.id-icons){display:inline-flex;align-items:center;gap:1px;margin-left:5px;vertical-align:middle}',
@@ -145,12 +130,6 @@
       ['circle', { cx: 12, cy: 12, r: 9 }],
       ['path', { d: 'M12 16V8M8.5 11.5 12 8l3.5 3.5' }],
     ],
-    // a person with a slash: "appear offline"
-    ghost: [
-      ['circle', { cx: 12, cy: 8, r: 4 }],
-      ['path', { d: 'M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1' }],
-      ['path', { d: 'M3 3l18 18' }],
-    ],
     chevron: [['path', { d: 'M6 9l6 6 6-6' }]],
     // two sheets: "copy"
     copy: [
@@ -225,7 +204,7 @@
   // ---------- state ----------
   let snap = null;
   let view = 'live';
-  let settings = null; // { playersMet, alerts, tabInOnMatch, dodgeButton, theme, themeResolved, discord, discordStatus }
+  let settings = null; // { alerts, tabInOnMatch, dodgeButton, theme, themeResolved, discord, discordStatus }
   const $view = document.getElementById('view');
   const $top = document.getElementById('top');
   const $conn = document.getElementById('conn');
@@ -238,7 +217,6 @@
   const TABS = [
     ['games', 'Matches', 'Your recent matches with scoreboards.'],
     ['matches', 'Ranked history', 'Rating changes in your competitive games.'],
-    ['search', 'Player search', 'Players you’ve met, with your tags.'],
     ['friends', 'Friends', 'Who’s online and what they’re doing. Reads only while the page is open.'],
     ['accounts', 'Accounts', 'Your saved accounts and their match history.'],
     ['store', 'Store', 'Daily offers and the Night Market.'],
@@ -248,7 +226,6 @@
     ['crosshair', 'Crosshair', 'Make a crosshair and copy its code.'],
     ['board', 'Strategy board', 'Draw plays on the maps.'],
     ['replays', 'Replays', '2D replays of your matches, with notes.'],
-    ['rangequeue', 'Range in queue', 'The Range while you wait in a queue.'],
     ['autopause', 'Auto-pause', 'Pause music and videos when a match loads.'],
   ];
   const TAB_KEYS = new Set(TABS.map((t) => t[0]));
@@ -276,7 +253,6 @@
   // Accounts and Friends, so those load it too (it does nothing by itself until asked).
   const PAGE_FILES = {
     games: { js: ['matches.js'], css: [] },
-    search: { js: ['search.js'], css: ['search.css'] },
     friends: { js: ['matches.js', 'friends.js'], css: ['friends.css'] },
     accounts: { js: ['matches.js', 'accounts.js'], css: ['accounts.css'] },
     sync: { js: ['syncpage.js'], css: ['syncpage.css'] },
@@ -285,16 +261,11 @@
     crosshair: { js: ['crosshair.js'], css: ['crosshair.css'] },
     board: { js: ['draw.js', 'board.js'], css: ['board.css'] },
     replays: { js: ['draw.js', 'replay.js'], css: ['replay.css'] },
-    rangequeue: { js: ['rangequeue.js'], css: ['rangequeue.css'] },
     autopause: { js: ['autopause.js'], css: ['autopause.css'] },
   };
   // Pages whose links lead into another page: that page comes along when it's turned on,
   // so the links (player names, scoreboards, "Open in Strategy board") are there at once.
   const PAGE_LINKS = {
-    games: ['search'],
-    search: ['games'],
-    friends: ['search'],
-    accounts: ['search'],
     replays: ['board'],
   };
   const fileLoads = new Map(); // file → Promise (settles when loaded or failed)
@@ -494,17 +465,6 @@
     return h('span', { class: 'badge badge-group', title, vars: { '--group': GROUP_COLORS[g.n % GROUP_COLORS.length] } }, h('span', { class: 'group-dot' }), `${label} · ${g.size}`);
   }
 
-  function seenNote(seen) {
-    const parts = [];
-    if (seen.met) parts.push(`Met ${seen.met}×`);
-    if (seen.was && seen.was.length) parts.push('was ' + seen.was[0]);
-    const title = [
-      seen.met ? `You've played ${seen.met} match${seen.met === 1 ? '' : 'es'} with this player (${seen.ally} on your team, ${seen.enemy} against you), last ${ago(seen.lastAt)}.` : null,
-      seen.was && seen.was.length ? 'Earlier names seen in your matches: ' + seen.was.join(', ') : null,
-    ].filter(Boolean).join(' ');
-    return h('span', { class: 'seen', title, text: parts.join(' · ') });
-  }
-
   const FORM_GAMES = 10;
   function formPips(all) {
     const form = Array.isArray(all) ? all.slice(-FORM_GAMES) : [];
@@ -618,13 +578,6 @@
         },
       })
     );
-  }
-
-  function openProfile(ref) {
-    if (!ref || !tabOn('search')) return;
-    ensurePage('search').then(() => {
-      if (window.ScoutSearch && window.ScoutSearch.openProfile) window.ScoutSearch.openProfile(ref);
-    });
   }
 
   // ---------- copy and tracker icons, right of a visible name ----------
@@ -822,21 +775,6 @@
 
   function playerName(p) {
     const cls = 'pname' + (p.hidden ? ' pname-hidden' : '');
-    // Only visible players with a remembered record have a ref; hidden names never link anywhere.
-    if (p.ref && !p.hidden && !p.isSelf && tabOn('search')) {
-      return h('button', {
-        class: 'linklike ' + cls,
-        type: 'button',
-        title: 'Open player profile',
-        text: p.name,
-        onclick: (e) => {
-          e.stopPropagation();
-          openProfile(p.ref);
-        },
-        // keep Enter/Space for the button, not the row toggle
-        onkeydown: (e) => e.stopPropagation(),
-      });
-    }
     return h('span', { class: cls, text: p.name });
   }
 
@@ -859,7 +797,6 @@
     if (showState && p.agent) sub.push(h('span', { class: 'state state-' + (p.state || 'none'), text: stateText }));
     // Immortal and above: leaderboard place and rating, on the line under the name (the rank column is narrow)
     if (leaderboardPos(leaderRank(p))) sub.push(rrCell(leaderRank(p)));
-    if (p.seen) sub.push(seenNote(p.seen));
     if (p.group) sub.push(groupBadge(p.group));
     else if (p.inParty) sub.push(h('span', { class: 'badge', text: 'Your party' }));
     const ranked = p.rank && p.rank.tier >= 3;
@@ -1051,16 +988,98 @@
     return wrap;
   }
 
+  // ---------- Game mode: the switch that is always on the Live match page ----------
+  const gameModeOn = () => !settings || settings.gameMode !== false;
+  function gameModeBar() {
+    const live = snap && snap.live;
+    const playing = snap && snap.status === 'connected' && live && (live.phase === 'pregame' || live.phase === 'ingame');
+    const on = gameModeOn();
+    const can = typeof api.setGameMode === 'function';
+    const input = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: on, disabled: !can, 'aria-label': 'Game mode' });
+    input.addEventListener('change', async () => {
+      try {
+        const next = await api.setGameMode(input.checked);
+        if (next && typeof next === 'object') settings = next;
+      } catch {
+        input.checked = !input.checked;
+      }
+      render();
+    });
+    const sub = !on ? 'Off: everything keeps reading in the background while you play.' : playing ? 'On: friends, store, ranked history and the settings-sync offer are paused until this match ends.' : 'On: while you are in a match, only Live match is read. The rest picks up after.';
+    return h('label', { class: 'gmode' + (on && playing ? ' gmode-active' : '') }, h('span', { class: 'gmode-text' }, h('strong', { text: 'Game mode' }), h('span', { class: 'muted', text: sub })), input);
+  }
+
+  // ---------- Agent select: time left to lock in ----------
+  let lockTimer = null;
+  function lockLeftText(at) {
+    const left = Math.max(0, Math.round((at - Date.now()) / 1000));
+    return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  }
+  function tickLock() {
+    const el = $view.querySelector('[data-lock-at]');
+    if (!el) {
+      clearInterval(lockTimer);
+      lockTimer = null;
+      return;
+    }
+    const at = Number(el.dataset.lockAt);
+    el.querySelector('.lock-left').textContent = lockLeftText(at);
+    el.classList.toggle('lock-low', at - Date.now() <= 10000);
+    if (at <= Date.now()) {
+      clearInterval(lockTimer);
+      lockTimer = null;
+    }
+  }
+  function lockCountdown(at) {
+    if (typeof at !== 'number' || !Number.isFinite(at) || at <= Date.now()) return null;
+    // Runs only while agent select is on screen; stops by itself once the countdown is gone.
+    if (!lockTimer) lockTimer = setInterval(tickLock, 1000);
+    return h(
+      'span',
+      { class: 'lock-timer' + (at - Date.now() <= 10000 ? ' lock-low' : ''), 'data-lock-at': String(at), title: 'Time left to lock in your agent', role: 'timer' },
+      h('span', { class: 'lock-label', text: 'Lock in' }),
+      h('span', { class: 'lock-left', text: lockLeftText(at) })
+    );
+  }
+
+  // ---------- Lobby (menus): your queue and party ----------
+  function lobbyView(lobby) {
+    const members = (lobby && Array.isArray(lobby.members) ? lobby.members : []).slice(0, 5);
+    const head = h(
+      'div',
+      { class: 'match-head' },
+      h('span', { class: 'phase phase-menus', text: lobby && lobby.queueing ? 'In queue' : 'In the lobby' }),
+      h('h2', { text: (lobby && lobby.queue) || 'No queue picked' }),
+      h('span', { class: 'match-meta', text: members.length > 1 ? `Party of ${members.length}` : 'Solo' })
+    );
+    const rows = members.map((m) =>
+      h(
+        'li',
+        { class: 'lobby-member' },
+        h('span', { class: 'lobby-name' }, h('span', { class: 'pname', text: m.name || 'Party member' }), m.tag ? h('span', { class: 'ptag', text: '#' + m.tag }) : null, m.isSelf ? h('span', { class: 'badge badge-you', text: 'You' }) : null, m.owner ? h('span', { class: 'badge', title: 'Party leader', text: 'Leader' }) : null),
+        h('span', { class: 'lobby-level muted', text: m.level != null ? `Lvl ${m.level}` : '' }),
+        h('span', { class: 'lobby-rank' }, m.rank ? rankPill(m.rank) : h('span', { class: 'muted', text: 'Unrated' }))
+      )
+    );
+    return [head, rows.length ? h('ul', { class: 'lobby-list', 'aria-label': 'Your party' }, rows) : null, h('p', { class: 'note', text: 'Queue up. Your team shows here during agent select, and both teams once the match loads.' })];
+  }
+
   // ---------- views ----------
   function viewLive() {
-    if (snap.status !== 'connected') return notConnected(launchCard());
+    const bar = gameModeBar();
+    const body = viewLiveBody();
+    return [bar].concat(Array.isArray(body) ? body : [body]);
+  }
+  function viewLiveBody() {
+    if (snap.status !== 'connected') return notConnected();
     const live = snap.live || { phase: 'menus' };
     if (snap.clientOnly) {
       // Signed in through the Riot Client only: everything but this page works.
-      return emptyState('Live match needs the game', 'VALORANT isn’t running. Your store, matches and player search still work from the Riot Client.', launchCard());
+      return emptyState('Live match needs the game', 'VALORANT isn’t running. Your store, matches and friends still work from the Riot Client.');
     }
     if (live.phase === 'menus') {
-      return emptyState('No match right now', 'Queue up. Your team shows here during agent select, and both teams once the match loads.');
+      if (live.lobby) return lobbyView(live.lobby);
+      return emptyState('In the lobby', 'Queue up. Your team shows here during agent select, and both teams once the match loads.');
     }
     const pregame = live.phase === 'pregame';
     const matchKey = `${live.phase}|${live.map}|${(live.teams || []).map((t) => t.players.map((p) => p.agent && p.agent.name).join(',')).join('/')}`;
@@ -1073,6 +1092,7 @@
       h('h2', { text: live.map || 'Unknown map' }),
       h('span', { class: 'match-meta', text: [live.mode, live.side].filter(Boolean).join(' · ') }),
       live.server ? h('span', { class: 'match-server', title: 'The game server this match is played on', text: `Server · ${live.server}` }) : null,
+      pregame ? lockCountdown(live.lockEndsAt) : null,
       pregame && dodgeOn() && typeof api.dodge === 'function' ? dodgeControl() : null
     );
     if (!pregame && dodgeEl) {
@@ -1109,23 +1129,40 @@
     const rank = snap.account && snap.account.rank;
     const session = sessionRecord(items);
     const sessionWords = `${session.wins} win${session.wins === 1 ? '' : 's'} and ${session.losses} loss${session.losses === 1 ? '' : 'es'} in ranked games from the last 6 hours`;
+    // Header: the rank picture, rank name and an RR bar, then the rating change and this session's W–L.
+    const tier = rank && rank.tier;
+    const rr = rank && Number.isFinite(rank.rr) ? rank.rr : null;
+    const icon = tier >= 3 && tierIcon(tier) ? h('img', { class: 'rh-icon', src: tierIcon(tier), alt: '', decoding: 'async' }) : h('span', { class: 'rh-icon rh-icon-drawn' }, rankEmblem(tier || 0));
+    if (icon.tagName === 'IMG') icon.addEventListener('error', () => icon.replaceWith(h('span', { class: 'rh-icon rh-icon-drawn' }, rankEmblem(tier || 0))));
+    const barPct = rr == null ? 0 : tier >= 27 ? 100 : Math.max(0, Math.min(100, rr));
     const summary = h(
       'div',
-      { class: 'stats stats-3' },
-      h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: 'Current rank' }), h('span', { class: 'stat-value' }, rankPill(rank), leaderboardPos(rank) ? h('span', { class: 'muted stat-sub', text: `#${num(leaderboardPos(rank))}` }) : null)),
-      h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: `Rating change, last ${items.length} games` }), h('span', { class: 'stat-value ' + (net >= 0 ? 'up' : 'down'), text: (net > 0 ? '+' : net < 0 ? '−' : '') + Math.abs(net) + ' RR' })),
+      { class: 'rh-hero' },
+      icon,
       h(
         'div',
-        { class: 'stat', title: sessionWords.charAt(0).toUpperCase() + sessionWords.slice(1) + '.' },
-        h('span', { class: 'stat-label', text: 'This session, wins – losses' }),
-        h('span', { class: 'stat-value session-wl', role: 'img', 'aria-label': sessionWords }, h('span', { text: String(session.wins) }), h('span', { class: 'session-wl-sep', text: '–' }), h('span', { text: String(session.losses) }))
+        { class: 'rh-rank' },
+        h('span', { class: 'stat-label', text: 'Current rank' }),
+        h('strong', { class: 'rh-rank-name', text: tier >= 3 ? tierInfo(tier).name : 'Unrated' }, leaderboardPos(rank) ? h('span', { class: 'muted rh-lb', text: ` #${num(leaderboardPos(rank))}` }) : null),
+        tier >= 3 && rr != null
+          ? h('div', { class: 'rh-bar', role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.min(100, rr)), 'aria-label': `${rr} RR` }, h('span', { class: 'rh-bar-fill', vars: { '--rr': barPct + '%' } }), h('span', { class: 'rh-bar-text', text: tier >= 27 ? `${rr} RR` : `${rr} / 100 RR` }))
+          : null
+      ),
+      h('div', { class: 'rh-side' },
+        h('div', { class: 'rh-stat' }, h('span', { class: 'stat-label', text: `Last ${items.length} games` }), h('span', { class: 'rh-num ' + (net >= 0 ? 'up' : 'down'), text: (net > 0 ? '+' : net < 0 ? '−' : '') + Math.abs(net) + ' RR' })),
+        h(
+          'div',
+          { class: 'rh-stat', title: sessionWords.charAt(0).toUpperCase() + sessionWords.slice(1) + '.' },
+          h('span', { class: 'stat-label', text: 'This session' }),
+          h('span', { class: 'rh-num session-wl', role: 'img', 'aria-label': sessionWords }, h('span', { text: String(session.wins) }), h('span', { class: 'session-wl-sep', text: '–' }), h('span', { text: String(session.losses) }))
+        )
       )
     );
     const rows = items.map((m) => {
       const earned = m.rrEarned || 0;
       const cls = earned > 0 ? 'up' : earned < 0 ? 'down' : 'flat';
       const when = m.at ? new Date(m.at) : null;
-      const props = { class: 'mrow mrow-ranked' + (m.id ? ' mrow-click' : ''), role: 'row' };
+      const props = { class: 'mrow mrow-ranked rh-row rh-' + cls + (m.id ? ' mrow-click' : ''), role: 'row' };
       if (m.id && canOpenMatch()) Object.assign(clickable(props, () => openMatch(m.id)), { title: `Open the ${m.map} scoreboard` });
       return h(
         'div',
@@ -1152,7 +1189,6 @@
   // Pages drawn by their own script: [the script's global(s), then the title and text shown if it didn't load].
   const OWN_PAGES = {
     games: ['ScoutMatches', 'Matches are not available', 'The match browser did not load. Restart Scoutboard to try again.'],
-    search: ['ScoutSearch', 'Player search is not available', 'The player search did not load. Restart Scoutboard to try again.'],
     accounts: ['ScoutAccounts', 'Accounts are not available', 'The account list did not load. Restart Scoutboard to try again.'],
     sync: ['ScoutSync', 'Settings sync is not available', 'Settings sync did not load. Restart Scoutboard to try again.'],
     dodgelog: ['ScoutDodgeLog', 'The dodge log is not available', 'The dodge log did not load. Restart Scoutboard to try again.'],
@@ -1161,7 +1197,6 @@
     friends: ['ScoutFriends', 'Friends are not available', 'The friends list did not load. Restart Scoutboard to try again.'],
     board: ['ScoutBoard', 'The strategy board is not available', 'The strategy board did not load. Restart Scoutboard to try again.'],
     replays: ['ScoutReplay', 'Replays are not available', 'The replays page did not load. Restart Scoutboard to try again.'],
-    rangequeue: [['ScoutRangeQueue', 'ScoutRange'], 'Range in queue is not available', 'The Range in queue page did not load. Restart Scoutboard to try again.'],
     autopause: [['ScoutAutoPause', 'ScoutAutopause'], 'Auto-pause is not available', 'The Auto-pause page did not load. Restart Scoutboard to try again.'],
   };
   function pageModule(name) {
@@ -1272,11 +1307,144 @@
     );
   }
 
+  // ---------- Feedback (bottom of the sidebar) ----------
+  const feedback = { text: '', status: null, busy: false };
+  function viewFeedback() {
+    const box = h('textarea', { class: 'fb-text', rows: '8', maxlength: '4000', placeholder: 'What should be better, what broke, what would you like? (Don’t paste passwords or anything private.)', 'aria-label': 'Your feedback', 'data-focus': 'feedback' });
+    box.value = feedback.text;
+    box.addEventListener('input', () => {
+      feedback.text = box.value;
+      feedback.status = null;
+      sendBtn.disabled = !box.value.trim() || feedback.busy;
+      copyBtn.disabled = !box.value.trim() || feedback.busy;
+    });
+    const act = async (name, okText) => {
+      if (typeof api[name] !== 'function') return;
+      feedback.busy = true;
+      let r;
+      try {
+        r = await api[name](feedback.text);
+      } catch {
+        r = { ok: false, message: 'Something went wrong. Try Copy instead.' };
+      }
+      feedback.busy = false;
+      feedback.status = r && r.ok ? ['ok', okText] : ['bad', (r && r.message) || 'Something went wrong.'];
+      if (view === 'feedback') render();
+    };
+    const sendBtn = h('button', { class: 'btn btn-primary', type: 'button', text: 'Send', disabled: !feedback.text.trim() || feedback.busy, onclick: () => act('feedbackOpen', 'Opened a new GitHub issue in your browser. Check it and press “Create”.') });
+    const copyBtn = h('button', { class: 'btn btn-quiet', type: 'button', text: 'Copy', disabled: !feedback.text.trim() || feedback.busy, onclick: () => act('feedbackCopy', 'Copied, with the link to open a GitHub issue.') });
+    return [
+      h('div', { class: 'section-head' }, h('h2', { text: 'Feedback' })),
+      h('p', { class: 'muted fb-lead', text: 'Send opens a new issue on GitHub (Paul1xxz/scoutboard) in your browser with your text filled in. Nothing else is added except the app version, and nothing is sent until you press Create on GitHub.' }),
+      box,
+      h('div', { class: 'fb-actions' }, sendBtn, copyBtn, feedback.status ? h('span', { class: 'fb-status fb-' + feedback.status[0], role: 'status', text: feedback.status[1] }) : null),
+    ];
+  }
+
+  // ---------- What's new: a small card the first time a new version opens ----------
+  let whatsNew = null;
+  if (typeof api.whatsNew === 'function') {
+    api.whatsNew().then(
+      (w) => {
+        if (w && Array.isArray(w.items) && w.items.length) {
+          whatsNew = w;
+          showWhatsNew();
+        }
+      },
+      () => {}
+    );
+  }
+  function showWhatsNew() {
+    if (!whatsNew || document.querySelector('.whatsnew')) return;
+    const close = () => {
+      card.remove();
+      whatsNew = null;
+      if (typeof api.dismissWhatsNew === 'function') api.dismissWhatsNew().catch(() => {});
+    };
+    const card = h(
+      'aside',
+      { class: 'whatsnew', role: 'dialog', 'aria-label': `What’s new in ${whatsNew.version}` },
+      h('div', { class: 'whatsnew-head' }, h('strong', { text: `What’s new in ${whatsNew.version}` }), h('button', { class: 'btn btn-quiet whatsnew-x', type: 'button', 'aria-label': 'Dismiss', title: 'Dismiss', text: '×', onclick: close })),
+      h('ul', {}, whatsNew.items.map((t) => h('li', { text: t }))),
+      h('button', { class: 'btn btn-primary whatsnew-ok', type: 'button', text: 'Got it', onclick: close })
+    );
+    document.body.append(card);
+  }
+
+  // ---------- Store extras: wallet, Kingdom Credits store, account worth ----------
+  const CURRENCY_LABEL = { vp: ['VP', 'VALORANT Points'], kc: ['KC', 'Kingdom Credits'], rad: ['RP', 'Radianite Points'] };
+  function walletRow(w) {
+    if (!w || typeof w !== 'object') return null;
+    const cells = ['vp', 'kc', 'rad'].filter((k) => Number.isFinite(w[k])).map((k) =>
+      h('div', { class: 'wallet-cell wallet-' + k, title: CURRENCY_LABEL[k][1] }, h('span', { class: 'wallet-coin', 'aria-hidden': 'true', text: CURRENCY_LABEL[k][0] }), h('span', { class: 'wallet-num', text: num(w[k]) }), h('span', { class: 'muted wallet-name', text: CURRENCY_LABEL[k][1] }))
+    );
+    return cells.length ? h('div', { class: 'wallet', role: 'group', 'aria-label': 'Wallet' }, cells) : null;
+  }
+  const KIND_LABEL = { buddy: 'Gun buddy', spray: 'Spray', card: 'Player card', title: 'Player title', skin: 'Skin', item: 'Item' };
+  function accessoryStore(acc) {
+    if (!acc || !Array.isArray(acc.items) || !acc.items.length) return null;
+    return [
+      h(
+        'div',
+        { class: 'section-head' },
+        h('h2', { text: 'Kingdom Credits store' }),
+        acc.endsAt ? h('span', { class: 'muted' }, 'New items in ', h('span', { class: 'countdown', 'data-ends': acc.endsAt, text: countdown(acc.endsAt - Date.now()) })) : null
+      ),
+      h(
+        'div',
+        { class: 'skins acc-items' },
+        acc.items.map((it) =>
+          h(
+            'article',
+            { class: 'skin acc-item acc-' + (it.kind || 'item') },
+            it.kind === 'title' ? h('div', { class: 'skin-art acc-title-art' }, h('span', { text: it.name })) : skinArt(it),
+            h('h3', { text: it.name }),
+            h('div', { class: 'skin-price' }, h('strong', { text: it.price == null ? '–' : `${num(it.price)} KC` }), h('span', { class: 'muted', text: KIND_LABEL[it.kind] || 'Item' }))
+          )
+        )
+      ),
+    ];
+  }
+  let worthState = { loading: false, worth: null, error: null, for: null };
+  function accountWorthBlock() {
+    if (typeof api.storeWorth !== 'function') return null;
+    const who = snap.account ? `${snap.account.name}#${snap.account.tag}` : '';
+    if (worthState.for !== who) worthState = { loading: false, worth: null, error: null, for: who };
+    const load = async () => {
+      worthState.loading = true;
+      worthState.error = null;
+      render();
+      let r;
+      try {
+        r = await api.storeWorth();
+      } catch {
+        r = { ok: false, message: 'Couldn’t read your skins right now.' };
+      }
+      worthState.loading = false;
+      if (r && r.ok && r.worth) worthState.worth = r.worth;
+      else worthState.error = (r && r.message) || 'Couldn’t read your skins right now.';
+      if (view === 'store') render();
+    };
+    if (!worthState.worth && !worthState.loading && !worthState.error) setTimeout(load, 0);
+    const w = worthState.worth;
+    const detail = w ? `${w.skins} skins: ${w.fromStore} priced from the store, ${w.fromTier} at the usual price for their tier${w.unpriced ? `, ${w.unpriced} with no store price (free or battle pass)` : ''}.` : null;
+    return h(
+      'div',
+      { class: 'worth' },
+      h('span', { class: 'stat-label', text: 'Account worth (estimate)' }),
+      w ? h('strong', { class: 'worth-num', text: `${num(w.vp)} VP` }) : h('span', { class: 'muted', text: worthState.loading ? 'Adding up your skins…' : worthState.error || '' }),
+      detail ? h('span', { class: 'muted worth-detail', text: detail }) : null,
+      worthState.error ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Try again', onclick: load }) : null
+    );
+  }
+
   function viewStore() {
     if (snap.status !== 'connected') return notConnected();
     const s = snap.store;
     if (!s) return emptyState('Store not loaded yet', snap.message || 'Your daily offers will show here in a moment.');
     const out = [];
+    const top = [walletRow(s.wallet), accountWorthBlock()].filter(Boolean);
+    if (top.length) out.push(h('div', { class: 'store-top' }, top));
     if (nightActive(s)) out.push(nightShowcase(s));
     out.push(
       h(
@@ -1288,6 +1456,8 @@
       ),
       h('div', { class: 'skins' }, (s.daily || []).map(skinCard))
     );
+    const acc = accessoryStore(s.accessories);
+    if (acc) out.push(acc);
     return out;
   }
 
@@ -1379,7 +1549,7 @@
   }
 
   function buildSheetBody(body) {
-    const st = settings || { playersMet: 0, alerts: { enabled: true, popup: true }, tabInOnMatch: false };
+    const st = settings || { alerts: { enabled: true, popup: true }, tabInOnMatch: false };
     const alerts = Object.assign({ enabled: true, popup: true }, st.alerts || {});
     const canAlerts = typeof api.setAlerts === 'function';
 
@@ -1663,45 +1833,6 @@
       !canUpdates || !repo
     );
 
-    // Appear offline (like Deceive): start VALORANT through Scoutboard and choose what friends see
-    const offMode = offlineMode();
-    const offState = h('p', { class: 'set-status', role: 'status' });
-    tone(
-      offState,
-      !canLaunch()
-        ? 'Appear offline is not available in this version.'
-        : offline.active
-          ? `On: ${OFFLINE_PILL[offMode].toLowerCase()}. Chat goes through Scoutboard, so closing the window keeps Scoutboard running by the clock until you quit it.`
-          : 'Not running. It starts when you open VALORANT with Launch VALORANT.',
-      offline.active ? 'ok' : 'muted'
-    );
-
-    // Remembered players
-    let confirming = false;
-    const forget = h('button', {
-      class: 'btn btn-quiet set-danger',
-      type: 'button',
-      'data-focus': 'forget',
-      text: 'Forget remembered players',
-      disabled: !st.playersMet,
-      onclick: async () => {
-        if (!confirming) {
-          confirming = true;
-          forget.textContent = `Forget all ${num(st.playersMet)}? Click again`;
-          return;
-        }
-        await api.clearHistory();
-        await loadSettings();
-        drawBody(body, 'forget');
-      },
-    });
-    forget.addEventListener('blur', () => {
-      if (confirming) {
-        confirming = false;
-        forget.textContent = 'Forget remembered players';
-      }
-    });
-
     alertsWarn.input.dataset.focus = 'alertsWarn';
     alertsFront.input.dataset.focus = 'alertsFront';
     tabIn.input.dataset.focus = 'tabIn';
@@ -1720,17 +1851,6 @@
       settingsSection('Alerts', alertsWarn.el, alertsFront.el, canAlerts ? null : h('p', { class: 'set-desc muted', text: 'Alert settings are not available in this version.' })),
       settingsSection('Match found', tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? 'Off by default.' : 'Off by default. This setting is not available in this version.' })),
       settingsSection('Agent select', dodgeSwitch.el, h('p', { class: 'set-desc muted', text: canDodge ? 'On for testing. Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.' : 'This setting is not available in this version.' })),
-      settingsSection(
-        'Appear offline',
-        h('p', { class: 'set-desc', text: 'Play VALORANT while your friends see you as offline, or as on Riot Mobile. Start the game with Launch VALORANT (top bar, or Live match) instead of the Riot Client.' }),
-        h('div', { class: 'set-inline' }, offlineSeg('sheet')),
-        h('p', { class: 'set-desc muted', text: OFFLINE_WHAT[offMode] + ' Off unless you start the game this way; Offline is the default choice.' }),
-        offState,
-        offlineActions('sheet'),
-        offlineStatusLine(),
-        h('p', { class: 'set-desc muted', text: 'How it works: Scoutboard starts the Riot Client with its own chat settings, so chat runs through Scoutboard on this PC. It changes only the online status you send; it never reads, keeps or logs your messages. The Riot Client has to be closed before you press Launch VALORANT. While it’s running, closing the Scoutboard window keeps Scoutboard open by the clock, because closing it would cut off your chat.' }),
-        h('p', { class: 'set-desc set-warn offline-risk', text: OFFLINE_RISK })
-      ),
       settingsSection(
         'Discord status',
         discordOn.el,
@@ -1760,19 +1880,10 @@
         !repo ? h('p', { class: 'set-desc muted', text: 'No update source is set up yet.' }) : !canUpdates ? h('p', { class: 'set-desc muted', text: 'This setting is not available in this version.' }) : null,
         h('p', { class: 'set-desc muted', text: version ? `You have Scoutboard ${String(version).replace(/^v?/, 'v')}.` : 'Scoutboard’s version is not known.' })
       ),
-      settingsSection(
-        'Remembered players',
-        h(
-          'div',
-          { class: 'set-inline set-between' },
-          h('span', { class: 'muted', text: `${num(st.playersMet)} visible player${st.playersMet === 1 ? '' : 's'} remembered from your matches, with your tags.` }),
-          forget
-        )
-      ),
       h(
         'section',
         { class: 'set-section set-legal' },
-        h('p', { class: 'set-reads', text: 'Scoutboard reads data from your game. It changes only a few things, and only when you ask: the Dodge button while you hold it, your own game settings when you press Copy settings in Settings sync, and the online status your friends see when you start VALORANT with Appear offline. It never signs in, plays, picks, queues or chats for you.' }),
+        h('p', { class: 'set-reads', text: 'Scoutboard reads data from your game. It changes only a few things, and only when you ask: the Dodge button while you hold it and your own game settings when you press Copy settings in Settings sync. It never signs in, plays, picks, queues or chats for you.' }),
         h('p', { class: 'legal', text: 'Scoutboard isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.' })
       ),
     ];
@@ -1815,14 +1926,13 @@
     }
   }
 
-  /** Opens the Settings sheet; `section` (e.g. 'appear-offline') scrolls to that part. */
+  /** Opens the Settings sheet; `section` (e.g. 'discord') scrolls to that part. */
   function openSettings(section) {
     const scrollTo = typeof section === 'string' ? section : null;
     if ($sheet) {
       if (scrollTo) showSection(scrollTo);
       return;
     }
-    closeOfflinePop();
     sheetReturn = document.activeElement;
     const body = h('div', { class: 'sheet-body' });
     sheetBody = body;
@@ -2111,330 +2221,6 @@
       .catch(() => {});
   }
 
-  // ---------- Appear offline (start VALORANT through Scoutboard's chat proxy) ----------
-  const OFFLINE_MODES = [
-    ['online', 'Online'],
-    ['offline', 'Offline'],
-    ['mobile', 'Mobile'],
-  ];
-  const OFFLINE_WHAT = {
-    online: 'Friends see you as usual. You can switch to Offline or Mobile while you play.',
-    offline: 'Friends see you as offline. You still see them and can chat.',
-    mobile: 'Friends see you as on Riot Mobile, not in the game.',
-  };
-  const OFFLINE_PILL = { online: 'Showing online', offline: 'Appearing offline', mobile: 'Appearing on mobile' };
-  const OFFLINE_RISK = 'Unofficial. The authors of Deceive (the app this works like) say Riot confirmed it won’t get you banned, but any Riot Client update can break it.';
-  const isMode = (m) => m === 'online' || m === 'offline' || m === 'mobile';
-  // active: the proxy is running; mode: what friends see; busy/message/code: the last launch
-  const offline = { active: false, mode: null, busy: false, message: null, code: null, tone: 'muted', confirmClose: false };
-  const canLaunch = () => typeof api.launchValorant === 'function';
-
-  function offlineMode() {
-    if (isMode(offline.mode)) return offline.mode;
-    const st = settings || {};
-    const saved = st.offlineMode || (st.offline && st.offline.mode);
-    return isMode(saved) ? saved : 'offline';
-  }
-  /** Take in a status from the main process: { active, mode } (more fields are ignored). */
-  function mergeOffline(s) {
-    if (!s || typeof s !== 'object') return false;
-    const before = `${offline.active}|${offline.mode}`;
-    if (typeof s.active === 'boolean' && s.active !== offline.active) {
-      offline.active = s.active;
-      // started or stopped: the last launch message is old news
-      offline.message = null;
-      offline.code = null;
-    }
-    if (isMode(s.mode)) offline.mode = s.mode;
-    return before !== `${offline.active}|${offline.mode}`;
-  }
-  function refreshOffline() {
-    if (!snap) return;
-    renderTop();
-    drawPop();
-    if (view === 'live') render({ fromSnapshot: true });
-    if ($sheet && sheetBody) {
-      const active = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.focus : null;
-      if (active !== 'discordId') drawBody(sheetBody, active);
-    }
-  }
-  if (typeof api.onOffline === 'function') {
-    api.onOffline((s) => {
-      if (mergeOffline(s)) refreshOffline();
-    });
-  }
-  if (typeof api.offlineStatus === 'function') {
-    Promise.resolve()
-      .then(() => api.offlineStatus())
-      .then((s) => {
-        if (mergeOffline(s)) refreshOffline();
-      })
-      .catch(() => {});
-  }
-
-  async function setOfflineMode(mode, focusKey) {
-    if (!isMode(mode)) return;
-    offline.mode = mode;
-    settings = Object.assign({}, settings, { offlineMode: mode });
-    refreshOffline();
-    focusOn(focusKey);
-    if (typeof api.setOfflineMode !== 'function') return;
-    try {
-      const r = await api.setOfflineMode(mode);
-      if (r && r.ok === false) {
-        offline.message = r.message || 'Couldn’t switch. Try again in a moment.';
-        offline.tone = 'bad';
-      } else mergeOffline(r);
-    } catch {
-      /* the choice stays in this window */
-    }
-    refreshOffline();
-    focusOn(focusKey);
-  }
-
-  async function launchValorant(focusKey) {
-    if (offline.busy || !canLaunch()) return;
-    const mode = offlineMode();
-    offline.busy = true;
-    offline.code = null;
-    offline.confirmClose = false;
-    offline.message = 'Starting the Riot Client…';
-    offline.tone = 'muted';
-    refreshOffline();
-    let r = null;
-    try {
-      r = await api.launchValorant(mode);
-    } catch {
-      r = null;
-    }
-    offline.busy = false;
-    if (r && r.ok) {
-      mergeOffline(r.status || r);
-      offline.message = mode === 'online' ? 'VALORANT is starting. Friends see you as usual.' : mode === 'mobile' ? 'VALORANT is starting. Friends see you as on mobile.' : 'VALORANT is starting. Friends see you as offline.';
-      offline.tone = 'ok';
-      if (typeof api.offlineStatus === 'function') api.offlineStatus().then((s) => mergeOffline(s) && refreshOffline()).catch(() => {});
-    } else {
-      offline.code = (r && r.code) || 'ERROR';
-      offline.tone = offline.code === 'RIOT_RUNNING' ? 'warn' : 'bad';
-      offline.message =
-        offline.code === 'RIOT_RUNNING'
-          ? 'The Riot Client is open. Close it first (right-click its icon by the clock and pick Exit), then press Launch VALORANT again.'
-          : (r && r.message) || 'Couldn’t start VALORANT. Is the Riot Client installed on this PC?';
-    }
-    refreshOffline();
-    focusOn(focusKey);
-  }
-
-  async function closeRiot(focusKey) {
-    if (typeof api.closeRiotClient !== 'function') return;
-    if (!offline.confirmClose) {
-      offline.confirmClose = true; // asks first: the next click closes it
-      refreshOffline();
-      focusOn(focusKey);
-      return;
-    }
-    offline.confirmClose = false;
-    offline.busy = true;
-    offline.message = 'Closing the Riot Client…';
-    offline.tone = 'muted';
-    refreshOffline();
-    let r = null;
-    try {
-      r = await api.closeRiotClient();
-    } catch {
-      r = null;
-    }
-    offline.busy = false;
-    offline.code = r && r.ok ? null : offline.code;
-    offline.message = r && r.ok ? 'The Riot Client is closed. Press Launch VALORANT.' : (r && r.message) || 'Couldn’t close the Riot Client. Close it yourself, then press Launch VALORANT.';
-    offline.tone = r && r.ok ? 'ok' : 'bad';
-    refreshOffline();
-    focusOn(focusKey);
-  }
-
-  function focusOn(key) {
-    if (!key) return;
-    const el = document.querySelector(`[data-focus="${key}"]`);
-    if (el && !el.disabled) el.focus();
-  }
-
-  /** Online / Offline / Mobile. `where` names the copy (pop, live, sheet) for focus keeping. */
-  function offlineSeg(where) {
-    const mode = offlineMode();
-    return h(
-      'div',
-      { class: 'seg offline-seg', role: 'radiogroup', 'aria-label': 'What friends see' },
-      OFFLINE_MODES.map(([key, label]) =>
-        h('button', {
-          type: 'button',
-          class: 'seg-btn' + (mode === key ? ' on' : ''),
-          role: 'radio',
-          'aria-checked': mode === key ? 'true' : 'false',
-          'data-focus': `off-${where}-${key}`,
-          text: label,
-          disabled: !canLaunch(),
-          onclick: () => setOfflineMode(key, `off-${where}-${key}`),
-        })
-      )
-    );
-  }
-  function offlineStatusLine() {
-    if (!offline.message) return null;
-    const line = h('p', { class: 'offline-msg set-status', role: 'status' });
-    tone(line, offline.message, offline.tone);
-    return line;
-  }
-  /** Launch button, plus "Close the Riot Client" (asks first) when it's in the way. */
-  function offlineActions(where) {
-    if (offline.active || !canLaunch()) return null;
-    const kids = [
-      h('button', {
-        class: 'btn launch-btn-main',
-        type: 'button',
-        'data-focus': `off-${where}-launch`,
-        disabled: offline.busy,
-        onclick: () => launchValorant(`off-${where}-launch`),
-      }, icon('play', null, true), offline.busy ? 'Starting…' : 'Launch VALORANT'),
-    ];
-    if (offline.code === 'RIOT_RUNNING' && typeof api.closeRiotClient === 'function') {
-      kids.push(
-        h('button', {
-          class: 'btn btn-quiet' + (offline.confirmClose ? ' set-danger' : ''),
-          type: 'button',
-          'data-focus': `off-${where}-close`,
-          disabled: offline.busy,
-          text: offline.confirmClose ? 'Close the Riot Client now? Click again' : 'Close the Riot Client…',
-          onclick: () => closeRiot(`off-${where}-close`),
-          onblur: () => {
-            if (offline.confirmClose) {
-              offline.confirmClose = false;
-              setTimeout(refreshOffline, 0);
-            }
-          },
-        })
-      );
-    }
-    return h('div', { class: 'offline-actions' }, kids);
-  }
-
-  /** The block on the Live match page when VALORANT isn't running. */
-  function launchCard() {
-    if (!canLaunch()) return null;
-    const mode = offlineMode();
-    return h(
-      'div',
-      { class: 'launch-card' },
-      h('span', { class: 'launch-card-label', text: offline.active ? OFFLINE_PILL[mode] : 'Start VALORANT and choose what friends see' }),
-      offlineSeg('live'),
-      h('p', { class: 'launch-card-what muted', text: OFFLINE_WHAT[mode] }),
-      offlineActions('live'),
-      !offline.active && !offline.message && snap && (snap.status === 'no-game' || snap.clientOnly)
-        ? h('p', { class: 'launch-card-hint muted', text: 'The Riot Client is open. Close it first, then press Launch VALORANT.' })
-        : null,
-      offlineStatusLine(),
-      offline.active ? null : h('button', { class: 'linklike launch-card-more', type: 'button', text: 'How Appear offline works', onclick: () => openSettings('appear-offline') })
-    );
-  }
-
-  // The small panel under the top bar's button or status pill.
-  let $pop = null;
-  let $popAnchor = null;
-  function popOutside(e) {
-    if ($pop && !$pop.contains(e.target) && !($popAnchor && $popAnchor.contains(e.target))) closeOfflinePop();
-  }
-  function popKeys(e) {
-    if (e.key === 'Escape' && $pop) {
-      e.preventDefault();
-      const back = $popAnchor;
-      closeOfflinePop();
-      if (back && document.contains(back)) back.focus();
-    }
-  }
-  function openOfflinePop(anchor) {
-    if ($pop) {
-      closeOfflinePop();
-      return;
-    }
-    $popAnchor = anchor;
-    $pop = h('div', { class: 'offline-pop', role: 'dialog', 'aria-label': 'Appear offline' });
-    // placement only; the look comes from the stylesheet
-    Object.assign($pop.style, { position: 'fixed', zIndex: '40' });
-    document.body.append($pop);
-    drawPop();
-    document.addEventListener('mousedown', popOutside, true);
-    document.addEventListener('keydown', popKeys);
-    window.addEventListener('resize', placePop);
-    anchor.setAttribute('aria-expanded', 'true');
-    const first = $pop.querySelector('.seg-btn.on') || $pop.querySelector('button');
-    if (first) first.focus();
-  }
-  function closeOfflinePop() {
-    if (!$pop) return;
-    document.removeEventListener('mousedown', popOutside, true);
-    document.removeEventListener('keydown', popKeys);
-    window.removeEventListener('resize', placePop);
-    $pop.remove();
-    $pop = null;
-    if ($popAnchor) $popAnchor.setAttribute('aria-expanded', 'false');
-    $popAnchor = null;
-    offline.confirmClose = false;
-  }
-  function placePop() {
-    if (!$pop || !$popAnchor) return;
-    if (!document.contains($popAnchor) || !$popAnchor.getClientRects().length) {
-      closeOfflinePop();
-      return;
-    }
-    const r = $popAnchor.getBoundingClientRect();
-    $pop.style.top = Math.round(r.bottom + 8) + 'px';
-    $pop.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
-  }
-  function drawPop() {
-    if (!$pop) return;
-    const mode = offlineMode();
-    const kids = [
-      h('div', { class: 'offline-pop-head' }, h('strong', { text: offline.active ? OFFLINE_PILL[mode] : 'Launch VALORANT' }), h('span', { class: 'muted', text: offline.active ? 'Switches straight away.' : 'Choose what friends see, then start the game.' })),
-      offlineSeg('pop'),
-      h('p', { class: 'offline-pop-what muted', text: OFFLINE_WHAT[mode] }),
-      offlineActions('pop'),
-      offlineStatusLine(),
-      h('p', { class: 'offline-pop-risk muted', text: OFFLINE_RISK }),
-      h('button', {
-        class: 'linklike offline-pop-more',
-        type: 'button',
-        text: 'How it works',
-        onclick: () => {
-          closeOfflinePop();
-          openSettings('appear-offline');
-        },
-      }),
-    ];
-    $pop.replaceChildren(...kids.filter(Boolean));
-    placePop();
-  }
-
-  // Top bar: "Launch VALORANT" while the game isn't running, the status pill while the proxy runs.
-  let $launchTop = null;
-  let $offPill = null;
-  function topOffline() {
-    if (!canLaunch() && !offline.active) return null;
-    if (offline.active) {
-      const mode = offlineMode();
-      if (!$offPill) {
-        $offPill = h('button', { class: 'offline-pill', type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: 'Change what friends see', onclick: () => openOfflinePop($offPill) });
-      }
-      $offPill.className = 'offline-pill offline-pill-' + mode;
-      $offPill.replaceChildren(icon('ghost'), h('span', { text: OFFLINE_PILL[mode] }), icon('chevron', 'offline-pill-caret'));
-      return $offPill;
-    }
-    const gameRunning = !!(snap && snap.status === 'connected' && !snap.clientOnly);
-    if (gameRunning) return null;
-    if (!$launchTop) {
-      $launchTop = h('button', { class: 'btn btn-quiet launch-btn', type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: 'Start VALORANT, online or appearing offline', onclick: () => openOfflinePop($launchTop) }, icon('play', null, true), 'Launch VALORANT');
-    }
-    return $launchTop;
-  }
-
   // ---------- chrome ----------
   function renderTop() {
     const kids = [];
@@ -2455,6 +2241,19 @@
               : null
         )
       );
+      // A2: the rest of the bar, compact: session W–L, wallet VP, store reset, Game mode.
+      const info = [];
+      const ranked = (snap.matches && snap.matches.items) || [];
+      if (ranked.length) {
+        const ses = sessionRecord(ranked);
+        if (ses.wins || ses.losses) info.push(h('span', { class: 'chip top-chip top-wl', title: 'Ranked wins and losses in the last 6 hours' }, h('span', { class: 'top-k', text: 'Session' }), h('span', { class: 'session-wl' }, h('span', { text: String(ses.wins) }), h('span', { class: 'session-wl-sep', text: '–' }), h('span', { text: String(ses.losses) }))));
+      }
+      const st = snap.store;
+      if (st && st.wallet && Number.isFinite(st.wallet.vp)) info.push(h('span', { class: 'chip top-chip', title: 'VALORANT Points in your wallet' }, h('span', { class: 'top-k', text: 'VP' }), h('strong', { text: num(st.wallet.vp) })));
+      if (st && st.dailyEndsAt > Date.now()) info.push(h('span', { class: 'chip top-chip', title: 'Time until the daily store resets' }, h('span', { class: 'top-k', text: 'Store resets' }), h('span', { class: 'countdown', 'data-ends': st.dailyEndsAt, text: countdown(st.dailyEndsAt - Date.now()) })));
+      const live = snap.live;
+      if (gameModeOn() && live && (live.phase === 'pregame' || live.phase === 'ingame')) info.push(h('span', { class: 'chip top-chip top-game', title: 'Game mode: background work is paused until the match ends' }, 'Game mode'));
+      if (info.length) kids.push(h('div', { class: 'top-info' }, info));
     } else {
       kids.push(h('div', { class: 'me' }, h('span', { class: 'muted me-off', text: 'Not connected' })));
     }
@@ -2463,13 +2262,10 @@
     if (alert && view !== 'live') {
       tools.push(h('button', { class: 'alert-chip', type: 'button', onclick: () => go('live') }, icon('warning'), `${SUSPECT_TITLE} · View`));
     }
-    const off = topOffline();
-    if (off) tools.push(off);
-    else if ($pop && ($popAnchor === $launchTop || $popAnchor === $offPill)) closeOfflinePop();
     const note = updateNote();
     if (note) tools.push(note);
     if (tools.length) {
-      // right-hand group: alert, Launch VALORANT / offline status, update note (top right)
+      // right-hand group: alert, update note (top right)
       if (!$topTools) {
         $topTools = h('div', { class: 'top-tools' });
       }
@@ -2477,7 +2273,6 @@
       kids.push($topTools);
     }
     $top.replaceChildren(...kids);
-    if ($pop) placePop();
   }
   let $topTools = null;
 
@@ -2498,19 +2293,19 @@
       $conn.className = 'conn conn-' + cls;
       const label = $conn.querySelector('.conn-text');
       if (label) label.textContent = text;
-      $conn.title = snap.message || (snap.status === 'connected' && snap.clientOnly ? 'VALORANT isn’t running. Store, matches and player search work from the Riot Client; Live match needs the game.' : '');
+      $conn.title = snap.message || (snap.status === 'connected' && snap.clientOnly ? 'VALORANT isn’t running. Store, matches and friends work from the Riot Client; Live match needs the game.' : '');
     }
     if (sheetSync) sheetSync();
   }
 
   // These pages draw themselves and keep their own state.
-  const SELF_DRAWN = new Set(['search', 'friends', 'accounts', 'sync', 'dodgelog', 'reaction', 'crosshair', 'board', 'replays', 'rangequeue', 'autopause']);
+  const SELF_DRAWN = new Set(['friends', 'accounts', 'sync', 'dodgelog', 'reaction', 'crosshair', 'board', 'replays', 'autopause']);
   // Pages that show something about the signed-in account: drawn again when it changes.
   const ACCOUNT_PAGES = new Set(['accounts', 'sync', 'dodgelog', 'friends']);
   let mounted = null; // the view that is in the page right now
 
   /**
-   * Redraw the window. A snapshot arriving while a self-drawn page (Player search, Lineups,
+   * Redraw the window. A snapshot arriving while a self-drawn page (Friends, Lineups,
    * Accounts) is open only updates the top bar and sidebar, so typing and whatever
    * is open there aren't disturbed; those pages call ScoutUI.render() themselves when their
    * own content changes.
@@ -2529,7 +2324,7 @@
     renderNavExtras();
     renderOffer();
     // Another account signed in: the account pages show other data now, so they are drawn
-    // again unless the user is in the middle of typing. (Player search notices by itself.)
+    // again unless the user is in the middle of typing.
     const act = document.activeElement;
     const typing = !!act && $view.contains(act) && (act.tagName === 'INPUT' || act.tagName === 'TEXTAREA' || act.tagName === 'SELECT');
     const redrawOwn = sourceChanged && ACCOUNT_PAGES.has(view) && !typing;
@@ -2549,7 +2344,7 @@
       });
       return;
     }
-    const body = view === 'matches' ? viewMatches() : view === 'store' ? viewStore() : OWN_PAGES[view] ? viewOwn(view) : viewLive();
+    const body = view === 'feedback' ? viewFeedback() : view === 'matches' ? viewMatches() : view === 'store' ? viewStore() : OWN_PAGES[view] ? viewOwn(view) : viewLive();
     const scroll = $view.scrollTop;
     $view.replaceChildren(...[body].flat(3).filter(Boolean));
     $view.scrollTop = scroll;
@@ -2569,7 +2364,6 @@
   }
 
   function apply(next) {
-    if (next && next.offline) mergeOffline(next.offline);
     if (next) {
       const sig = signature(next);
       snap = next;
@@ -2592,7 +2386,6 @@
     view = to;
     mounted = null;
     $view.scrollTop = 0;
-    closeOfflinePop();
     render();
     // Pages that poll or animate (Friends, Replays) stop when they're left.
     if (from !== view) {
@@ -2615,6 +2408,9 @@
       go(b.dataset.view);
     });
   }
+
+  const $feedbackNav = document.getElementById('feedbackNav');
+  if ($feedbackNav) $feedbackNav.addEventListener('click', () => go('feedback'));
 
   // The one clock in the window: countdowns on the page and the store timer in the sidebar.
   // It only runs while the window can be seen.

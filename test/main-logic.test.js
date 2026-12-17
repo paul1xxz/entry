@@ -8,7 +8,7 @@ const path = require('node:path');
 const { decideEffects, EffectState, bringToFront, decideSyncOffer } = require('../src/effects');
 const { Assets, parseTiers } = require('../src/riot/assets');
 const {
-  Settings, addRecent, resolveTheme, cleanAppId, validAppId, DISCORD_DEFAULTS, loginItemFor, friendRef, scrub, OFFLINE_MODES,
+  Settings, addRecent, resolveTheme, cleanAppId, validAppId, DISCORD_DEFAULTS, loginItemFor, friendRef, scrub,
   TAB_IDS, discordAppIdFor, discordIdFromPackage, riotIdText, splitRiotId, trackerUrl, queueDelaysFrom, alwaysSkippedApp, autoPauseStep,
 } = require('../src/settings');
 
@@ -463,7 +463,7 @@ const fakeFetch = (overrides = {}) => async (url) => {
     assert.deepEqual(loginItemFor(null, { packaged: true }), { openAtLogin: false, args: [] });
     ok('login item: only in the built app, --minimized only when both are on');
 
-    // ---- settings: update check and Appear offline mode ----
+    // ---- settings: update check and Game mode ----
     const f8 = path.join(dir, 'settings8.json');
     const up = new Settings(f8);
     assert.equal(up.getCheckUpdates(), false);
@@ -473,14 +473,11 @@ const fakeFetch = (overrides = {}) => async (url) => {
     assert.equal(new Settings(f8).getCheckUpdates(), true);
     ok('update check: off by default, persisted');
 
-    assert.deepEqual([...OFFLINE_MODES], ['online', 'offline', 'mobile']);
-    assert.equal(up.getOfflineMode(), 'offline');
-    for (const bad of ['Offline', 'invisible', '', null, 1]) assert.equal(up.setOfflineMode(bad), 'offline');
-    assert.equal(up.setOfflineMode('mobile'), 'mobile');
-    assert.equal(new Settings(f8).getOfflineMode(), 'mobile');
-    fs.writeFileSync(f8, JSON.stringify({ offlineMode: 'away' }));
-    assert.equal(new Settings(f8).getOfflineMode(), 'offline');
-    ok('appear offline mode: offline by default, online/offline/mobile only');
+    assert.equal(up.getGameMode(), true);
+    assert.equal(up.setGameMode('no'), true);
+    assert.equal(up.setGameMode(false), false);
+    assert.equal(new Settings(f8).getGameMode(), false);
+    ok('game mode: on by default, persisted');
 
     // ---- Discord: built-in ID, own ID wins ----
     const OWN = '123456789012345678';
@@ -498,7 +495,7 @@ const fakeFetch = (overrides = {}) => async (url) => {
     // ---- tabs ----
     const f10 = path.join(dir, 'settings10.json');
     const tb = new Settings(f10);
-    assert.equal(TAB_IDS.length, 14);
+    assert.equal(TAB_IDS.length, 12);
     assert.ok(TAB_IDS.every((t) => tb.getTabs()[t] === true));
     tb.setTabs({ friends: 'no', nope: false, live: false });
     assert.equal(fs.existsSync(f10), false);
@@ -509,10 +506,7 @@ const fakeFetch = (overrides = {}) => async (url) => {
     assert.equal(new Settings(f10).getTabs().store, false);
     ok('tabs: all on by default, only known tabs and booleans, Live match can never be off');
 
-    // ---- Range in queue and Auto-pause settings ----
-    assert.deepEqual(tb.getRangeQueue(), { enabled: false });
-    assert.deepEqual(tb.setRangeQueue('yes'), { enabled: false });
-    assert.deepEqual(tb.setRangeQueue(true), { enabled: true });
+    // ---- Auto-pause settings ----
     assert.deepEqual(tb.getAutoPause(), { enabled: false, when: 'loads', resume: false, skip: [] });
     assert.deepEqual(tb.setAutoPause({ enabled: true, when: 'sometime', resume: 1, skip: ['Spotify.exe', 'Spotify.exe', '', 7, ' vlc.exe '] }), { enabled: true, when: 'loads', resume: false, skip: ['Spotify.exe', 'vlc.exe'] });
     assert.deepEqual(new Settings(f10).setAutoPause({ when: 'found', resume: true }), { enabled: true, when: 'found', resume: true, skip: ['Spotify.exe', 'vlc.exe'] });

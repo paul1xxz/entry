@@ -16,6 +16,20 @@
   const scoreText = (s) => (s ? `${s.us} – ${s.them}` : '–');
   const RESULT_WORD = { win: 'Victory', loss: 'Defeat', draw: 'Draw' };
   const RESULT_SHORT = { win: 'Win', loss: 'Loss', draw: 'Draw' };
+  // Stat colours (grades.js, loaded with the window); no colour if it is missing.
+  const gc = (kind, v) => (window.ScoutGrades ? window.ScoutGrades.gradeClass(kind, v) : '');
+  // Game-mode tabs, in this order; any other mode the list has goes after them.
+  const MODE_ORDER = ['Competitive', 'Unrated', 'Swiftplay', 'Spike Rush', 'Deathmatch', 'Team Deathmatch', 'Premier', 'Escalation', 'Replication', 'Custom'];
+  /** The modes present in a list, in tab order, with how many matches each has. */
+  function modesIn(items) {
+    const n = new Map();
+    for (const m of items) {
+      const k = (m && m.mode) || 'Other';
+      n.set(k, (n.get(k) || 0) + 1);
+    }
+    const rank = (k) => (MODE_ORDER.includes(k) ? MODE_ORDER.indexOf(k) : MODE_ORDER.length);
+    return [...n.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])).map(([mode, count]) => ({ mode, count }));
+  }
 
   function fullDate(ts) {
     return ts ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
@@ -197,6 +211,7 @@
   const DETAIL_CACHE = 30;
   const detailLoad = { id: null, loading: false, error: null };
   const replayState = new Map(); // matchId -> { busy, saved, savedId, already, error } (Save replay)
+  const filter = { mode: null, agent: '', map: '' }; // Matches page only (o.modeTabs)
 
   // ---------- loading ----------
   async function loadPage() {
@@ -359,10 +374,10 @@
         achievementBadges(m.achievements)
       ),
       h('span', { class: 'gm-cell gm-score' }, h('span', { class: 'gm-res', text: RESULT_SHORT[m.result] || '' }), h('span', { class: 'gm-score-num', text: scoreText(m.score) })),
-      h('span', { class: 'gm-cell gm-num', title: `${whole(m.k)} kills, ${whole(m.d)} deaths` }, h('span', { class: m.kd >= 1 ? 'kd-up' : 'kd-down', text: two(m.kd) })),
-      h('span', { class: 'gm-cell gm-num', text: whole(m.acs) }),
-      h('span', { class: 'gm-cell gm-num', text: whole(m.adr) }),
-      h('span', { class: 'gm-cell gm-num', text: pct(m.hs) }),
+      h('span', { class: 'gm-cell gm-num', title: `${whole(m.k)} kills, ${whole(m.d)} deaths` }, h('span', { class: gc('kd', m.kd), text: two(m.kd) })),
+      h('span', { class: 'gm-cell gm-num' }, h('span', { class: gc('acs', m.acs), text: whole(m.acs) })),
+      h('span', { class: 'gm-cell gm-num' }, h('span', { class: gc('adr', m.adr), text: whole(m.adr) })),
+      h('span', { class: 'gm-cell gm-num' }, h('span', { class: gc('hs', m.hs), text: pct(m.hs) })),
       h('span', { class: 'gm-cell gm-center' }, placeBadge(m.placement)),
       h('span', { class: 'gm-cell gm-when muted', title: fullDate(m.at), text: m.at ? ago(m.at) : '–' })
     );
@@ -401,7 +416,38 @@
     }
     if (!list.items.length) return [head, emptyBox(o.emptyTitle, o.emptyBody)];
 
-    const out = [head, h('div', { class: 'gm-list' }, listHead(), list.items.map(listRow))];
+    let rows = list.items;
+    const tools = [];
+    if (o.modeTabs) {
+      const modes = modesIn(list.items);
+      if (!filter.mode || !modes.some((x) => x.mode === filter.mode)) filter.mode = (modes.find((x) => x.mode === 'Competitive') || modes[0]).mode;
+      rows = rows.filter((m) => ((m && m.mode) || 'Other') === filter.mode);
+      const agents = [...new Set(rows.map((m) => m.agent && m.agent.name).filter(Boolean))].sort();
+      const maps = [...new Set(rows.map((m) => m.map).filter(Boolean))].sort();
+      if (filter.agent && !agents.includes(filter.agent)) filter.agent = '';
+      if (filter.map && !maps.includes(filter.map)) filter.map = '';
+      if (filter.agent) rows = rows.filter((m) => m.agent && m.agent.name === filter.agent);
+      if (filter.map) rows = rows.filter((m) => m.map === filter.map);
+      tools.push(
+        h(
+          'div',
+          { class: 'gm-modes', role: 'tablist', 'aria-label': 'Game mode' },
+          modes.map((x) =>
+            h('button', { class: 'gm-mode-tab', type: 'button', role: 'tab', 'aria-selected': String(x.mode === filter.mode), 'data-mode': x.mode, onclick: () => ((filter.mode = x.mode), UI().render()) }, x.mode, h('span', { class: 'gm-mode-n', text: String(x.count) }))
+          )
+        )
+      );
+      const pick = (label, value, options, set) => {
+        const sel = h('select', { 'aria-label': label }, h('option', { value: '', text: `Every ${label.toLowerCase()}` }), options.map((v) => h('option', { value: v, text: v, selected: v === value })));
+        sel.addEventListener('change', () => {
+          set(sel.value);
+          UI().render();
+        });
+        return sel;
+      };
+      tools.push(h('div', { class: 'gm-filters' }, pick('Agent', filter.agent, agents, (v) => (filter.agent = v)), pick('Map', filter.map, maps, (v) => (filter.map = v)), filter.agent || filter.map ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Clear filters', onclick: () => ((filter.agent = ''), (filter.map = ''), UI().render()) }) : null));
+    }
+    const out = [head, tools, rows.length ? h('div', { class: 'gm-list' }, listHead(), rows.map(listRow)) : emptyBox('No matches here', 'Nothing loaded matches these filters. Load more or clear the filters.')];
     if (list.error) out.push(errorBox('Couldn’t load more matches', list.error, more));
     else if (list.loading) out.push(spinnerBox('Loading more…'));
     else if (list.hasMore) out.push(h('button', { class: 'btn btn-quiet gm-more', type: 'button', text: 'Load more', onclick: more }));
@@ -432,16 +478,6 @@
     if (!p.shownName) {
       // Hidden names stay hidden: no link, no profile, never looked up.
       name = [h('span', { class: 'pname pname-hidden', title: 'Name not shown', text: p.agent ? p.agent.name : p.name || 'Player' })];
-    } else if (!p.isSelf && p.name && window.ScoutSearch) {
-      const riotId = p.tag ? `${p.name}#${p.tag}` : p.name;
-      name = [
-        h(
-          'button',
-          { class: 'linklike pname gm-plink', type: 'button', title: `Open ${riotId} in Player search`, onclick: () => window.ScoutSearch.openRiotId(riotId) },
-          p.name,
-          p.tag ? h('span', { class: 'ptag', text: '#' + p.tag }) : null
-        ),
-      ];
     } else {
       name = [h('span', { class: 'pname', text: p.name }), p.tag ? h('span', { class: 'ptag', text: '#' + p.tag }) : null];
     }
@@ -453,12 +489,12 @@
       cell(agentChip(p.agent, p.name), 'gm-agent', p.agent ? p.agent.name : null),
       cell(h('span', { class: 'gm-pline' }, name, idIcons(p), badges, achievementBadges(p.achievements)), 'gm-player'),
       cell([rankPill(p.tier ? { tier: p.tier } : null), lb ? h('span', { class: 'lb-pos gm-lb', title: 'Leaderboard position and rating this act', text: lb }) : null], 'gm-rank'),
-      cell(whole(p.acs), 'gm-num gm-strong'),
+      cell(h('span', { class: gc('acs', p.acs), text: whole(p.acs) }), 'gm-num gm-strong'),
       cell(whole(p.k), 'gm-num'),
       cell(whole(p.d), 'gm-num'),
-      cell(h('span', { class: p.kd >= 1 ? 'kd-up' : 'kd-down', text: two(p.kd) }), 'gm-num'),
-      cell(whole(p.adr), 'gm-num'),
-      cell(pct(p.hs), 'gm-num'),
+      cell(h('span', { class: gc('kd', p.kd), text: two(p.kd) }), 'gm-num'),
+      cell(h('span', { class: gc('adr', p.adr), text: whole(p.adr) }), 'gm-num'),
+      cell(h('span', { class: gc('hs', p.hs), text: pct(p.hs) }), 'gm-num'),
       cell(whole(p.fb), 'gm-num')
     );
   }
@@ -648,13 +684,14 @@
     fetchMatch: (id) => api.match(id),
     saveReplay: replaySaver(),
     show: () => UI().go('games'),
+    modeTabs: true,
     head: (info) => {
       const { h } = UI();
       return h(
         'div',
         { class: 'section-head' },
         h('h2', { text: 'Matches' }),
-        info.loaded ? h('span', { class: 'muted', text: `${info.count} loaded · every queue` }) : null,
+        info.loaded ? h('span', { class: 'muted', text: `${info.count} loaded` }) : null,
         info.loaded ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', disabled: info.loading, onclick: info.refresh }) : null
       );
     },

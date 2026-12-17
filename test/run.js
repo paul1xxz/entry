@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const { RiotClient, RiotError, isAllowed } = require('../src/riot/client');
 const { Assets } = require('../src/riot/assets');
 const { Service, DELAYS } = require('../src/riot/service');
-const { History } = require('../src/riot/history');
 const { MatchBrowser } = require('../src/riot/matches');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -37,9 +36,7 @@ function ok(name) {
       savedRegion = r;
     },
   });
-  const histFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sb-hist-')), 'players-met.json');
-  const history = new History({ file: histFile });
-  const service = new Service({ client, assets, history, statsDelayMs: 0 });
+  const service = new Service({ client, assets, statsDelayMs: 0 });
   const [you, , , hiddenAlly, , , , hiddenEnemy] = mock.ids.P;
   let updates = 0; // snapshots sent to the window
   service.on('update', () => updates++);
@@ -300,16 +297,7 @@ function ok(name) {
     assert.equal(mock.state.log.length, before);
     ok('locking, picking, dodging, queueing and loadout changes are blocked');
 
-    // 11b. players you meet are remembered, but never you or anyone hiding their name
-    const remembered = Object.keys(history.players);
-    assert.equal(remembered.length, 7, remembered.join(','));
-    for (const id of [you, hiddenAlly, hiddenEnemy]) assert.ok(!remembered.includes(id));
-    history.flush();
-    const onDisk = fs.readFileSync(histFile, 'utf8');
-    assert.ok(!/SecretAlly|SecretEnemy/.test(onDisk));
-    ok('remembers visible players met, never you or hidden players');
-
-    // 11c. next match: "met before" shows for visible players only
+    // 11b. next match: players you meet are not remembered (removed in 0.7.0)
     mock.state.phase = 'menus';
     await service.tick();
     mock.state.matchId = '00000000-0000-4000-8000-000000000401';
@@ -317,25 +305,15 @@ function ok(name) {
     await service.tick();
     s = service.snapshot;
     const all2 = s.live.teams.flatMap((t) => t.players);
-    assert.deepEqual(all2[2].seen, { met: 1, ally: 1, enemy: 0, lastAt: all2[2].seen.lastAt, was: [] });
-    assert.deepEqual(all2[5].seen.enemy, 1);
-    assert.equal(all2[0].seen, null);
-    assert.equal(all2[3].seen, null); // hidden
-    assert.equal(all2[7].seen, null); // hidden
-    assert.equal(Object.values(history.players)[0].meetings.length, 2);
-    ok('shows "met before" next to visible players in the next match');
+    assert.ok(all2.every((p) => p.seen === undefined && p.ref === undefined));
+    ok('no "met before" and no remembered-player refs');
 
     assert.match(s.live.matchKey, /^m[0-9a-f]{8}$/);
     assert.notEqual(s.live.matchKey, matchKey1);
     ok('live.matchKey differs between matches');
 
-    // 11d. local search by part of a name
-    assert.deepEqual(history.search('tess').map((r) => r.name), ['Tessellate']);
-    assert.equal(history.search('secret').length, 0);
-    ok('searches players you have met by part of a name');
-
     // 11d-1. your match list: all queues, newest first, a page at a time
-    const browser = new MatchBrowser({ client, assets, history, delayMs: 0, pageSize: 5 });
+    const browser = new MatchBrowser({ client, assets, delayMs: 0, pageSize: 5 });
     const { compMatch } = mock.ids;
     const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 0.01;
     const page0 = await browser.list(0);
@@ -397,10 +375,9 @@ function ok(name) {
     };
     assert.deepEqual(named(d0), [['PaperLantern', 'T0', true, false], ['quietmango', 'T1', false, true]]); // you, and your party member
     unnamedOk(d0);
-    // players Scoutboard saw with a visible name in that exact match are named too
-    history.recordMatch(compMatch(2), 'Ascent', [{ id: mock.ids.P[2], name: 'Brackish', tag: 'T2', side: 'ally' }, { id: mock.ids.P[5], name: 'Tessellate', tag: 'T5', side: 'enemy' }], mock.T0 - 2 * mock.DAY);
+    // players other than you and your party stay unnamed
     const d2 = await browser.detail(compMatch(2));
-    assert.deepEqual(named(d2), [['Brackish', 'T2', false, false], ['PaperLantern', 'T0', true, false], ['Tessellate', 'T5', false, false], ['quietmango', 'T1', false, true]]);
+    assert.deepEqual(named(d2), [['PaperLantern', 'T0', true, false], ['quietmango', 'T1', false, true]]);
     unnamedOk(d2);
     // the party is per match: P[1] queued alone in the Unrated game
     const du = await browser.detail(mock.ids.unrated);
@@ -419,18 +396,7 @@ function ok(name) {
     assert.ok(!/ovenmitt|noodlearm|HalfPastSix|gravel/.test(detailText)); // never seen by name in these matches
     assert.ok(!/assist/i.test(detailText));
     for (const id of mock.ids.P.concat(mock.ids.parties)) assert.ok(!detailText.includes(id), 'account or party id in scoreboard: ' + id);
-    ok('past scoreboards name only you, your party and players seen by name in that match');
-
-    // 11d-4. names as they were in a given match, after a rename
-    const renamed = '00000000-0000-4000-8000-000000000950';
-    history.recordMatch(compMatch(3), 'Bind', [{ id: renamed, name: 'before', tag: '1', side: 'ally' }], mock.T0 - 3 * mock.DAY);
-    history.recordMatch(compMatch(4), 'Lotus', [{ id: renamed, name: 'after', tag: '2', side: 'enemy' }], mock.T0 - 2.5 * mock.DAY);
-    assert.deepEqual(history.namesInMatch(compMatch(3)).get(renamed), { name: 'before', tag: '1' });
-    assert.deepEqual(history.namesInMatch(compMatch(4)).get(renamed), { name: 'after', tag: '2' });
-    assert.deepEqual([...history.namesInMatch(compMatch(2)).keys()].sort(), [mock.ids.P[2], mock.ids.P[5]].sort());
-    assert.equal(history.namesInMatch('00000000-0000-4000-9000-000000000777').size, 0);
-    for (const id of [you, hiddenAlly, hiddenEnemy]) assert.ok(!history.namesInMatch(compMatch(2)).has(id));
-    ok('remembers the name each player had in each match, even after a rename');
+    ok('past scoreboards name only you and your party');
 
     // 11d-5. the match pages sent only read-only requests
     for (const r of mock.state.log.filter((x) => ['pd', 'glz', 'shared'].includes(x.where))) assert.ok(isAllowed(r.where, r.method, r.path), `${r.method} ${r.where}/${r.path}`);
@@ -513,7 +479,7 @@ function ok(name) {
         assert.deepEqual(c.live, { phase: 'menus' });
         assert.deepEqual([client2.region, client2.shard, client2.clientVersion], ['na', 'na', 'release-test-shipping']);
         // the Matches page reads from the same servers
-        const page = await new MatchBrowser({ client: client2, assets, history, delayMs: 0, pageSize: 5 }).list(0);
+        const page = await new MatchBrowser({ client: client2, assets, delayMs: 0, pageSize: 5 }).list(0);
         assert.deepEqual(page.items.map((m) => m.id), mock.ids.myMatches.slice(0, 5));
         const sent2 = mock.state.log.slice(before);
         assert.ok(sent2.some((r) => r.where === 'pd'));
@@ -777,7 +743,7 @@ function ok(name) {
       mock.state.phase = 'menus';
       await service.tick();
       assert.ok(!('server' in service.snapshot.live));
-      const mb = new MatchBrowser({ client, assets, history, delayMs: 0 });
+      const mb = new MatchBrowser({ client, assets, delayMs: 0 });
       const board = await mb.detail(mock.ids.compMatch(0));
       assert.equal(board.server, 'Ashburn (US East)');
       ok('the match server shows from agent select, through the match and on scoreboards');
@@ -897,7 +863,7 @@ function ok(name) {
       for (const bad of ['/chat/v4/friends/x', '/chat/v6/messages', '/chat/v4/friendrequests?x=1', '/chat/v1/session']) await assert.rejects(client.chat(bad), (e) => e.code === 'BLOCKED');
       await assert.rejects(client.local('/chat/v6/conversations'), (e) => e.code === 'BLOCKED');
 
-      // a friend's detail: one rating read on demand, last-10 stats, games together from Scoutboard's history
+      // a friend's detail: one rating read on demand, last-10 stats
       await assert.rejects(service.friendDetail(P[4]), (e) => e.code === 'NOT_FOUND'); // not a friend: nothing is read
       const det = await service.friendDetail(F[2]);
       assert.deepEqual([det.rank.tier, det.rank.rr, det.rank.peak], [13, 15, 16]);
@@ -905,13 +871,12 @@ function ok(name) {
       assert.equal(det.stats.status, 'ready');
       assert.ok(det.stats.games > 0 && det.stats.recent.length === det.stats.games);
       assert.equal(det.hasMatches, true);
-      assert.ok(det.together && det.together.games >= 1 && det.together.matches.every((m) => typeof m.sameTeam === 'boolean'));
+      assert.equal(det.together, undefined);
       const none = await service.friendDetail(F[1]);
-      assert.deepEqual([none.together, none.tags], [null, []]);
       for (const id of P.concat(F)) assert.ok(!out([det, none]).includes(id), 'no account IDs in a friend detail');
       const writes = mock.state.log.slice(localBefore).filter((r) => r.method !== 'GET' && !(r.method === 'PUT' && r.path === 'name-service/v2/players'));
       assert.deepEqual(writes, []);
-      ok('friends: list, statuses and request counts from three local reads; detail adds rank, form, stats and games together; read-only');
+      ok('friends: list, statuses and request counts from three local reads; detail adds rank, form and stats; read-only');
 
       // friends work with only the Riot Client open, and say so plainly when it is closed
       mock.state.gameRunning = false;
@@ -925,7 +890,7 @@ function ok(name) {
       ok('friends need only the Riot Client; NO_CLIENT when it is closed');
 
       // what a 2D replay is built from stays in the main process and shares the scoreboard's read
-      const mb2 = new MatchBrowser({ client, assets, history, delayMs: 0 });
+      const mb2 = new MatchBrowser({ client, assets, delayMs: 0 });
       await mb2.detail(mock.ids.compMatch(0)); // you open a scoreboard, then its replay
       const calls = mock.state.detailCalls;
       const src = await mb2.replaySource(mock.ids.compMatch(0));

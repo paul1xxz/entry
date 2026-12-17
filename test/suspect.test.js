@@ -310,10 +310,8 @@ test('describePlayers: loading until stats arrive, then only players with all th
   assert.notEqual(fewer.alert.key, live2.alert.key, 'a newly flagged player re-alerts');
   assert.deepEqual(Object.keys(fewer), ['alert']);
 
-  // ref: visible non-self players only. The watchlist is gone: no field, no banner list, no read.
-  assert.equal(by2[SELF].ref, null);
-  assert.equal(by2[HID].ref, null);
-  assert.equal(by2[GOOD].ref, 'ref-3');
+  // No remembered-player refs (removed in 0.7.0). The watchlist is gone: no field, no banner list, no read.
+  for (const id of [SELF, HID, GOOD]) assert.equal(by2[id].ref, undefined);
   for (const l of [live, live2, again]) {
     assert.ok(!('watched' in l));
     for (const p of l.teams[0].players) assert.ok(!('watch' in p) && !('note' in p));

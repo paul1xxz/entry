@@ -667,6 +667,47 @@
       if (l && z % 10 === 0) g.fillText(z + ' m', l.x, l.y - 2);
     }
 
+    // lighting: strip lights on the ceiling and the pools of light they throw on the floor
+    for (let z = 4; z <= 32; z += 7) {
+      const a = P(-3.5, WALL, z);
+      const b = P(3.5, WALL, z);
+      const c2 = P(3.5, WALL, z + 0.6);
+      const d = P(-3.5, WALL, z + 0.6);
+      if (a && b && c2 && d) {
+        g.save();
+        g.shadowColor = 'rgba(255,250,235,0.9)';
+        g.shadowBlur = 18;
+        poly([a, b, c2, d], '#fffdf3');
+        g.restore();
+      }
+      const fl = P(0, 0, z + 0.3);
+      if (fl) {
+        const r = 5.2 * fl.k;
+        const pool = g.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, r);
+        pool.addColorStop(0, 'rgba(255,250,232,0.32)');
+        pool.addColorStop(1, 'rgba(255,250,232,0)');
+        g.fillStyle = pool;
+        g.save();
+        g.translate(fl.x, fl.y);
+        g.scale(1, 0.28);
+        g.translate(-fl.x, -fl.y);
+        g.beginPath();
+        g.arc(fl.x, fl.y, r, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+    }
+    // depth: a soft haze toward the back wall
+    const far = P(0, 0, BACK);
+    if (far) {
+      const haze = g.createLinearGradient(0, far.y - 80, 0, far.y + 40);
+      haze.addColorStop(0, 'rgba(214,222,232,0)');
+      haze.addColorStop(0.6, 'rgba(214,222,232,0.35)');
+      haze.addColorStop(1, 'rgba(214,222,232,0)');
+      g.fillStyle = haze;
+      g.fillRect(0, far.y - 80, w, 120);
+    }
+
     // the dummies, far ones first
     const bots = rg.bots.slice().sort((a, b) => b.z - a.z);
     for (const b of bots) drawDummy(g, P, b, botAt(b, rg.now), horizon);
@@ -679,14 +720,38 @@
       const a = Math.max(0, Math.min(1, (m.until - rg.now) / 260));
       g.globalAlpha = a;
       if (m.part) {
-        g.strokeStyle = m.part === 'head' ? '#ff5a4f' : '#ffffff';
+        // hit: an X-shaped hit marker at the crosshair, plus sparks and a ring where the bullet landed
+        const head = m.part === 'head';
+        const grow = 1 - a; // 0 → 1 over the marker's life
+        g.strokeStyle = head ? '#ff5a4f' : '#ffffff';
         g.lineWidth = 2;
         g.beginPath();
         for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-          g.moveTo(p.x + dx * 4, p.y + dy * 4);
-          g.lineTo(p.x + dx * 9, p.y + dy * 9);
+          g.moveTo(cx + dx * 5, cy + dy * 5);
+          g.lineTo(cx + dx * 11, cy + dy * 11);
         }
         g.stroke();
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.arc(p.x, p.y, 4 + grow * (head ? 18 : 12), 0, Math.PI * 2);
+        g.stroke();
+        g.strokeStyle = head ? '#ffd2a8' : '#fff4cf';
+        g.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + (m.yaw * 40) % 1;
+          const r0 = 3 + grow * 6;
+          const r1 = r0 + 5 + grow * (head ? 12 : 7);
+          g.moveTo(p.x + Math.cos(ang) * r0, p.y + Math.sin(ang) * r0);
+          g.lineTo(p.x + Math.cos(ang) * r1, p.y + Math.sin(ang) * r1);
+        }
+        g.stroke();
+        if (head) {
+          g.font = '800 13px system-ui, sans-serif';
+          g.fillStyle = '#ff5a4f';
+          g.textAlign = 'center';
+          g.fillText('HEADSHOT', p.x, p.y - 22 - grow * 14);
+          g.textAlign = 'left';
+        }
       } else {
         g.fillStyle = '#2b2f36';
         g.beginPath();
@@ -697,6 +762,13 @@
     }
 
     drawRifle(g, w, h);
+
+    // lighting falls off toward the corners
+    const vig = g.createRadialGradient(cx, cy, Math.min(w, h) * 0.35, cx, cy, Math.hypot(cx, cy));
+    vig.addColorStop(0, 'rgba(10,12,18,0)');
+    vig.addColorStop(1, 'rgba(10,12,18,0.38)');
+    g.fillStyle = vig;
+    g.fillRect(0, 0, w, h);
 
     // crosshair
     g.fillStyle = 'rgba(0,0,0,0.55)';
@@ -741,6 +813,15 @@
     const x = base.x;
     const y = (m) => base.y - m * k;
     const hurt = bot.hitAt != null && rg.now - bot.hitAt < 90;
+    // contact shadow on the floor
+    if (at.lift > -0.2) {
+      g.save();
+      g.fillStyle = 'rgba(20,22,28,0.28)';
+      g.beginPath();
+      g.ellipse(foot.x, foot.y, 0.42 * k, 0.09 * k, 0, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
     g.save();
     // nothing shows below the floor line where the dummy stands (pop-up dummies rise out of a slot)
     g.beginPath();
@@ -758,25 +839,53 @@
     g.roundRect(x - 0.2 * k, y(0.78), 0.4 * k, 0.5 * k, 0.06 * k);
     g.fill();
     // torso pad with a ring on the chest
-    g.fillStyle = hurt ? '#ffffff' : bot.kind === 'strafe' ? '#e58a3a' : bot.kind === 'popup' ? '#d9b23c' : '#e0a23e';
+    const tone = bot.kind === 'strafe' ? ['#f2a35c', '#c66a24'] : bot.kind === 'popup' ? ['#ecc95a', '#b48a1e'] : ['#efb760', '#bf7f22'];
+    const tg = g.createLinearGradient(x - 0.27 * k, y(1.46), x + 0.27 * k, y(0.78));
+    tg.addColorStop(0, hurt ? '#ffffff' : tone[0]);
+    tg.addColorStop(1, hurt ? '#ffe9e0' : tone[1]);
+    g.fillStyle = tg;
     g.beginPath();
     g.roundRect(x - 0.27 * k, y(1.46), 0.54 * k, 0.68 * k, 0.12 * k);
     g.fill();
+    // shoulder pads and a soft top light
+    g.fillStyle = 'rgba(255,255,255,0.22)';
+    g.beginPath();
+    g.roundRect(x - 0.24 * k, y(1.44), 0.48 * k, 0.12 * k, 0.06 * k);
+    g.fill();
+    g.fillStyle = 'rgba(60,40,20,0.18)';
+    g.fillRect(x - 0.27 * k, y(0.9), 0.54 * k, 0.12 * k);
     g.strokeStyle = 'rgba(70,45,15,0.55)';
     g.lineWidth = Math.max(1, 0.03 * k);
     g.beginPath();
     g.arc(x, y(1.14), 0.13 * k, 0, Math.PI * 2);
     g.stroke();
     // head pad
-    g.fillStyle = hurt ? '#ffffff' : '#f3d58a';
+    const hg = g.createRadialGradient(x - 0.05 * k, y(1.66), 0.02 * k, x, y(1.6), 0.16 * k);
+    hg.addColorStop(0, hurt ? '#ffffff' : '#fff1c4');
+    hg.addColorStop(1, hurt ? '#ffe1d6' : '#d8b45a');
+    g.fillStyle = hg;
     g.beginPath();
     g.arc(x, y(1.6), 0.15 * k, 0, Math.PI * 2);
     g.fill();
+    // neck
+    g.fillStyle = '#6c5a44';
+    g.fillRect(x - 0.05 * k, y(1.48), 0.1 * k, 0.04 * k);
     g.strokeStyle = 'rgba(70,45,15,0.6)';
     g.beginPath();
     g.arc(x, y(1.6), 0.07 * k, 0, Math.PI * 2);
     g.stroke();
     g.restore();
+    // farther dummies fade a little into the hall's haze
+    const fog = Math.max(0, Math.min(0.35, (bot.z - 8) / 50));
+    if (fog > 0.01) {
+      g.save();
+      g.globalAlpha = fog;
+      g.fillStyle = '#d6dde6';
+      g.beginPath();
+      g.roundRect(x - 0.3 * k, y(1.78), 0.6 * k, Math.max(0, foot.y - y(1.78)), 0.1 * k);
+      g.fill();
+      g.restore();
+    }
     // health bar once hurt
     if (bot.hp < BOT_HP && at.lift > -0.3) {
       const bw = Math.max(18, 0.6 * k);
@@ -821,14 +930,51 @@
     shape([[-50, -24], [-10, -14], [-6, -2], [-48, -12]], '#2a2d33'); // barrel
     shape([[-58, -27], [-46, -24], [-44, -10], [-56, -13]], '#1c1e22'); // muzzle
     shape([[-14, -34], [-6, -32], [-4, -14], [-12, -16]], '#1c1e22'); // front sight
-    shape([[-12, -16], [110, 26], [150, 110], [60, 110], [-8, 2]], '#4b525c'); // handguard and body
+    const body = g.createLinearGradient(-12, -16, 120, 110);
+    body.addColorStop(0, '#5d6570');
+    body.addColorStop(0.55, '#454b54');
+    body.addColorStop(1, '#2e3238');
+    shape([[-12, -16], [110, 26], [150, 110], [60, 110], [-8, 2]], body); // handguard and body
     shape([[-12, -16], [110, 26], [116, 38], [-9, -6]], '#6a727d'); // top rail highlight
+    // rail notches and vents: small details catch the light
+    g.fillStyle = 'rgba(20,22,26,0.55)';
+    for (let i = 0; i < 6; i++) {
+      const t = i / 6;
+      const x0 = -6 + t * 100;
+      const y0 = -10 + t * 34;
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x0 + 9, y0 + 3);
+      g.lineTo(x0 + 9, y0 + 6);
+      g.lineTo(x0, y0 + 3);
+      g.closePath();
+      g.fill();
+    }
+    g.strokeStyle = 'rgba(255,255,255,0.18)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(-8, 2);
+    g.lineTo(60, 110);
+    g.stroke();
     shape([[40, 4], [78, 16], [82, 30], [44, 18]], '#2a2d33'); // rear sight block
+    shape([[48, 6], [56, 9], [57, 13], [49, 10]], '#57d6c3'); // a small teal sight dot
     shape([[70, 74], [112, 60], [150, 150], [96, 150]], '#30343b'); // magazine
     shape([[150, 110], [260, 150], [250, 150], [60, 150], [60, 110]], '#3c424b'); // stock side
     // gloved hand on the handguard
-    shape([[18, 30], [62, 44], [74, 80], [52, 150], [-10, 150], [0, 70]], '#2f6f6b');
-    shape([[18, 30], [62, 44], [60, 56], [14, 42]], '#3d8a85');
+    const glove = g.createLinearGradient(0, 30, 70, 150);
+    glove.addColorStop(0, '#3f8f89');
+    glove.addColorStop(1, '#22514e');
+    shape([[18, 30], [62, 44], [74, 80], [52, 150], [-10, 150], [0, 70]], glove);
+    shape([[18, 30], [62, 44], [60, 56], [14, 42]], '#4ea59e');
+    // fingers wrapped over the handguard
+    g.strokeStyle = 'rgba(15,40,38,0.55)';
+    g.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      g.beginPath();
+      g.moveTo(22 + i * 13, 34 + i * 4);
+      g.lineTo(18 + i * 13, 52 + i * 4);
+      g.stroke();
+    }
     g.restore();
   }
 

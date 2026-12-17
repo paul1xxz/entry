@@ -11,20 +11,17 @@
   //
   // Main-process calls (all optional, so a missing one shows a "didn't load" note):
   //   friendsWatch(on), onFriends(cb), friends()            the list
-  //   friendDetail(ref)                                      one friend: rank, peak, stats, tags…
+  //   friendDetail(ref)                                      one friend: rank, peak, stats
   //   friendMatches(ref, page), friendMatch(ref, matchId)    their recent matches + scoreboards
-  //   playerTags(playerRef, tags) or friendTags(ref, tags)   your tags for them
   //   replaySave({ matchId, friend: ref })                   "Save replay" on their scoreboards
   const api = window.scoutboard || {};
   const UI = () => window.ScoutUI;
 
   const POLL_MS = 15000; // only used when the main process can't poll for us
   const FIRST_WAIT_MS = 5000; // how long to wait for the first pushed read before asking directly
-  const MAX_TAGS = 8;
-  const TAG_LEN = 20;
   const NOT_LOADED = 'The friends list didn’t load. Restart Scoutboard to try again.';
   const IPC_FAIL = 'Scoutboard could not reach its own background process. Try again.';
-  const FAV_KEY = 'scoutboard.friends.favourites';
+  const OLD_FAV_KEY = 'scoutboard.friends.favourites'; // removed in 0.7.0; cleared on load
   const PREFS_KEY = 'scoutboard.friends.view';
 
   // ---------- statuses ----------
@@ -41,9 +38,6 @@
   const STATUSES = new Set(['match', 'pregame', 'queue', 'menus', 'other-game', 'away', 'mobile', 'offline']);
   const sectionOf = (f) => (f.status === 'mobile' ? 'away' : f.status);
   const isOnline = (f) => f.status !== 'offline';
-  const partyFull = (p) => !!p && p.max > 0 && p.size >= p.max;
-  /** Online, in the menus and with room in their party. */
-  const isFree = (f) => f.status === 'menus' && !partyFull(f.party);
 
   // ---------- cleaning what the main process sends ----------
   const str = (v) => (typeof v === 'string' ? v : '');
@@ -67,30 +61,6 @@
     return us == null || them == null ? null : { us, them };
   }
 
-  function cleanTogether(t) {
-    if (!t || typeof t !== 'object') return null;
-    const games = intOrNull(t.games);
-    if (!games) return null;
-    const w = intOrNull(t.wins);
-    const wins = w == null ? null : Math.min(games, w); // null: Scoutboard doesn't know who won
-    const out = { games, wins, lastAt: numOrNull(t.lastAt), matches: [] };
-    if (Array.isArray(t.matches)) {
-      for (const m of t.matches.slice(0, 20)) {
-        if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !m.id) continue;
-        out.matches.push({
-          id: m.id,
-          at: numOrNull(m.at),
-          map: str(m.map),
-          mode: str(m.mode),
-          result: m.result === 'win' || m.result === 'loss' || m.result === 'draw' ? m.result : null,
-          score: cleanScore(m.score),
-          sameTeam: m.sameTeam === true ? true : m.sameTeam === false ? false : null,
-        });
-      }
-    }
-    return out;
-  }
-
   function cleanFriend(x) {
     if (!x || typeof x !== 'object' || !validRef(x.ref)) return null;
     const name = str(x.name).trim();
@@ -98,7 +68,6 @@
     const rank = x.rank && typeof x.rank === 'object' && intOrNull(x.rank.tier) != null ? { tier: x.rank.tier, rr: numOrNull(x.rank.rr), peak: intOrNull(x.rank.peak) } : null;
     return {
       ref: x.ref,
-      playerRef: validRef(x.playerRef) ? x.playerRef : null,
       name,
       tag: str(x.tag).trim(),
       status: STATUSES.has(x.status) ? x.status : 'offline',
@@ -111,7 +80,6 @@
       level: intOrNull(x.level),
       since: numOrNull(x.since),
       lastOnlineAt: numOrNull(x.lastOnlineAt),
-      together: cleanTogether(x.together),
       note: strOrNull(x.note),
     };
   }
@@ -152,7 +120,6 @@
     if (!f) return null;
     f.stats = cleanStats(x.stats);
     f.form = Array.isArray(x.form) ? x.form.filter((v) => typeof v === 'number' && Number.isFinite(v)).slice(-10) : [];
-    f.tags = Array.isArray(x.tags) ? x.tags.filter((t) => typeof t === 'string' && t.trim()).slice(0, MAX_TAGS) : [];
     f.hasMatches = x.hasMatches !== false;
     return f;
   }
@@ -203,11 +170,7 @@
     }
   }
 
-  function winRate(t) {
-    return t && t.games && t.wins != null ? Math.round((t.wins / t.games) * 100) : null;
-  }
-
-  // ---------- saved locally: favourites and view choices ----------
+  // ---------- saved locally: view choices ----------
   function readJson(key, fallback) {
     try {
       const v = JSON.parse(localStorage.getItem(key));
@@ -223,15 +186,13 @@
       /* storage full or off: the choice just isn't kept */
     }
   }
-  const favs = new Set((readJson(FAV_KEY, []) || []).filter(validRef).slice(0, 500));
+  try {
+    localStorage.removeItem(OLD_FAV_KEY);
+  } catch {
+    /* nothing to clear */
+  }
   const prefs = Object.assign({ online: false, collapsed: [] }, readJson(PREFS_KEY, {}));
 
-  function toggleFav(ref) {
-    if (favs.has(ref)) favs.delete(ref);
-    else favs.add(ref);
-    writeJson(FAV_KEY, [...favs]);
-    paint();
-  }
   function savePrefs() {
     writeJson(PREFS_KEY, { online: !!S.online, collapsed: [...S.collapsed] });
   }
@@ -244,8 +205,6 @@
     seq: 0,
     q: '',
     online: prefs.online === true,
-    free: false,
-    favOnly: false,
     collapsed: new Set(Array.isArray(prefs.collapsed) ? prefs.collapsed.filter((k) => SECTIONS.some((s) => s.key === k)) : []),
     source: null, // which account the list belongs to
     // the open friend
@@ -254,9 +213,6 @@
     detailLoading: false,
     detailError: null,
     detailSeq: 0,
-    tagDraft: '',
-    tagBusy: false,
-    tagError: null,
     copied: null, // ref whose Riot ID was just copied
   };
   let listScroll = 0;
@@ -396,9 +352,7 @@
     listScroll = v ? v.scrollTop : 0;
     S.ref = f.ref;
     // show what the list knows right away; the rest fills in when it arrives
-    S.detail = Object.assign({}, f, { stats: { status: 'loading' }, form: [], tags: [], hasMatches: true, partial: true });
-    S.tagDraft = '';
-    S.tagError = null;
+    S.detail = Object.assign({}, f, { stats: { status: 'loading' }, form: [], hasMatches: true, partial: true });
     S.copied = null;
     const b = browserFor(f.ref);
     if (b) b.reset();
@@ -460,40 +414,6 @@
     browsers.set(ref, b);
     while (browsers.size > 4) browsers.delete(browsers.keys().next().value);
     return b;
-  }
-
-  // ---------- tags ----------
-  const canTag = (d) => !!d && ((d.playerRef && typeof api.playerTags === 'function') || typeof api.friendTags === 'function');
-
-  async function saveTags(tags) {
-    const d = S.detail;
-    if (!d || S.tagBusy) return;
-    const before = d.tags.slice();
-    d.tags = tags;
-    S.tagBusy = true;
-    S.tagError = null;
-    paint();
-    const r = d.playerRef && typeof api.playerTags === 'function' ? await call('playerTags', d.playerRef, tags) : await call('friendTags', d.ref, tags);
-    S.tagBusy = false;
-    if (!(r && r.ok)) {
-      if (S.detail === d) d.tags = before;
-      S.tagError = failText(r, 'Couldn’t save your tags. Try again.');
-    }
-    paint();
-    focusSoon('.fr-tag-input');
-  }
-
-  function addTag(raw) {
-    const d = S.detail;
-    const t = String(raw || '').trim().slice(0, TAG_LEN);
-    if (!d || !t) return;
-    S.tagDraft = '';
-    if (d.tags.some((x) => x.toLowerCase() === t.toLowerCase())) return paint();
-    if (d.tags.length >= MAX_TAGS) {
-      S.tagError = `Up to ${MAX_TAGS} tags.`;
-      return paint();
-    }
-    saveTags(d.tags.concat(t));
   }
 
   // ---------- copy ----------
@@ -606,9 +526,7 @@
         },
       });
     $.online = filter('online', 'Online only', 'Hide friends who are offline');
-    $.free = filter('free', 'Free to play', 'Online, in the menus, and their party isn’t full');
-    $.favOnly = filter('favOnly', '★ Favourites', 'Only your favourites');
-    $.tools = h('div', { class: 'fr-tools', role: 'search' }, $.search, h('div', { class: 'fr-filters', role: 'group', 'aria-label': 'Filters' }, $.online, $.free, $.favOnly));
+    $.tools = h('div', { class: 'fr-tools', role: 'search' }, $.search, h('div', { class: 'fr-filters', role: 'group', 'aria-label': 'Filters' }, $.online));
     $.body = h('div', { class: 'fr-body' });
     $.foot = h('p', { class: 'muted fr-foot', text: 'Read-only: Scoutboard shows what the Riot Client already shows you about your friends. It can’t invite, message or join anyone.' });
     root = h('div', { class: 'fr-page' }, $.head, $.tools, $.body, $.foot);
@@ -622,15 +540,12 @@
 
   function filtered() {
     const q = S.q.trim().toLowerCase().replace(/^@/, '');
-    return S.data.friends.filter((f) => searchHit(f, q) && (!S.online || isOnline(f)) && (!S.free || isFree(f)) && (!S.favOnly || favs.has(f.ref)));
+    return S.data.friends.filter((f) => searchHit(f, q) && (!S.online || isOnline(f)));
   }
 
   function sortSection(key, list) {
     const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.tag.localeCompare(b.tag);
     return list.sort((a, b) => {
-      const fa = favs.has(a.ref) ? 0 : 1;
-      const fb = favs.has(b.ref) ? 0 : 1;
-      if (fa !== fb) return fa - fb;
       if (key === 'offline') {
         const la = a.lastOnlineAt || 0;
         const lb = b.lastOnlineAt || 0;
@@ -653,32 +568,13 @@
     return UI().h('span', { class: `fr-dot fr-dot-${status}`, 'aria-hidden': 'true' });
   }
 
-  function withYou(t, short) {
-    const { h } = UI();
-    if (!t || !t.games) return null;
-    const wr = winRate(t);
-    const title = `You've played ${plural(t.games, 'match', 'matches')} with ${short ? 'them' : 'this friend'} in Scoutboard's history` + (wr == null ? '.' : ` and won ${t.wins} (${wr}%).`);
-    return h('span', { class: 'fr-with', title }, h('span', { class: 'fr-with-label', text: 'With you' }), wr == null ? ` ${t.games}` : ` ${t.games} · ${wr}%`);
-  }
-
   function friendRow(f) {
     const { h, rankPill } = UI();
-    const fav = favs.has(f.ref);
     const line = statusLine(f);
-    const label = [riotId(f), line, f.rank && f.rank.tier >= 3 ? UI().tierInfo(f.rank.tier).name : null, f.level != null ? `level ${f.level}` : null, fav ? 'favourite' : null].filter(Boolean).join(', ');
+    const label = [riotId(f), line, f.rank && f.rank.tier >= 3 ? UI().tierInfo(f.rank.tier).name : null, f.level != null ? `level ${f.level}` : null].filter(Boolean).join(', ');
     return h(
       'li',
-      { class: 'fr-item' + (fav ? ' fr-fav' : '') + (f.status === 'offline' ? ' fr-off' : '') },
-      h('button', {
-        class: 'fr-star' + (fav ? ' fr-star-on' : ''),
-        type: 'button',
-        'aria-pressed': fav ? 'true' : 'false',
-        'aria-label': fav ? `Remove ${riotId(f)} from favourites` : `Add ${riotId(f)} to favourites`,
-        title: fav ? 'Favourite: pinned to the top' : 'Pin to the top',
-        'data-fk': 'star-' + f.ref,
-        text: fav ? '★' : '☆',
-        onclick: () => toggleFav(f.ref),
-      }),
+      { class: 'fr-item' + (f.status === 'offline' ? ' fr-off' : '') },
       h(
         'button',
         { class: 'fr-row', type: 'button', 'data-ref': f.ref, 'data-fk': 'row-' + f.ref, 'aria-label': label, title: 'Show rank, stats and recent matches', onclick: () => openFriend(f) },
@@ -689,7 +585,6 @@
           h('span', { class: 'fr-nameline' }, h('span', { class: 'fr-name', text: f.name }), f.tag ? h('span', { class: 'fr-tag', text: '#' + f.tag }) : null, f.note ? h('span', { class: 'fr-note muted', title: 'Your note in the Riot Client', text: f.note }) : null),
           h('span', { class: 'fr-status', text: line })
         ),
-        withYou(f.together, true) || h('span', { class: 'fr-with fr-with-none', 'aria-hidden': 'true' }),
         partyDots(f.party),
         h('span', { class: 'fr-level muted', title: 'Account level', text: f.level != null ? `Lvl ${f.level}` : '' }),
         h('span', { class: 'fr-rank' }, f.rank ? rankPill({ tier: f.rank.tier }) : null)
@@ -736,7 +631,7 @@
       out.push(
         emptyBox(
           q ? `No friends match “${q}”` : 'Nobody matches these filters',
-          S.free ? 'Nobody is in the menus with room in their party right now.' : 'Try another name, or switch a filter off.',
+          'Try another name, or switch a filter off.',
           h('button', {
             class: 'btn btn-quiet',
             type: 'button',
@@ -744,8 +639,6 @@
             onclick: () => {
               S.q = '';
               $.search.value = '';
-              S.free = false;
-              S.favOnly = false;
               S.online = false;
               savePrefs();
               paint();
@@ -786,10 +679,8 @@
     if (S.data) {
       const total = S.data.friends.length;
       const online = S.data.friends.filter(isOnline).length;
-      const free = S.data.friends.filter(isFree).length;
       $.counts.textContent = `${online} online · ${plural(total, 'friend')}`;
       $.counts.title = `Read ${new Date(S.data.checkedAt).toLocaleTimeString(undefined, { timeStyle: 'short' })}. Updates every 15 seconds while this page is open.`;
-      $.free.textContent = free ? `Free to play · ${free}` : 'Free to play';
       const req = S.data.requests;
       const kids = [];
       if (req.incoming) kids.push(h('span', { class: 'chip fr-req fr-req-in', text: plural(req.incoming, 'friend request') }));
@@ -799,9 +690,8 @@
     } else {
       $.counts.textContent = '';
       $.requests.replaceChildren();
-      $.free.textContent = 'Free to play';
     }
-    for (const [key, el] of [['online', $.online], ['free', $.free], ['favOnly', $.favOnly]]) {
+    for (const [key, el] of [['online', $.online]]) {
       el.setAttribute('aria-pressed', S[key] ? 'true' : 'false');
       el.classList.toggle('chip-pink', !!S[key]);
       el.classList.toggle('fr-filter-on', !!S[key]);
@@ -899,93 +789,11 @@
     );
   }
 
-  function tagSection(d) {
-    const { h } = UI();
-    if (!canTag(d)) {
-      return h('section', { class: 'fr-block fr-tagsec' }, h('h3', { text: 'Your tags' }), h('p', { class: 'muted fr-none', text: 'Play a match with them and you can tag them here, like in Player search.' }));
-    }
-    const chips = d.tags.map((t) =>
-      h(
-        'span',
-        { class: 'chip fr-tagchip' },
-        h('span', { text: t }),
-        h('button', { class: 'fr-tag-x', type: 'button', disabled: S.tagBusy, 'aria-label': `Remove tag ${t}`, title: `Remove tag ${t}`, text: '×', 'data-fk': 'tagx-' + t, onclick: () => saveTags(d.tags.filter((x) => x !== t)) })
-      )
-    );
-    const input = d.tags.length < MAX_TAGS
-      ? h('input', {
-          class: 'fr-tag-input',
-          type: 'text',
-          placeholder: d.tags.length ? 'Add tag' : 'Add a tag…',
-          'aria-label': 'Add a tag',
-          maxlength: String(TAG_LEN),
-          autocomplete: 'off',
-          spellcheck: 'false',
-          disabled: S.tagBusy,
-          'data-fk': 'tag-input',
-          value: S.tagDraft,
-          oninput: (e) => {
-            S.tagDraft = e.target.value;
-          },
-          onkeydown: (e) => {
-            if (e.key === 'Enter' || e.key === ',') {
-              e.preventDefault();
-              addTag(e.target.value);
-            } else if (e.key === 'Backspace' && !e.target.value && d.tags.length) {
-              saveTags(d.tags.slice(0, -1));
-            }
-          },
-        })
-      : null;
-    return h(
-      'section',
-      { class: 'fr-block fr-tagsec' },
-      h('h3', { text: 'Your tags' }),
-      h('div', { class: 'fr-tags' }, chips, input),
-      S.tagError ? h('p', { class: 'fr-error', role: 'alert', text: S.tagError }) : h('p', { class: 'muted fr-hint', text: 'Only you see these. They show in Player search too.' })
-    );
-  }
-
-  function togetherSection(d) {
-    const { h, ago, fmtDate } = UI();
-    const t = d.together;
-    if (!t || !t.games) {
-      return h('section', { class: 'fr-block fr-together' }, h('h3', { text: 'Games together' }), h('p', { class: 'muted fr-none', text: d.partial ? 'Looking…' : 'No games together in Scoutboard’s history yet.' }));
-    }
-    const b = browserFor(d.ref);
-    const wr = winRate(t);
-    const word = { win: 'Win', loss: 'Loss', draw: 'Draw' };
-    return h(
-      'section',
-      { class: 'fr-block fr-together' },
-      h('div', { class: 'section-head' }, h('h3', { text: 'Games together' }), h('span', { class: 'muted', text: [plural(t.games, 'match', 'matches'), wr == null ? null : `${t.wins} won (${wr}%)`, t.lastAt ? 'last ' + ago(t.lastAt) : null].filter(Boolean).join(' · ') })),
-      t.matches.length
-        ? h(
-            'div',
-            { class: 'fr-tlist' },
-            t.matches.map((m) => {
-              const kids = [
-                h('span', { class: 'pg-res ' + (m.result === 'win' ? 'up' : m.result === 'loss' ? 'down' : ''), text: word[m.result] || '–' }),
-                h('span', { class: 'fr-tmap', text: m.map || 'Unknown map' }),
-                h('span', { class: 'muted', text: m.mode || '' }),
-                h('span', { class: 'fr-tscore', text: m.score ? `${m.score.us}–${m.score.them}` : '' }),
-                h('span', { class: 'badge fr-side' + (m.sameTeam === false ? ' fr-side-vs' : ''), text: m.sameTeam === false ? 'Against you' : m.sameTeam ? 'Same team' : '' }),
-                h('span', { class: 'muted fr-twhen', title: m.at ? fmtDate(m.at) : '', text: m.at ? ago(m.at) : '' }),
-              ];
-              if (!b) return h('div', { class: 'fr-trow' }, kids);
-              return h('button', { class: 'fr-trow', type: 'button', title: `Open the ${m.map} scoreboard`, onclick: () => b.open(m.id) }, kids);
-            })
-          )
-        : null
-    );
-  }
-
   function detailKids() {
     const { h, rankPill } = UI();
     const d = S.detail;
     const b = browserFor(d.ref);
     if (b && b.isOpen()) return [b.view()]; // a scoreboard, with its own back button
-    const fav = favs.has(d.ref);
     const copied = S.copied === d.ref;
     const rank = d.rank;
     const tile = (label, ...value) => h('div', { class: 'fr-tile' }, h('span', { class: 'stat-label', text: label }), h('span', { class: 'fr-tile-value' }, value));
@@ -993,7 +801,6 @@
       tile('Rank', rank ? rankPill({ tier: rank.tier }) : h('span', { class: 'muted', text: d.partial ? '…' : 'Unknown' }), rank && rank.tier >= 3 && rank.rr != null ? h('span', { class: 'muted fr-rr', text: `${rank.rr} RR` }) : null),
       tile('Peak', rank && rank.peak >= 3 ? rankPill({ tier: rank.peak }) : h('span', { class: 'muted', text: d.partial ? '…' : '–' })),
       tile('Level', h('strong', { text: d.level != null ? String(d.level) : '–' })),
-      tile('Games together', h('strong', { text: d.together && d.together.games ? String(d.together.games) : '0' }), winRate(d.together) != null ? h('span', { class: 'muted', text: ` · ${winRate(d.together)}% won` }) : null),
     ];
     const out = [
       h('button', { class: 'btn btn-quiet gm-back fr-back', type: 'button', text: '← All friends', 'data-fk': 'back', onclick: closeFriend }),
@@ -1003,7 +810,7 @@
         h(
           'div',
           { class: 'fr-dmain' },
-          h('h2', { class: 'fr-dname' }, h('span', { class: 'fr-name', text: d.name }), d.tag ? h('span', { class: 'fr-tag', text: '#' + d.tag }) : null, fav ? h('span', { class: 'fr-dfav', title: 'Favourite', text: '★' }) : null),
+          h('h2', { class: 'fr-dname' }, h('span', { class: 'fr-name', text: d.name }), d.tag ? h('span', { class: 'fr-tag', text: '#' + d.tag }) : null),
           h('span', { class: 'fr-dstatus' }, dot(d.status), h('span', { text: statusLine(d) }), d.party && d.party.max > 1 && d.status !== 'offline' ? partyDots(d.party) : null),
           d.note ? h('span', { class: 'muted fr-dnote', title: 'Your note in the Riot Client', text: `Note: ${d.note}` }) : null
         ),
@@ -1011,10 +818,6 @@
           'div',
           { class: 'fr-dactions' },
           h('button', { class: 'btn btn-quiet fr-copy', type: 'button', 'data-fk': 'copy', title: `Copy ${riotId(d)}`, text: copied ? 'Copied' : S.copied === 'failed' ? 'Couldn’t copy' : 'Copy Riot ID', onclick: () => copyRiotId(d) }),
-          h('button', { class: 'btn btn-quiet fr-favbtn', type: 'button', 'data-fk': 'fav', 'aria-pressed': fav ? 'true' : 'false', text: fav ? '★ Favourite' : '☆ Favourite', onclick: () => toggleFav(d.ref) }),
-          d.playerRef && window.ScoutSearch && typeof window.ScoutSearch.openProfile === 'function'
-            ? h('button', { class: 'btn btn-quiet fr-profile', type: 'button', title: 'Open their profile in Player search', text: 'Player search', onclick: () => window.ScoutSearch.openProfile(d.playerRef) })
-            : null
         )
       ),
       h('div', { class: 'fr-tiles' }, tiles),
@@ -1023,8 +826,6 @@
       out.push(h('div', { class: 'gm-error', role: 'alert' }, h('strong', { text: 'Couldn’t load everything about this friend' }), h('p', { text: S.detailError }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'Try again', onclick: () => loadDetail(d.ref) })));
     }
     out.push(h('section', { class: 'fr-block fr-stats' }, h('h3', { text: 'Competitive form' }), statsCard(d)));
-    out.push(togetherSection(d));
-    out.push(tagSection(d));
     if (b && !d.partial) {
       if (d.hasMatches) out.push(h('section', { class: 'fr-block fr-matches' }, b.view()));
       else out.push(h('section', { class: 'fr-block fr-matches' }, h('h3', { text: 'Recent matches' }), h('p', { class: 'muted fr-none', text: 'No recent matches to show for this friend.' })));

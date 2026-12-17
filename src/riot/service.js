@@ -11,6 +11,7 @@ const { serverName } = require('./servers');
 const friendsLib = require('./friends');
 
 const VP = '85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741'; // VALORANT Points currency id
+const { ITEM_TYPE, parseWallet, parseAccessoryStore, offerPrices, ownedSkins, accountWorth } = require('./storeinfo');
 const MIN = 60 * 1000;
 const FORM_GAMES = 10; // rating changes shown per player
 const PARTY_REFRESH_MS = 30 * 1000; // how often "who queued together" is re-read once a match has settled
@@ -50,6 +51,66 @@ const QUEUES = {
   newmap: 'New Map',
   snowball: 'Snowball Fight',
 };
+
+const LOBBY_MS = 10 * 1000; // the lobby's party read, at most this often
+
+/** A queue id from a party (MatchmakingData.QueueID) as the game names it. */
+function queueName(queueId) {
+  const q = String(queueId || '').toLowerCase();
+  if (!q) return null;
+  return QUEUES[q] || (q === 'custom' ? 'Custom game' : q.charAt(0).toUpperCase() + q.slice(1));
+}
+
+/**
+ * The lobby from a party read: { queue, queueing, members: [{ name, tag, level, rank, isSelf, owner }] }.
+ * namesFor(ids) resolves to a Map id → { name, tag }. Pure apart from that call.
+ */
+async function describeLobby(party, selfId, namesFor) {
+  const members = party && Array.isArray(party.Members) ? party.Members.filter((m) => m && typeof m.Subject === 'string').slice(0, 5) : [];
+  const mm = party && party.MatchmakingData;
+  const custom = party && party.CustomGameData && party.State === 'CUSTOM_GAME_SETUP';
+  const out = {
+    queue: custom ? 'Custom game' : queueName(mm && mm.QueueID),
+    queueing: !!party && party.State === 'MATCHMAKING',
+    members: [],
+  };
+  if (!members.length) return out;
+  let names = new Map();
+  try {
+    names = (await namesFor(members.map((m) => m.Subject))) || new Map();
+  } catch {
+    names = new Map();
+  }
+  for (const m of members) {
+    const ident = m.PlayerIdentity || {};
+    const isSelf = m.Subject === selfId;
+    const n = names.get(m.Subject);
+    const tier = Number(m.CompetitiveTier);
+    out.members.push({
+      name: n && n.name ? n.name : isSelf ? 'You' : 'Party member',
+      tag: n && n.tag ? n.tag : '',
+      level: ident.HideAccountLevel && !isSelf ? null : Number.isFinite(Number(ident.AccountLevel)) && ident.AccountLevel != null ? Number(ident.AccountLevel) : null,
+      rank: Number.isInteger(tier) && tier >= 3 ? { tier } : null,
+      isSelf,
+      owner: m.IsOwner === true,
+    });
+  }
+  out.members.sort((a, b) => (b.isSelf ? 1 : 0) - (a.isSelf ? 1 : 0));
+  return out;
+}
+
+/**
+ * When agent select ends (ms since 1970), from a pregame match's PhaseTimeRemainingNS while
+ * agents are being picked; null otherwise. A known end for the same match is kept unless it
+ * moved by more than 2 s, so the snapshot doesn't change on every read.
+ */
+function lockEndsAt(m, now, known) {
+  if (!m || (m.PregameState && m.PregameState !== 'character_select_active')) return null;
+  const ns = Number(m.PhaseTimeRemainingNS);
+  if (!Number.isFinite(ns) || ns <= 0) return null;
+  const at = Math.round((now + ns / 1e6) / 1000) * 1000;
+  return known && Math.abs(known - at) <= 2000 ? known : at;
+}
 
 function modeLabel(modePath, queueId) {
   if (queueId && QUEUES[queueId]) return QUEUES[queueId];
@@ -252,7 +313,7 @@ class Service extends EventEmitter {
    * @param {(id: string) => string} [opts.friendRef] stable opaque ref for a friend's account ID
    *   (main.js keeps it across restarts); without it, refs last until Scoutboard closes
    */
-  constructor({ client, assets, history = null, delays = null, statsDelayMs, endConfirmMs = END_CONFIRM_MS, matchBrowser = null, friendRef = null }) {
+  constructor({ client, assets, delays = null, statsDelayMs, endConfirmMs = END_CONFIRM_MS, matchBrowser = null, friendRef = null }) {
     super();
     this.matchBrowser = matchBrowser;
     this.friendRef = typeof friendRef === 'function' ? friendRef : null;
@@ -263,7 +324,6 @@ class Service extends EventEmitter {
     this.friendLoad = null;
     this.friendInfo = new Map(); // account ID -> { at, rank, form }
     this.endConfirmMs = endConfirmMs;
-    this.history = history;
     this.stats = new StatsLoader({ client, assets, delayMs: statsDelayMs, onChange: () => this.soon() });
     this.client = client;
     this.assets = assets;
@@ -288,6 +348,9 @@ class Service extends EventEmitter {
     this.store = null;
     this.storeAt = 0;
     this.lastPhase = 'menus';
+    this.lobbyCache = null;
+    this.lobbyNames = new Map(); // party members' names, read once per sign-in
+    this.lockEndsAt = null;
     this.refreshAfter = 0;
     this.pregameInfo = null; // what agent select looked like, for the dodge log
     this.endPending = null; // agent select ended; waiting to see whether a match starts
@@ -364,7 +427,6 @@ class Service extends EventEmitter {
     this.forms = new Map(); // puuid -> rating change of recent ranked games, oldest first
     this.rankTries = new Map();
     this.partyOf = new Map(); // puuid -> party id, for players in this match
-    this.recorded = false;
     this.matchQueue = null; // queue of the current match, once known
     this.matchLoaded = false; // every player's rank and stats are in
     this.partiesFor = ''; // the players the party read was last done for
@@ -473,9 +535,11 @@ class Service extends EventEmitter {
         }
       };
 
-      if (!this.account || now - this.accountAt > 5 * MIN) await soft('Account', () => this.loadAccount());
-      if (!this.matches || now - this.matchesAt > 5 * MIN) await soft('Matches', () => this.loadMatches());
-      if (!this.store || now - this.storeAt > 10 * MIN || now > this.store.dailyEndsAt) {
+      // Game mode: while you are in a match, only Live match is read (the rest waits until it ends).
+      const held = this.gameModeHolds();
+      if (!this.account || (!held && now - this.accountAt > 5 * MIN)) await soft('Account', () => this.loadAccount());
+      if (!held && (!this.matches || now - this.matchesAt > 5 * MIN)) await soft('Matches', () => this.loadMatches());
+      if (!held && (!this.store || now - this.storeAt > 10 * MIN || now > this.store.dailyEndsAt)) {
         await soft('Store', () => this.loadStore());
       }
 
@@ -623,14 +687,97 @@ class Service extends EventEmitter {
         })
       : [];
 
+    // Kingdom Credits store (accessories) and wallet: niceties, never a reason to fail the store.
+    let accessories = null;
+    try {
+      const acc = s.AccessoryStore ? await this.assets.extra('accessories') : null;
+      accessories = parseAccessoryStore(s, now, (kind, id) => (acc && acc[kind] && acc[kind][id]) || null);
+    } catch {
+      accessories = null;
+    }
+    let wallet = null;
+    try {
+      wallet = parseWallet(await c.remote('pd', `store/v1/wallet/${this.selfId}`));
+    } catch {
+      wallet = null;
+    }
+
     this.store = {
       daily,
       dailyEndsAt: now + (panel.SingleItemOffersRemainingDurationInSeconds || 0) * 1000,
       nightMarket,
       nightEndsAt: bonus ? now + (bonus.BonusStoreRemainingDurationInSeconds || 0) * 1000 : null,
+      accessories,
+      wallet,
       updatedAt: now,
     };
     this.storeAt = now;
+  }
+
+  /**
+   * Account worth, an estimate (Store page, on request; kept 10 minutes): owned skins from
+   * your entitlements, priced from the store's offers, else the usual price of their tier.
+   * → { vp, skins, fromStore, fromTier, unpriced, at }. No ids in the result.
+   */
+  async accountWorth() {
+    const self = this.selfId;
+    if (!self || this.snapshot.status !== 'connected') throw new RiotError('NO_GAME', 'Not signed in yet');
+    if (this.worth && this.worth.for === self && Date.now() - this.worth.at < 10 * MIN) return this.worth.value;
+    const c = this.client;
+    const ent = await c.remote('pd', `store/v1/entitlements/${self}/${ITEM_TYPE.skin}`);
+    let prices = new Map();
+    try {
+      prices = offerPrices(await c.remote('pd', 'store/v1/offers/'));
+    } catch {
+      prices = new Map();
+    }
+    const tiers = (await this.assets.extra('skinTiers').catch(() => null)) || {};
+    const value = Object.assign(accountWorth(ownedSkins(ent), prices, (id) => tiers[id]), { at: Date.now() });
+    this.worth = { for: self, at: Date.now(), value };
+    return value;
+  }
+
+  /** Game mode (on by default): true while you are in agent select or a match. */
+  gameModeHolds() {
+    return this.gameMode !== false && (this.lastPhase === 'pregame' || this.lastPhase === 'ingame');
+  }
+
+  /** Switch Game mode on or off (from Settings / the Live match switch). */
+  setGameMode(on) {
+    this.gameMode = on !== false;
+  }
+
+  /**
+   * The lobby (menus): your queue and party, read at most every LOBBY_MS.
+   * Party members' names are shown (the game shows them to you too); levels follow
+   * each member's "hide account level" choice. No account IDs in the result.
+   */
+  async lobby() {
+    const self = this.selfId;
+    const now = Date.now();
+    if (this.lobbyCache && this.lobbyCache.for === self && now - this.lobbyCache.at < LOBBY_MS) return this.lobbyCache.value;
+    const c = this.client;
+    let party = null;
+    try {
+      const p = await c.remote('glz', `parties/v1/players/${self}`);
+      party = p && p.CurrentPartyID ? await c.remote('glz', `parties/v1/parties/${p.CurrentPartyID}`) : null;
+    } catch {
+      party = null;
+    }
+    const value = await describeLobby(party, self, async (ids) => {
+      const need = ids.filter((id) => !this.lobbyNames.has(id));
+      if (need.length) {
+        try {
+          const got = await c.remote('pd', 'name-service/v2/players', { method: 'PUT', body: need });
+          for (const n of got || []) this.lobbyNames.set(n.Subject, { name: n.GameName || '', tag: n.TagLine || '' });
+        } catch {
+          /* names are retried on the next read */
+        }
+      }
+      return this.lobbyNames;
+    });
+    this.lobbyCache = { for: self, at: now, value };
+    return value;
   }
 
   async loadLive() {
@@ -647,7 +794,13 @@ class Service extends EventEmitter {
       if (live) return live;
     }
     if (this.matchId) this.clearMatch();
-    return { phase: 'menus' };
+    let lobby = null;
+    try {
+      lobby = await this.lobby();
+    } catch {
+      lobby = null;
+    }
+    return lobby ? { phase: 'menus', lobby, queueing: lobby.queueing === true } : { phase: 'menus' };
   }
 
   async enterMatch(matchId) {
@@ -754,10 +907,7 @@ class Service extends EventEmitter {
         form: this.forms.get(p.Subject) || [],
         group: groupOf(p.Subject),
         stats: this.stats.get(p.Subject),
-        seen: !hidden && !isSelf && this.history ? this.history.summary(p.Subject, this.matchId, known && known.name, known && known.tag) : null,
         suspect: this.suspectFor(p.Subject),
-        // Profiles only ever apply to players whose names are visible, never to you.
-        ref: !hidden && !isSelf ? this.refFor(p.Subject) : null,
       };
     });
   }
@@ -789,17 +939,6 @@ class Service extends EventEmitter {
     if (!st || st.status !== 'ready') return loading(rank.games);
     const matches = typeof this.stats.matchesFor === 'function' ? this.stats.matchesFor(id) : [];
     return Object.assign({ status: 'ready' }, evaluateSuspect({ actGames: rank.games, matches, seasonId: this.seasonId }));
-  }
-
-  /** Opaque profile ref for a visible player you have met. Never the account ID. */
-  refFor(id) {
-    const h = this.history;
-    if (!h || typeof h.refFor !== 'function') return null;
-    try {
-      return h.refFor(id) || null;
-    } catch {
-      return null;
-    }
   }
 
   /**
@@ -884,27 +1023,6 @@ class Service extends EventEmitter {
       const pid = (d.partyPresenceData && d.partyPresenceData.partyId) || d.partyId;
       if (pid && typeof pid === 'string') this.partyOf.set(pr.puuid, pid);
     }
-  }
-
-  /** Remember the visible players in this match, once per match. Never you, never hidden players. */
-  recordMatch(all, described, myTeam, map) {
-    if (!this.history || this.recorded) return;
-    const rows = [];
-    all.forEach((p, i) => {
-      const d = described[i];
-      if (d.isSelf || d.hidden) return;
-      const known = this.names.get(p.Subject);
-      if (!known || !known.name) return; // name not loaded yet; try again next pass
-      rows.push({ id: p.Subject, name: known.name, tag: known.tag, side: p.TeamID === myTeam ? 'ally' : 'enemy' });
-    });
-    const visible = described.filter((d) => !d.isSelf && !d.hidden).length;
-    if (rows.length < visible) return; // wait until every visible name is in
-    this.history.recordMatch(this.matchId, map ? map.name : null, rows);
-    this.recorded = true;
-  }
-
-  search(query) {
-    return this.history ? this.history.search(query) : [];
   }
 
   /**
@@ -1055,33 +1173,13 @@ class Service extends EventEmitter {
    * More about one friend, read when you open them: rank with RR and peak (one
    * rating read, kept 2 minutes), the last 10 rating changes, last-10 stats (the
    * same card as the live match), your tags and games together from Scoutboard's
-   * own history. Only for account IDs on your friends list. No IDs in the result.
+   * Only for account IDs on your friends list. No IDs in the result.
    */
   async friendDetail(id) {
     const key = typeof id === 'string' ? id.toLowerCase() : '';
     if (!key || !this.friendIds.has(key)) throw new RiotError('NOT_FOUND', 'That friend is not on your list');
     const row = this.friendIds.get(key);
-    const out = { rank: row.rank || null, stats: null, form: [], tags: [], together: null, hasMatches: false };
-    const h = this.history;
-    try {
-      const ref = h && h.refFor(key);
-      const d = ref ? h.details(ref) : null;
-      if (d) {
-        out.tags = d.tags || [];
-        const allies = (d.shared || []).filter((m) => m.side === 'ally');
-        if (d.met) {
-          out.together = {
-            games: d.met,
-            wins: null,
-            lastAt: d.lastAt || null,
-            matches: (d.shared || []).slice(0, 10).map((m) => ({ id: m.id, at: m.at, map: m.map, sameTeam: m.side === 'ally' })),
-            sameTeam: allies.length,
-          };
-        }
-      }
-    } catch {
-      /* history is a nicety */
-    }
+    const out = { rank: row.rank || null, stats: null, form: [], hasMatches: false };
     if (this.snapshot.status !== 'connected' || !this.selfId) return out; // rank and stats need a signed-in session
     const c = this.client;
     let info = this.friendInfo.get(key);
@@ -1141,8 +1239,11 @@ class Service extends EventEmitter {
     else if (team.TeamID === 'Blue') side = 'You defend first';
     const { alert } = this.liveExtras(list.map((p, i) => ({ id: p.Subject, player: players[i], team: 'ally' })));
     this.pregameInfo = this.describeAgentSelect(matchId, map ? map.name : null, modeLabel(m.Mode, m.QueueID));
+    this.lockEndsAt = lockEndsAt(m, Date.now(), this.lockEndsAt && this.lockEndsAt.match === matchId ? this.lockEndsAt.at : null);
+    this.lockEndsAt = this.lockEndsAt ? { match: matchId, at: this.lockEndsAt } : null;
     return {
       phase: 'pregame',
+      lockEndsAt: this.lockEndsAt ? this.lockEndsAt.at : null,
       matchKey: this.matchKey(),
       map: map ? map.name : null,
       mode: modeLabel(m.Mode, m.QueueID),
@@ -1174,7 +1275,6 @@ class Service extends EventEmitter {
       return Object.assign(base, { teams: [{ key: 'all', title: 'Players', players }] }, extras);
     }
     const described = await this.describePlayers(all, { pregame: false });
-    this.recordMatch(all, described, me.TeamID, map);
     const ally = [];
     const enemy = [];
     all.forEach((p, i) => (p.TeamID === me.TeamID ? ally : enemy).push(described[i]));
@@ -1190,4 +1290,4 @@ class Service extends EventEmitter {
   }
 }
 
-module.exports = { Service, rankFromMmr, peakFromMmr, modeLabel, parsePenalties, parseQueueDelays, fingerprint, DELAYS };
+module.exports = { Service, rankFromMmr, peakFromMmr, modeLabel, describeLobby, lockEndsAt, queueName, parsePenalties, parseQueueDelays, fingerprint, DELAYS };

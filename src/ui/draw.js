@@ -165,14 +165,21 @@
         const v = num(it.v);
         const text = cleanText(it.text);
         if (u === null || v === null || !text) return null;
-        return { id, type: 'text', color: color(it.color), u, v, text };
+        const out = { id, type: 'text', color: color(it.color), u, v, text };
+        // An optional box (display fractions of the map, so it stays upright when the map turns).
+        const w = num(it.w, 0.04, 0.9);
+        const hh = num(it.h, 0.03, 0.9);
+        if (w !== null && hh !== null) Object.assign(out, { w, h: hh });
+        return out;
       }
       case 'agent': {
         const u = num(it.u);
         const v = num(it.v);
         const agentId = uuid(it.agentId);
         if (u === null || v === null || !agentId) return null;
-        return { id, type: 'agent', agentId, team: team(it.team), u, v };
+        const out = { id, type: 'agent', agentId, team: team(it.team), u, v };
+        if (it.dead === true) out.dead = true; // shown as an X (a player who died, from a replay)
+        return out;
       }
       case 'ability': {
         const u = num(it.u);
@@ -180,7 +187,10 @@
         const agentId = uuid(it.agentId);
         const slot = SLOT_KEYS.includes(it.slot) ? it.slot : null;
         if (u === null || v === null || !agentId || !slot) return null;
-        return { id, type: 'ability', agentId, slot, team: team(it.team), u, v };
+        const out = { id, type: 'ability', agentId, slot, team: team(it.team), u, v };
+        // Direction of a wall, cone or line (degrees clockwise from north on the map).
+        if (typeof it.ang === 'number' && Number.isFinite(it.ang)) out.ang = Math.round((((it.ang % 360) + 360) % 360) * 10) / 10;
+        return out;
       }
       default: {
         if (opts && typeof opts.keep === 'function') {
@@ -315,7 +325,70 @@
     return (parts.length > 1 ? parts[0][0] + parts[1][0] : s.slice(0, 2)).toUpperCase();
   }
 
-  const pure = { SIZE, COLORS, WIDTHS, TEAM, TOOLS, TOOL_NAMES, SLOT_KEYS, MAX_ITEMS, uid, sanitizeItem, sanitizeItems, simplify, translateItem, anchorOf, history, initials, team, turns, toView, fromView };
+  // ---------- Ability shapes (sizes in metres; public wiki values, rounded) ----------
+  // circle: radius · wall: length (a line from the cast point) · cone: length and width in degrees ·
+  // line: length and width (a strip from the cast point). Directional shapes can be turned.
+  const ABILITY_SHAPES = Object.freeze({
+    'sky smoke': { kind: 'circle', m: 4.1, smoke: true },
+    'dark cover': { kind: 'circle', m: 4.1, smoke: true },
+    nebula: { kind: 'circle', m: 4.75, smoke: true },
+    'poison cloud': { kind: 'circle', m: 4.5, smoke: true },
+    cove: { kind: 'circle', m: 4.5, smoke: true },
+    ruse: { kind: 'circle', m: 4.1, smoke: true },
+    cloudburst: { kind: 'circle', m: 3.35, smoke: true },
+    'cyber cage': { kind: 'circle', m: 3.6, smoke: true },
+    'gravity well': { kind: 'circle', m: 4.75 },
+    'nova pulse': { kind: 'circle', m: 4.75 },
+    'orbital strike': { kind: 'circle', m: 9.5 },
+    lockdown: { kind: 'circle', m: 32.5 },
+    incendiary: { kind: 'circle', m: 4.5 },
+    'hot hands': { kind: 'circle', m: 4.5 },
+    'frag/ment': { kind: 'circle', m: 4.5 },
+    'paint shells': { kind: 'circle', m: 4.5 },
+    nanoswarm: { kind: 'circle', m: 4.5 },
+    'snake bite': { kind: 'circle', m: 4.5 },
+    'mosh pit': { kind: 'circle', m: 5.5 },
+    aftershock: { kind: 'circle', m: 3 },
+    'slow orb': { kind: 'circle', m: 7 },
+    'sonic sensor': { kind: 'circle', m: 6.5 },
+    gravnet: { kind: 'circle', m: 6.5 },
+    "viper's pit": { kind: 'circle', m: 15, smoke: true },
+    'null/cmd': { kind: 'circle', m: 42.5 },
+    'toxic screen': { kind: 'wall', m: 50 },
+    'high tide': { kind: 'wall', m: 30 },
+    blaze: { kind: 'wall', m: 18 },
+    'fast lane': { kind: 'line', m: 50, w: 4 },
+    'barrier orb': { kind: 'wall', m: 5.5, across: true },
+    contingency: { kind: 'wall', m: 15, across: true },
+    trapwire: { kind: 'wall', m: 8, across: true },
+    paranoia: { kind: 'line', m: 40, w: 6 },
+    'fault line': { kind: 'line', m: 18, w: 6 },
+    "hunter's fury": { kind: 'line', m: 66, w: 2 },
+    nightfall: { kind: 'line', m: 40, w: 20 },
+    annihilation: { kind: 'line', m: 40, w: 3 },
+    'rolling thunder': { kind: 'cone', m: 18, deg: 60 },
+  });
+  /** The shape for an ability name, or null. */
+  function abilityShape(name) {
+    return (typeof name === 'string' && ABILITY_SHAPES[name.trim().toLowerCase()]) || null;
+  }
+  const isTurnable = (sh) => !!sh && sh.kind !== 'circle';
+
+  /** Text split into lines of at most `per` characters (words kept whole where they fit). */
+  function wrapLines(text, per) {
+    const out = [];
+    for (const word of String(text).split(/\s+/)) {
+      if (!word) continue;
+      const last = out.length ? out[out.length - 1] : null;
+      if (last !== null && (last + ' ' + word).length <= per) out[out.length - 1] = last + ' ' + word;
+      else {
+        for (let i = 0; i < word.length; i += per) out.push(word.slice(i, i + per));
+      }
+    }
+    return out.length ? out : [''];
+  }
+
+  const pure = { SIZE, COLORS, WIDTHS, TEAM, TOOLS, TOOL_NAMES, SLOT_KEYS, MAX_ITEMS, uid, sanitizeItem, sanitizeItems, simplify, translateItem, anchorOf, history, initials, team, turns, toView, fromView, ABILITY_SHAPES, abilityShape, isTurnable, wrapLines };
 
   if (typeof document === 'undefined') {
     if (typeof module === 'object' && module.exports) module.exports = pure;
@@ -392,6 +465,46 @@
    * Draw one item as SVG (a <g data-sd-id>). ctx: { flip, lookup, clipId, editable, selected, renderItem }.
    * Every look is set with attributes, so the SVG also exports to PNG without CSS.
    */
+  /** A point `m` metres from an item in its direction (map units → display via P). */
+  function along(it, metres, mpu, P, sideMetres) {
+    const a = (((it.ang || 0) % 360) * Math.PI) / 180;
+    const du = Math.sin(a) * metres * mpu + Math.cos(a) * (sideMetres || 0) * mpu;
+    const dv = -Math.cos(a) * metres * mpu + Math.sin(a) * (sideMetres || 0) * mpu;
+    return P(it.u + du, it.v + dv);
+  }
+  function endPoint(sh, it, mpu, P) {
+    const reach = sh.across ? Math.max(sh.m / 2 + 2, 4) : sh.m;
+    return along(it, sh.kind === 'wall' && sh.across ? 3 : reach, mpu, P);
+  }
+  /** The SVG for an ability's area: circle, wall, cone or strip. */
+  function shapeNode(sh, it, mpu, P, ring) {
+    const fill = sh.smoke ? '#c9c4d6' : ring;
+    const common = { fill, 'fill-opacity': sh.smoke ? 0.3 : 0.16, stroke: ring, 'stroke-width': 3, 'stroke-opacity': 0.85, 'pointer-events': 'none', class: 'sd-shape' };
+    const [cx, cy] = P(it.u, it.v);
+    if (sh.kind === 'circle') {
+      const [ex] = P(it.u + sh.m * mpu, it.v);
+      const [ex2, ey2] = P(it.u, it.v + sh.m * mpu);
+      const r = Math.max(Math.abs(ex - cx), Math.hypot(ex2 - cx, ey2 - cy));
+      return el('circle', Object.assign({ cx, cy, r: +r.toFixed(1) }, common));
+    }
+    if (sh.kind === 'wall') {
+      const [ax, ay] = sh.across ? along(it, 0, mpu, P, -sh.m / 2) : [cx, cy];
+      const [bx, by] = sh.across ? along(it, 0, mpu, P, sh.m / 2) : along(it, sh.m, mpu, P);
+      return el('line', { x1: +ax.toFixed(1), y1: +ay.toFixed(1), x2: +bx.toFixed(1), y2: +by.toFixed(1), stroke: ring, 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-opacity': 0.8, 'pointer-events': 'none', class: 'sd-shape' });
+    }
+    if (sh.kind === 'line') {
+      const pts = [along(it, 0, mpu, P, -sh.w / 2), along(it, sh.m, mpu, P, -sh.w / 2), along(it, sh.m, mpu, P, sh.w / 2), along(it, 0, mpu, P, sh.w / 2)];
+      return el('polygon', Object.assign({ points: pts.map((p) => p.map((n) => n.toFixed(1)).join(',')).join(' ') }, common));
+    }
+    if (sh.kind === 'cone') {
+      const half = Math.tan(((sh.deg / 2) * Math.PI) / 180) * sh.m;
+      const [lx, ly] = along(it, sh.m, mpu, P, -half);
+      const [rx, ry] = along(it, sh.m, mpu, P, half);
+      return el('polygon', Object.assign({ points: `${cx},${cy} ${lx.toFixed(1)},${ly.toFixed(1)} ${rx.toFixed(1)},${ry.toFixed(1)}` }, common));
+    }
+    return null;
+  }
+
   function drawItem(it, ctx) {
     const k = turns(ctx);
     const P = (u, v) => {
@@ -444,6 +557,30 @@
       }
       case 'text': {
         const [tx, ty] = P(it.u, it.v);
+        if (it.w && it.h) {
+          const bw = it.w * SIZE;
+          const bh = it.h * SIZE;
+          const fs = 22;
+          const per = Math.max(3, Math.floor((bw - 18) / (fs * 0.56)));
+          const maxLines = Math.max(1, Math.floor((bh - 10) / (fs * 1.2)));
+          let lines = wrapLines(it.text, per);
+          if (lines.length > maxLines) lines = lines.slice(0, maxLines).map((l, i) => (i === maxLines - 1 ? l.slice(0, Math.max(1, per - 1)) + '…' : l));
+          const box = el('rect', { x: +(tx - bw / 2).toFixed(1), y: +(ty - bh / 2).toFixed(1), width: +bw.toFixed(1), height: +bh.toFixed(1), rx: 8, fill: '#0b0a0d', 'fill-opacity': 0.55, stroke: it.color, 'stroke-width': 2, 'stroke-opacity': 0.8 });
+          g.append(box);
+          const t = el('text', { x: tx, y: +(ty - ((lines.length - 1) * fs * 1.2) / 2).toFixed(1), fill: it.color, 'font-size': fs, 'font-weight': 700, 'font-family': 'Inter, Segoe UI, system-ui, sans-serif', 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+          lines.forEach((l, i) => {
+            const span = el('tspan', { x: tx, dy: i ? +(fs * 1.2).toFixed(1) : 0 });
+            span.textContent = l;
+            t.append(span);
+          });
+          g.append(t);
+          hit(box);
+          if (ctx.selected && ctx.editable) {
+            g.append(el('rect', { x: +(tx - bw / 2 - 5).toFixed(1), y: +(ty - bh / 2 - 5).toFixed(1), width: +(bw + 10).toFixed(1), height: +(bh + 10).toFixed(1), rx: 10, fill: 'none', stroke: '#ffffff', 'stroke-width': 2, 'stroke-dasharray': '7 6', 'data-sd-noexport': '' }));
+            g.append(el('rect', { x: +(tx + bw / 2 - 9).toFixed(1), y: +(ty + bh / 2 - 9).toFixed(1), width: 18, height: 18, rx: 4, fill: '#ffffff', stroke: '#0b0a0d', 'stroke-width': 2, class: 'sd-handle sd-handle-resize', 'data-sd-handle': 'resize', 'data-sd-noexport': '' }));
+          }
+          break;
+        }
         const t = el('text', {
           x: tx,
           y: ty,
@@ -471,6 +608,20 @@
         const isAgent = it.type === 'agent';
         const r = isAgent ? AGENT_R : ABILITY_R;
         const inner = el('g', { class: 'sd-marker' });
+        if (!isAgent) {
+          const abName = info && Array.isArray(info.abilities) ? (info.abilities.find((a) => a && a.key === it.slot) || {}).name : null;
+          const sh = abilityShape(abName);
+          const mpu = typeof ctx.mpu === 'number' && ctx.mpu > 0 ? ctx.mpu : 0.007; // map units per metre (about 1/140 of a map)
+          if (sh) {
+            const shape = shapeNode(sh, it, mpu, P, ring);
+            if (shape) g.append(shape);
+            if (ctx.selected && ctx.editable && isTurnable(sh)) {
+              const [hx, hy] = endPoint(sh, it, mpu, P);
+              g.append(el('line', { x1: cx, y1: cy, x2: hx, y2: hy, stroke: '#ffffff', 'stroke-width': 2, 'stroke-dasharray': '5 6', 'data-sd-noexport': '' }));
+              g.append(el('circle', { cx: hx, cy: hy, r: 11, fill: '#ffffff', stroke: '#0b0a0d', 'stroke-width': 2, class: 'sd-handle sd-handle-rotate', 'data-sd-handle': 'rotate', 'data-sd-noexport': '' }));
+            }
+          }
+        }
         if (ctx.selected) inner.append(el('circle', { cx, cy, r: r + 10, fill: 'none', stroke: '#ffffff', 'stroke-width': 3, 'stroke-dasharray': '7 6', 'data-sd-noexport': '' }));
         inner.append(el('circle', { cx, cy, r: r + 2, fill: isAgent ? (info && info.color) || '#2a2630' : '#141217', stroke: ring, 'stroke-width': isAgent ? 6 : 4 }));
         let label;
@@ -499,8 +650,13 @@
             inner.append(img);
           }
         }
+        if (isAgent && it.dead) {
+          inner.setAttribute('opacity', '0.55');
+          const d = r * 0.8;
+          inner.append(el('path', { d: `M${cx - d} ${cy - d}L${cx + d} ${cy + d}M${cx + d} ${cy - d}L${cx - d} ${cy + d}`, stroke: '#ff4d5e', 'stroke-width': 7, 'stroke-linecap': 'round', fill: 'none' }));
+        }
         const title = el('title');
-        title.textContent = isAgent ? `${info ? info.name : 'Agent'} · ${it.team === 'enemy' ? 'enemy' : 'your team'}` : `${info ? info.name + ' · ' : ''}${(info && Array.isArray(info.abilities) && (info.abilities.find((a) => a && a.key === it.slot) || {}).name) || it.slot}`;
+        title.textContent = (isAgent && it.dead ? 'Dead · ' : '') + (isAgent ? `${info ? info.name : 'Agent'} · ${it.team === 'enemy' ? 'enemy' : 'your team'}` : `${info ? info.name + ' · ' : ''}${(info && Array.isArray(info.abilities) && (info.abilities.find((a) => a && a.key === it.slot) || {}).name) || it.slot}`);
         inner.append(title);
         g.append(inner);
         break;
@@ -567,7 +723,8 @@
     }
 
     function render() {
-      const ctx = { rot: state.turns * 90, lookup: opts.lookup, clipId, editable: state.editable, renderItem: opts.renderItem };
+      const mpu = typeof opts.scale === 'function' ? opts.scale() : opts.scale;
+      const ctx = { rot: state.turns * 90, lookup: opts.lookup, clipId, editable: state.editable, renderItem: opts.renderItem, mpu };
       const nodes = [];
       for (const it of state.items) {
         const n = drawItem(it, Object.assign({}, ctx, { selected: state.selected === it.id }));
@@ -619,7 +776,7 @@
     // ----- text box (an HTML input over the map, never a browser prompt) -----
     function closeText(commit) {
       if (!textBox) return;
-      const { input, at, editId } = textBox;
+      const { input, at, editId, box: tbox } = textBox;
       textBox = null;
       const text = cleanText(input.value);
       input.remove();
@@ -639,12 +796,12 @@
         return;
       }
       if (!text) return;
-      const item = { id: uid(), type: 'text', color: state.color, u: at.u, v: at.v, text };
+      const item = Object.assign({ id: uid(), type: 'text', color: state.color, u: at.u, v: at.v, text }, tbox ? { w: tbox.w, h: tbox.h } : {});
       state.items.push(item);
       render();
       emit('add', [item.id]);
     }
-    function openText(at, clientX, clientY, existing) {
+    function openText(at, clientX, clientY, existing, tbox) {
       closeText(true);
       const box = svg.parentElement;
       if (!box) return;
@@ -670,7 +827,7 @@
       });
       input.addEventListener('blur', () => closeText(true));
       box.append(input);
-      textBox = { input, at, editId: existing ? existing.id : null };
+      textBox = { input, at, editId: existing ? existing.id : null, box: tbox || null };
       // focus after the pointer events of this click have finished
       setTimeout(() => input.isConnected && input.focus(), 0);
     }
@@ -682,6 +839,19 @@
       if (!p) return;
       let tool = state.tool;
       if (tool === 'none') return;
+      // Handles of the selected item: turn an ability, resize a text box.
+      const handle = e.target && e.target.closest ? e.target.closest('[data-sd-handle]') : null;
+      if (handle && state.selected && find(state.selected)) {
+        e.preventDefault();
+        e.stopPropagation();
+        gesture = { kind: handle.getAttribute('data-sd-handle') === 'rotate' ? 'rotate' : 'resize', id: state.selected, changed: false };
+        try {
+          svg.setPointerCapture(e.pointerId);
+        } catch {
+          /* fine */
+        }
+        return;
+      }
       // An agent or ability under the pointer is picked up whatever drawing tool is on
       // (nobody starts a line on a marker on purpose); the eraser still erases it.
       if (dragMarkers && tool !== 'move' && tool !== 'eraser') {
@@ -705,9 +875,15 @@
       } else if (tool === 'text') {
         e.preventDefault();
         const it = itemAt(e);
-        if (it && it.type === 'text') openText({ u: it.u, v: it.v }, e.clientX, e.clientY, it);
-        else openText(clamp01(p), e.clientX, e.clientY, null);
-        return;
+        if (it && it.type === 'text') {
+          openText({ u: it.u, v: it.v }, e.clientX, e.clientY, it);
+          return;
+        }
+        // Drag to size a text box; a plain click makes a box of the usual size.
+        const q = clamp01(p);
+        const [x, y] = disp(q.u, q.v);
+        gesture = { kind: 'textbox', start: q, x0: x, y0: y, sx: e.clientX, sy: e.clientY, last: { x, y }, node: el('rect', { x, y, width: 0, height: 0, rx: 8, fill: state.color, 'fill-opacity': 0.12, stroke: state.color, 'stroke-width': 2, 'stroke-dasharray': '6 5' }) };
+        draft.append(gesture.node);
       } else {
         e.preventDefault();
         const q = clamp01(p);
@@ -740,6 +916,30 @@
       if (gesture.kind === 'erase') return eraseAt(e.clientX, e.clientY);
       const p = point(e.clientX, e.clientY);
       if (!p) return;
+      if (gesture.kind === 'rotate' || gesture.kind === 'resize') {
+        const it = find(gesture.id);
+        if (!it) return;
+        if (gesture.kind === 'rotate') {
+          it.ang = Math.round((((Math.atan2(p.u - it.u, -(p.v - it.v)) * 180) / Math.PI + 360) % 360) * 10) / 10;
+        } else {
+          const [cx, cy] = disp(it.u, it.v);
+          const [px, py] = disp(p.u, p.v);
+          it.w = r4(Math.min(0.9, Math.max(0.04, (2 * Math.abs(px - cx)) / SIZE)));
+          it.h = r4(Math.min(0.9, Math.max(0.03, (2 * Math.abs(py - cy)) / SIZE)));
+        }
+        gesture.changed = true;
+        render();
+        return;
+      }
+      if (gesture.kind === 'textbox') {
+        const [x, y] = disp(p.u, p.v);
+        gesture.last = { x, y };
+        gesture.node.setAttribute('x', Math.min(x, gesture.x0).toFixed(1));
+        gesture.node.setAttribute('y', Math.min(y, gesture.y0).toFixed(1));
+        gesture.node.setAttribute('width', Math.abs(x - gesture.x0).toFixed(1));
+        gesture.node.setAttribute('height', Math.abs(y - gesture.y0).toFixed(1));
+        return;
+      }
       if (gesture.kind === 'move') {
         if (!gesture.moved && Math.hypot(e.clientX - gesture.sx, e.clientY - gesture.sy) < 4) return;
         gesture.moved = true;
@@ -779,6 +979,19 @@
       draft.replaceChildren();
       if (gs.kind === 'erase') {
         if (gs.removed.length) emit('remove', gs.removed);
+        return;
+      }
+      if (gs.kind === 'rotate' || gs.kind === 'resize') {
+        if (gs.changed) emit('edit', [gs.id]);
+        return;
+      }
+      if (gs.kind === 'textbox') {
+        const { x0, y0, last } = gs;
+        const bw = Math.abs(last.x - x0) / SIZE;
+        const bh = Math.abs(last.y - y0) / SIZE;
+        const big = bw > 0.04 && bh > 0.03;
+        const c = big ? point(gs.sx + (e.clientX - gs.sx) / 2, gs.sy + (e.clientY - gs.sy) / 2) : gs.start;
+        openText(clamp01(c || gs.start), e.clientX, e.clientY, null, big ? { w: r4(Math.min(0.9, bw)), h: r4(Math.min(0.9, bh)) } : { w: 0.2, h: 0.07 });
         return;
       }
       if (gs.kind === 'move') {

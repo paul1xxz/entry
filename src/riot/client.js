@@ -72,6 +72,10 @@ const ALLOWED = [
   ['pd', 'GET', new RegExp(`^match-history/v1/history/${ID}$`)],
   ['pd', 'GET', new RegExp(`^match-details/v1/matches/${ID}$`)],
   ['pd', 'POST', new RegExp(`^store/v3/storefront/${ID}$`)],
+  // 0.7.0, all reads: wallet balances, owned skins (for the account-worth estimate) and the store's price list.
+  ['pd', 'GET', new RegExp(`^store/v1/wallet/${ID}$`)],
+  ['pd', 'GET', new RegExp(`^store/v1/entitlements/${ID}/e7c63390-eda7-46e0-bb7a-a6abdacd2433$`)],
+  ['pd', 'GET', /^store\/v1\/offers\/?$/],
   ['pd', 'PUT', /^name-service\/v2\/players$/],
   ['pd', 'GET', /^restrictions\/v3\/penalties$/],
   ['shared', 'GET', /^content-service\/v3\/content$/],

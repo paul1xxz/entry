@@ -395,8 +395,15 @@ try {
     const r0 = rp.rounds[0];
     const frame = R.frameAt(r0, refs, 30000); // p2 is dead by now
     const out = R.boardPayload(rp, r0, frame, { mapId: CATALOG_MAP.id, moved: { p1: { u: 0.25, v: 0.75 } }, drawing: [{ id: 'x' }] });
-    assert.deepEqual([out.mapId, out.side, out.agents.length], [CATALOG_MAP.id, 'attack', 3]);
-    assert.deepEqual(out.agents.map((a) => a.team), ['ally', 'ally', 'enemy']);
+    assert.deepEqual([out.mapId, out.side, out.agents.length], [CATALOG_MAP.id, 'attack', 4]);
+    assert.deepEqual(out.agents.map((a) => a.team), ['ally', 'ally', 'enemy', 'enemy']);
+    assert.deepEqual(out.agents.map((a) => a.dead === true), [false, false, true, false], 'the dead player comes as an X');
+    assert.equal(out.timeline, null, 'no timeline unless asked');
+    const withTl = R.boardPayload(rp, r0, frame, { refs, t: 30000, sample: (t) => R.frameAt(r0, refs, t) });
+    assert.equal(withTl.timeline.tracks.length, rp.players.filter((p) => p.agentId).length);
+    assert.equal(withTl.timeline.tracks[0].pts.length, 3 * (Math.floor(r0.duration / withTl.timeline.stepMs) + 1));
+    assert.equal(withTl.timeline.t, 30000);
+    assert.ok(!/"p\d"/.test(JSON.stringify(withTl)));
     assert.deepEqual([out.agents[1].u, out.agents[1].v], [0.25, 0.75]);
     assert.deepEqual(Object.keys(out.agents[0]).sort(), ['agentId', 'team', 'u', 'v']);
     const text = JSON.stringify(out);

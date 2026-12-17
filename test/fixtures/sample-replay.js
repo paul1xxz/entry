@@ -386,7 +386,7 @@ function build() {
       characterId: AGENTS[agent][0],
       competitiveTier: tier,
       isObserver: false,
-      stats: { score: killsOf(subject) * 200 + 1500, roundsPlayed: SCRIPT.length, kills: killsOf(subject), deaths: deathsOf(subject), assists: 3 },
+      stats: { score: killsOf(subject) * 200 + 1500, roundsPlayed: SCRIPT.length, kills: killsOf(subject), deaths: deathsOf(subject), assists: 3, abilityCasts: { grenadeCasts: 3 + (killsOf(subject) % 4), ability1Casts: 6 + (deathsOf(subject) % 5), ability2Casts: 9, ultimateCasts: killsOf(subject) > 3 ? 2 : 1 } },
     })),
     teams: [
       { teamId: 'Red', won: redWins > SCRIPT.length - redWins, roundsPlayed: SCRIPT.length, roundsWon: redWins, numPoints: redWins },

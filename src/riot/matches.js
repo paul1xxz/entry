@@ -289,7 +289,7 @@ function summarizeScoreboard(raw, selfId, assets, namesInMatch, opts = {}) {
     id: String(mi.matchId || ''),
     at: typeof mi.gameStartMillis === 'number' ? mi.gameStartMillis : null,
     map: mapName(assets, mi.mapId),
-    mode: modeLabel(mi.gameMode, mi.queueID),
+    mode: mi.provisioningFlowID === 'CustomGame' ? 'Custom' : modeLabel(mi.gameMode, mi.queueID),
     durationMs: typeof mi.gameLengthMillis === 'number' ? mi.gameLengthMillis : null,
     server: serverName(mi.gamePodId),
     remake: isRemake(raw),
@@ -360,7 +360,7 @@ function listItem(raw, selfId, assets, fallbackId) {
     id: String(mi.matchId || fallbackId || ''),
     at: typeof mi.gameStartMillis === 'number' ? mi.gameStartMillis : null,
     map: mapName(assets, mi.mapId),
-    mode: modeLabel(mi.gameMode, mi.queueID),
+    mode: mi.provisioningFlowID === 'CustomGame' ? 'Custom' : modeLabel(mi.gameMode, mi.queueID),
     agent: agentOf(assets, a.me.characterId),
     result: a.result,
     score: a.score,
@@ -381,14 +381,12 @@ class MatchBrowser {
    * @param {object} opts
    * @param {import('./client').RiotClient} opts.client
    * @param {import('./assets').Assets} opts.assets
-   * @param {{ namesInMatch(id: string): Map }} [opts.history]
    * @param {number} [opts.pageSize]
    * @param {number} [opts.delayMs]
    */
-  constructor({ client, assets, history = null, pageSize = PAGE_SIZE, delayMs = DELAY_MS }) {
+  constructor({ client, assets, pageSize = PAGE_SIZE, delayMs = DELAY_MS }) {
     this.client = client;
     this.assets = assets;
-    this.history = history;
     this.pageSize = Math.max(1, Math.min(MAX_PER_REQUEST, Math.floor(pageSize) || PAGE_SIZE));
     this.delayMs = delayMs;
     this.cache = new Map(); // matchId -> slimmed details, oldest first
@@ -481,16 +479,8 @@ class MatchBrowser {
     return raw;
   }
 
-  /** Players Scoutboard saw with a visible name in this match (Map, main process only). */
-  namesFor(id) {
-    if (this.history && typeof this.history.namesInMatch === 'function') {
-      try {
-        const got = this.history.namesInMatch(id);
-        if (got instanceof Map) return got;
-      } catch {
-        /* no saved names: everyone but you and your party stays hidden */
-      }
-    }
+  /** Names other than yours and your party's are not kept (remembered players were removed in 0.7.0). */
+  namesFor() {
     return new Map();
   }
 

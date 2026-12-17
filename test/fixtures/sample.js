@@ -331,10 +331,7 @@ const ally = withSuspect(
   withStats([
     player('PaperLantern', 'moth', 'Sova', 142, rank(14, 47, 31, 58, 16), [-15, 0, 16, 24, -12, -17, 19, 22, -14, 18], { isSelf: true, group: mine }), // the same games as your sample ranked history
     player('quietmango', '0421', 'Omen', 97, rank(13, 82, 24, 41, 14), [-16, 20, 18, -14, 23, 19, 21, -15, 22, 17], { inParty: true, group: mine, ref: 'demo-ref-4' }),
-    player('Brackish', 'tide', 'Jett', 211, rank(15, 12, 40, 77, 19), [21, 18, -17, 22, 19, -18, -16, 20, -13, -19], {
-      ref: 'demo-ref-1',
-      seen: { met: 3, ally: 2, enemy: 1, lastAt: started - 30 * HOUR, was: ['saltmarsh#tide'] },
-    }),
+    player('Brackish', 'tide', 'Jett', 211, rank(15, 12, 40, 77, 19), [21, 18, -17, 22, 19, -18, -16, 20, -13, -19], {}),
     player('Killjoy', '', 'Killjoy', null, rank(14, 66, 19, 36, 15), [-17, 20, 22, -15, 19, 16, -12, 23, 18, 0], { hidden: true }),
     player('ovenmitt', 'NA1', 'Sage', 63, rank(12, 91, 12, 27, 12), [18, -19, 22, -17, -13, -20, 17, -14, -16, 21], { ref: 'demo-ref-3', suspectLoading: true }),
   ])
@@ -343,7 +340,7 @@ const ally = withSuspect(
 const enemy = withSuspect(
   withStats([
     player('Tessellate', 'hex', 'Reyna', 188, rank(15, 54, 44, 80, 22), [23, -14, 21, 25, 18, 22, 19, 24, -11, 20], { group: groupA, ref: 'demo-ref-5' }),
-    player('noodlearm', '7777', 'Cypher', 120, rank(14, 20, 28, 55, 15), [-15, 20, 22, -16, 24, 18, 21, 17, -13, 19], { group: groupA, ref: 'demo-ref-2', seen: { met: 1, ally: 0, enemy: 1, lastAt: started - 74 * HOUR, was: [] } }),
+    player('noodlearm', '7777', 'Cypher', 120, rank(14, 20, 28, 55, 15), [-15, 20, 22, -16, 24, 18, 21, 17, -13, 19], { group: groupA, ref: 'demo-ref-2' }),
     // a hidden player far below their rank in all 6 ranked games they have this act:
     // K/D 0.62, 2 of 6 won (33%), ADR 98. (The four oldest rating changes are from the act before.)
     player('Raze', '', 'Raze', null, rank(16, 8, 2, 6, 18), [22, 19, -14, 20, -16, -18, 21, -15, -19, 17], {
@@ -414,13 +411,36 @@ const store = {
     { name: 'Slate Guardian (sample)', icon: null, price: 969, was: 1275, off: 24 },
   ],
   nightEndsAt: started + 86 * HOUR,
+  wallet: { vp: 1240, kc: 8650, rad: 35 },
+  accessories: {
+    endsAt: started + 4 * 24 * HOUR + 3 * HOUR,
+    items: [
+      { name: 'Lucky Paw Buddy (sample)', icon: null, kind: 'buddy', price: 2000 },
+      { name: 'Night Shift Card (sample)', icon: null, kind: 'card', price: 2500 },
+      { name: 'Paper Crane Spray (sample)', icon: null, kind: 'spray', price: 2500 },
+      { name: '“Tea Break” Title (sample)', icon: null, kind: 'title', price: 1500 },
+    ],
+  },
   updatedAt: started,
 };
 
 const lives = {
-  menus: { phase: 'menus', alert: null },
+  menus: {
+    phase: 'menus',
+    alert: null,
+    lobby: {
+      queue: 'Competitive',
+      queueing: false,
+      members: [
+        { name: 'PaperLantern', tag: 'moth', level: 142, rank: { tier: 14 }, isSelf: true, owner: true },
+        { name: 'quietmango', tag: '0421', level: 97, rank: { tier: 13 }, isSelf: false, owner: false },
+        { name: 'Party member', tag: '', level: null, rank: { tier: 15 }, isSelf: false, owner: false },
+      ],
+    },
+  },
   pregame: {
     phase: 'pregame',
+    lockEndsAt: Date.now() + 74 * 1000,
     matchKey: 'm-demo-1',
     map: 'Ascent',
     mode: 'Competitive',

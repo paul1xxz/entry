@@ -447,16 +447,18 @@
     return x;
   }
 
-  /** Starting points. Codes are written the way toCode writes them, so they round-trip. */
+  /** Popular pro crosshairs. Codes are the players' published VALORANT profile codes, as listed on
+   * prosettings.net/blog/best-valorant-crosshair-codes and dotesports.com (Sinatraa), checked Dec 2026.
+   * Each parses with no warnings; a few carry keys the game ignores, so toCode may write them shorter. */
   const PRESETS = [
-    { id: 'dot', name: 'Dot', code: '0;P;c;5;h;0;d;1;z;3;0b;0;1b;0' },
-    { id: 'small', name: 'Small cross', code: '0;P;c;5;h;0;0l;3;0o;2;0a;1;1b;0' },
-    { id: 'classic', name: 'Classic', code: '0' },
-    { id: 'crossdot', name: 'Cross + dot', code: '0;P;c;1;h;0;d;1;0l;4;0o;2;0a;1;1b;0' },
-    { id: 'thin', name: 'Thin plus', code: '0;P;c;4;o;1;0t;1;0l;4;0o;1;0a;1;1b;0' },
-    { id: 'big', name: 'Big and clear', code: '0;P;c;1;o;1;0t;3;0l;7;0o;4;0a;1;1b;0' },
-    { id: 'protight', name: 'Pro-style tight', code: '0;P;c;5;h;0;f;0;0l;4;0o;2;0a;1;0f;0;1b;0' },
-    { id: 'pronogap', name: 'Pro-style no gap', code: '0;P;c;7;o;1;f;0;0t;1;0l;3;0o;0;0a;1;0f;0;1b;0' },
+    { id: 'tenz', name: 'Tenz', note: 'The 1-4-2-2 cyan cross', code: '0;P;c;5;h;0;0l;4;0o;2;0a;1;1b;0' },
+    { id: 'sinatraa', name: 'Sinatraa', note: 'Cyan cross with full outlines and short outer lines', code: '0;s;1;P;c;5;o;1;0t;1;0l;3;0a;1;0f;0;1t;0;1l;1;1o;1;1a;1;1m;0;1f;0' },
+    { id: 'scream', name: 'ScreaM', note: 'Big outlined cyan dot', code: '0;s;1;P;c;5;o;1;d;1;z;3;f;0;0t;6;0l;0;0a;1;0f;0;1b;0;S;c;6;s;0.949;o;1' },
+    { id: 'aspas', name: 'aspas', note: 'Cyan cross, no gap, outlined', code: '0;s;1;P;c;5;o;1;0l;4;0v;3;0g;1;0o;0;0a;1;0f;0;1b;0;S;c;0;s;1.2;o;1' },
+    { id: 'demon1', name: 'Demon1', note: 'Plain white dot', code: '0;s;1;P;o;1;d;1;m;1;0b;0;1b;0' },
+    { id: 'chronicle', name: 'Chronicle', note: 'Small outlined cross', code: '0;P;c;7;o;1;f;0;0t;1;0l;3;0v;3;0g;1;0o;2;0a;1;0f;0;1b;0' },
+    { id: 'jinggg', name: 'Jinggg', note: 'Cyan no-gap cross', code: '0;s;1;P;c;5;u;000000FF;h;0;0l;4;0v;4;0o;0;0a;1;0f;0;1b;0;S;c;5;t;000000FF;s;0;o;1' },
+    { id: 'derke', name: 'Derke', note: 'Dot with long inner lines and dynamic outer lines', code: '0;P;c;8;b;1;t;1;o;1;z;2;a;1;0t;2;0l;6;0v;6;0o;3;0a;0.8;0s;1;0e;1;1t;2;1l;2;1v;2;1o;10;1a;0.35;1s;1;1e;1;u;FFFFFF;d;1;h;1;0g;0;1g;0;0f;0;1f;1;0m;0;1m;1;0b;0;1b;0;m;0' },
   ];
 
   /** Saved list (pure): newest first, unique names (case-insensitive), at most 40. */
@@ -492,15 +494,17 @@
   }
 
   // Real map pictures from valorant-api.com (URLs checked against https://valorant-api.com/v1/maps,
-  // Dec 2026). If one can't be loaded, it is left out and the drawn scenes are used.
+  // Dec 2026). A picture that can't be loaded is left out; if none load, a plain neutral background.
   const MAP_BASE = 'https://media.valorant-api.com/maps/';
   const SCENES = [
     { id: 'ascent', name: 'Ascent', img: MAP_BASE + '7eaecc1b-4337-bbf6-6ab9-04b8f06b3319/splash.png' },
     { id: 'icebox', name: 'Icebox', img: MAP_BASE + 'e2ad5c54-4114-a870-9641-8ea21279579a/splash.png' },
     { id: 'lotus', name: 'Lotus', img: MAP_BASE + '2fe4ed3a-450a-948b-6d6b-e89a78e680a9/splash.png' },
-    { id: 'sky', name: 'Bright sky', draw: 'sky' },
-    { id: 'corridor', name: 'Dark corridor', draw: 'corridor' },
+    { id: 'bind', name: 'Bind', img: MAP_BASE + '2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba/splash.png' },
+    { id: 'haven', name: 'Haven', img: MAP_BASE + '2bee0dc9-4ffe-519b-1cbd-7fbe763a6047/splash.png' },
   ];
+  /** Shown only when no map picture loads: no drawn art, just a flat neutral grey. */
+  const PLAIN = { id: 'plain', name: 'Plain background', plain: true };
 
   const Logic = {
     COLORS,
@@ -512,6 +516,7 @@
     SIMPLE,
     PRESETS,
     SCENES,
+    PLAIN,
     ZOOMS,
     defaults,
     clone,
@@ -584,7 +589,8 @@
   }
 
   function scenesShown() {
-    return SCENES.filter((s) => !(s.img && mapFailed.has(s.id)));
+    const list = SCENES.filter((s) => !mapFailed.has(s.id));
+    return list.length ? list : [PLAIN];
   }
   function currentScene() {
     const list = scenesShown();
@@ -609,92 +615,6 @@
       };
       img.src = s.img;
     }
-  }
-
-  // ---------- drawn scenes (a 1920 x 1080 frame, the aim point at 960, 540) ----------
-  function drawnScene(kind) {
-    const id = 'xs' + ++uid;
-    const ref = (n) => `url(#${id}${n})`;
-    const box = svg('svg', { viewBox: '0 0 1920 1080', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' });
-    const defs = svg('defs');
-    box.append(defs);
-    const grad = (n, x2, y2, stops) => {
-      const g = svg('linearGradient', { id: id + n, x1: 0, y1: 0, x2, y2 });
-      for (const [o, c, a] of stops) g.append(svg('stop', { offset: o, 'stop-color': c, 'stop-opacity': a == null ? 1 : a }));
-      defs.append(g);
-    };
-    const radial = (n, stops) => {
-      const g = svg('radialGradient', { id: id + n, cx: '50%', cy: '50%', r: '50%' });
-      for (const [o, c, a] of stops) g.append(svg('stop', { offset: o, 'stop-color': c, 'stop-opacity': a == null ? 1 : a }));
-      defs.append(g);
-    };
-    const add = (tag, attrs) => box.append(svg(tag, attrs));
-    // an enemy in the distance with the game's red highlight
-    const enemy = (cx, headY, scale, fill) => {
-      const s = scale;
-      const g = svg('g', { fill: fill || '#17151a', stroke: '#ff4655', 'stroke-width': Math.max(1.5, 2 * s), 'stroke-linejoin': 'round' });
-      g.append(svg('path', { d: `M${cx - 20 * s} ${headY + 74 * s} L${cx - 24 * s} ${headY + 22 * s} Q${cx} ${headY + 12 * s} ${cx + 24 * s} ${headY + 22 * s} L${cx + 20 * s} ${headY + 74 * s} L${cx + 14 * s} ${headY + 140 * s} L${cx + 4 * s} ${headY + 140 * s} L${cx} ${headY + 84 * s} L${cx - 4 * s} ${headY + 140 * s} L${cx - 14 * s} ${headY + 140 * s} Z` }));
-      g.append(svg('circle', { cx, cy: headY, r: 10 * s }));
-      // a rifle held across the body
-      g.append(svg('path', { d: `M${cx - 30 * s} ${headY + 44 * s} L${cx + 34 * s} ${headY + 36 * s} L${cx + 34 * s} ${headY + 42 * s} L${cx - 30 * s} ${headY + 50 * s} Z` }));
-      box.append(g);
-    };
-
-    if (kind === 'sky') {
-      // bright sky over a rooftop: the hardest background for white and yellow
-      grad('sky', 0, 1, [['0', '#7cb3e3'], ['0.62', '#e6f2fa']]);
-      radial('sun', [['0', '#ffffff', 0.95], ['0.35', '#fffbe8', 0.55], ['1', '#fffbe8', 0]]);
-      grad('house', 0, 1, [['0', '#efe5d2'], ['1', '#d9c9ad']]);
-      add('rect', { x: 0, y: 0, width: 1920, height: 1080, fill: ref('sky') });
-      add('circle', { cx: 1250, cy: 300, r: 420, fill: ref('sun') });
-      const clouds = svg('g', { fill: '#ffffff', 'fill-opacity': 0.85 });
-      for (const [cx, cy, rx, ry] of [[420, 260, 190, 42], [560, 236, 120, 40], [1520, 420, 230, 36], [1640, 396, 130, 34], [860, 430, 150, 26], [1020, 470, 130, 20]]) clouds.append(svg('ellipse', { cx, cy, rx, ry }));
-      box.append(clouds);
-      // far rooftops on the horizon
-      add('path', { d: 'M0 640 L180 640 L180 600 L320 600 L320 620 L520 620 L520 590 L700 590 L700 640 L1920 640 L1920 1080 L0 1080 Z', fill: '#b9c7d2' });
-      // the near building, its parapet right under the aim point
-      add('rect', { x: 0, y: 612, width: 1920, height: 468, fill: ref('house') });
-      add('rect', { x: 0, y: 604, width: 1920, height: 16, fill: '#c8b493' });
-      const win = svg('g', { fill: '#5b6e80', 'fill-opacity': 0.75 });
-      for (let x = 120; x < 1920; x += 260) {
-        win.append(svg('rect', { x, y: 700, width: 90, height: 130, rx: 45 }));
-        win.append(svg('rect', { x, y: 900, width: 90, height: 130, rx: 45 }));
-      }
-      box.append(win);
-      enemy(960, 548, 0.62, '#2a2a30');
-      // the enemy stands behind a crate on the roof
-      add('rect', { x: 900, y: 600, width: 120, height: 40, fill: '#a58f6d' });
-    } else {
-      // a dark corridor with a lit opening at the end
-      grad('ceil', 0, 1, [['0', '#15171c'], ['1', '#23262d']]);
-      grad('floor', 0, 1, [['0', '#2b2e35'], ['1', '#3a3d45']]);
-      grad('left', 1, 0, [['0', '#1a1c21'], ['1', '#2a2d34']]);
-      grad('right', 1, 0, [['0', '#2a2d34'], ['1', '#191b20']]);
-      radial('glow', [['0', '#a9c2dd', 0.55], ['1', '#a9c2dd', 0]]);
-      add('polygon', { points: '0,0 1920,0 1090,450 830,450', fill: ref('ceil') });
-      add('polygon', { points: '0,1080 1920,1080 1090,640 830,640', fill: ref('floor') });
-      add('polygon', { points: '0,0 830,450 830,640 0,1080', fill: ref('left') });
-      add('polygon', { points: '1920,0 1090,450 1090,640 1920,1080', fill: ref('right') });
-      // the lit room at the end
-      add('rect', { x: 830, y: 450, width: 260, height: 190, fill: '#6f8399' });
-      add('rect', { x: 830, y: 590, width: 260, height: 50, fill: '#56677a' });
-      add('ellipse', { cx: 960, cy: 545, rx: 420, ry: 260, fill: ref('glow') });
-      // panel seams and ceiling lights running to the end
-      const seams = svg('g', { stroke: '#000', 'stroke-opacity': 0.35, 'stroke-width': 3 });
-      for (const t of [0.18, 0.36, 0.54, 0.72]) {
-        const xl = 830 * t;
-        seams.append(svg('line', { x1: xl, y1: 450 * t, x2: xl, y2: 1080 - 440 * t }));
-        const xr = 1920 - 830 * t;
-        seams.append(svg('line', { x1: xr, y1: 450 * t, x2: xr, y2: 1080 - 440 * t }));
-      }
-      box.append(seams);
-      const lights = svg('g', { stroke: '#cfe0f2', 'stroke-opacity': 0.5, 'stroke-width': 6, 'stroke-linecap': 'round' });
-      lights.append(svg('line', { x1: 760, y1: 0, x2: 930, y2: 450 }));
-      lights.append(svg('line', { x1: 1160, y1: 0, x2: 990, y2: 450 }));
-      box.append(lights);
-      enemy(960, 546, 0.72, '#101114');
-    }
-    return box;
   }
 
   // ---------- the crosshair ----------
@@ -731,7 +651,7 @@
     return crosshairSvg(x, z, label);
   }
 
-  // a scene layer: the map picture or a drawn scene, filling a 1920 x 1080 frame
+  // a scene layer: the map picture or a plain neutral background, filling a 1920 x 1080 frame
   function sceneLayer(scene) {
     if (scene.img && !mapFailed.has(scene.id)) {
       const img = document.createElement('img');
@@ -745,8 +665,9 @@
       });
       return img;
     }
-    const el = drawnScene(scene.draw || 'sky');
-    el.classList.add('xc-scene');
+    // a plain neutral background (never generated pictures)
+    const el = document.createElement('div');
+    el.className = 'xc-scene xc-scene-plain';
     return el;
   }
 
@@ -797,12 +718,12 @@
     // presets
     $.presets = h(
       'div',
-      { class: 'xc-presets', role: 'group', 'aria-label': 'Start from' },
+      { class: 'xc-presets', role: 'group', 'aria-label': 'Pro crosshairs' },
       PRESETS.map((p) => {
         const px = parseCode(p.code).crosshair;
         const b = h(
           'button',
-          { class: 'xc-preset', type: 'button', 'data-preset': p.id, title: `Start from “${p.name}”`, onclick: () => usePreset(p) },
+          { class: 'xc-preset', type: 'button', 'data-preset': p.id, title: `${p.name}’s crosshair${p.note ? ' — ' + p.note : ''}`, onclick: () => usePreset(p) },
           h('span', { class: 'xc-thumb' }, thumbSvg(px, p.name)),
           h('span', { class: 'xc-preset-name', text: p.name })
         );
@@ -1000,7 +921,7 @@
         h(
           'div',
           { class: 'xc-right' },
-          h('section', { class: 'xc-section' }, h('div', { class: 'xc-sub-head' }, h('h3', { text: 'Start from' })), $.presets),
+          h('section', { class: 'xc-section' }, h('div', { class: 'xc-sub-head' }, h('h3', { text: 'Pro crosshairs' })), $.presets),
           h('section', { class: 'xc-section' }, h('div', { class: 'xc-sub-head' }, h('h3', { text: 'Adjust' })), $.simple, $.advanced),
           h(
             'section',

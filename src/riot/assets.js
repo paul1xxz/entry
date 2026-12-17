@@ -96,6 +96,47 @@ class Assets {
     return this.loading;
   }
 
+  /**
+   * Extra lists, fetched only when a page needs them and kept for the day (memory only):
+   * 'skinTiers' (skin level id → content tier id) and 'accessories' (buddy levels, sprays,
+   * cards and titles: id → { name, icon }).
+   */
+  async extra(kind) {
+    this.extras = this.extras || {};
+    const have = this.extras[kind];
+    if (have && Date.now() - have.at < DAY) return have.value;
+    if (!this.extraLoads) this.extraLoads = {};
+    if (!this.extraLoads[kind]) {
+      this.extraLoads[kind] = (async () => {
+        let value = null;
+        if (kind === 'skinTiers') {
+          const skins = await this.json('/v1/weapons/skins');
+          value = {};
+          for (const s of skins || []) {
+            if (!s || !s.contentTierUuid) continue;
+            for (const l of s.levels || []) if (l && l.uuid) value[String(l.uuid).toLowerCase()] = String(s.contentTierUuid).toLowerCase();
+          }
+        } else if (kind === 'accessories') {
+          const [buddies, sprays, cards, titles] = await Promise.all(['/v1/buddies/levels', '/v1/sprays', '/v1/playercards', '/v1/playertitles'].map((u) => this.json(u).catch(() => [])));
+          value = { buddy: {}, spray: {}, card: {}, title: {} };
+          for (const b of buddies || []) if (b && b.uuid) value.buddy[String(b.uuid).toLowerCase()] = { name: b.displayName, icon: b.displayIcon || null };
+          for (const x of sprays || []) if (x && x.uuid) value.spray[String(x.uuid).toLowerCase()] = { name: x.displayName, icon: x.fullTransparentIcon || x.displayIcon || null };
+          for (const c of cards || []) if (c && c.uuid) value.card[String(c.uuid).toLowerCase()] = { name: c.displayName, icon: c.smallArt || c.displayIcon || null };
+          for (const t of titles || []) if (t && t.uuid) value.title[String(t.uuid).toLowerCase()] = { name: t.titleText || t.displayName, icon: null };
+        }
+        if (value) this.extras[kind] = { at: Date.now(), value };
+        return value;
+      })().finally(() => {
+        this.extraLoads[kind] = null;
+      });
+    }
+    try {
+      return await this.extraLoads[kind];
+    } catch {
+      return have ? have.value : null;
+    }
+  }
+
   async _load(force) {
     if (!this.loaded && this.cacheFile) {
       try {

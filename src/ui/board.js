@@ -232,6 +232,7 @@
   // steps and playback
   // ---------------------------------------------------------------------------
   function showStep(i, animate) {
+    if (timeline) closeTimeline(false);
     const prev = layer.items();
     S.step = Math.min(S.board.steps.length - 1, Math.max(0, i));
     layer.setItems(curItems());
@@ -340,7 +341,8 @@
         window.removeEventListener('pointercancel', up);
         ui.stage.classList.remove('bd-drop');
         if (!ghost) {
-          if (ev.type === 'pointerup') place(payload, null);
+          // A click picks it up: it follows the cursor until the next click places it (Esc cancels).
+          if (ev.type === 'pointerup') carry(payload, ghostKid, ev);
           return;
         }
         ghost.remove();
@@ -360,6 +362,63 @@
         place(payload, null);
       }
     });
+  }
+
+  // ----- B1: click once to pick up, click again to place, Esc cancels -----
+  let carrying = null;
+  function dropCarry() {
+    if (!carrying) return;
+    const c = carrying;
+    carrying = null;
+    window.removeEventListener('pointermove', c.move, true);
+    window.removeEventListener('pointerdown', c.down, true);
+    window.removeEventListener('keydown', c.key, true);
+    c.ghost.remove();
+    if (ui) ui.stage.classList.remove('bd-drop', 'bd-carrying');
+  }
+  function carry(payload, ghostKid, ev) {
+    dropCarry();
+    if (S.playing) return;
+    const ghost = h('div', { class: 'bd-ghost bd-ghost-carry' + (payload.type === 'ability' ? ' bd-ghost-sm' : '') }, ghostKid());
+    ghost.style.left = ev.clientX + 'px';
+    ghost.style.top = ev.clientY + 'px';
+    document.body.append(ghost);
+    const inStage = (x, y) => {
+      const r = ui.stage.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    };
+    const c = {
+      ghost,
+      move: (e) => {
+        ghost.style.left = e.clientX + 'px';
+        ghost.style.top = e.clientY + 'px';
+        ui.stage.classList.toggle('bd-drop', inStage(e.clientX, e.clientY));
+      },
+      down: (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const x = e.clientX;
+        const y = e.clientY;
+        dropCarry();
+        if (e.button === 0 && inStage(x, y)) {
+          const p = layer.point(x, y);
+          if (p) place(payload, p);
+        }
+      },
+      key: (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          dropCarry();
+        }
+      },
+    };
+    carrying = c;
+    ui.stage.classList.add('bd-carrying');
+    window.addEventListener('pointermove', c.move, true);
+    window.addEventListener('pointerdown', c.down, true);
+    window.addEventListener('keydown', c.key, true);
+    flash('Click on the map to place it. Esc cancels.');
   }
 
   /** An agent's face (or initials when there is no picture). */
@@ -575,10 +634,169 @@
         'div',
         { class: 'bd-menu' },
         h('button', { type: 'button', class: 'bd-menu-item', onclick: () => exportPng(false) }, icon('share'), 'Save as PNG'),
-        h('button', { type: 'button', class: 'bd-menu-item', onclick: () => exportPng(true) }, icon('copy'), 'Copy picture')
+        h('button', { type: 'button', class: 'bd-menu-item', onclick: () => exportPng(true) }, icon('copy'), 'Copy picture'),
+        h('button', { type: 'button', class: 'bd-menu-item', onclick: exportFile }, icon('share'), 'Save as .scoutboard file'),
+        h('button', { type: 'button', class: 'bd-menu-item', onclick: importFile }, icon('folder'), 'Open a .scoutboard file')
       ),
       'bd-pop-right'
     );
+  }
+
+  // ----- B6: .scoutboard files (the board as JSON: map, side, steps; nothing personal) -----
+  function exportFile() {
+    closePop();
+    const b = tidyBoard(S.board);
+    const doc = { format: 'scoutboard', v: 1, name: b.name || defaultName(), mapId: b.mapId, mapName: curMap() ? curMap().name : null, side: b.side, callouts: b.callouts, trails: b.trails, steps: b.steps };
+    D.download(new Blob([JSON.stringify(doc)], { type: 'application/json' }), `${(doc.name || 'board').replace(/[^A-Za-z0-9 _–-]+/g, '').trim() || 'board'}.scoutboard`);
+  }
+  function importFile() {
+    closePop();
+    const input = h('input', { type: 'file', accept: '.scoutboard,application/json', hidden: true });
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      input.remove();
+      if (!f) return;
+      let doc = null;
+      try {
+        if (f.size > 2 * 1024 * 1024) throw new Error('big');
+        doc = JSON.parse(await f.text());
+      } catch {
+        doc = null;
+      }
+      if (!doc || doc.format !== 'scoutboard' || !Array.isArray(doc.steps)) return flash('That file is not a Scoutboard board (.scoutboard).');
+      stopPlay();
+      closeTimeline();
+      const b = tidyBoard(Object.assign({}, doc, { id: null }));
+      if (!mapOf(b.mapId)) {
+        const byName = S.maps.find((m) => doc.mapName && m.name.toLowerCase() === String(doc.mapName).toLowerCase());
+        b.mapId = byName ? byName.id : S.maps.length ? S.maps[0].id : null;
+      }
+      S.board = b;
+      S.step = 0;
+      paintAll();
+      commit({ clean: true });
+      S.dirty = true;
+      saveDraft();
+      paintTop();
+      flash('Board opened. Press Save to keep it.');
+    });
+    document.body.append(input);
+    input.click();
+  }
+
+  // ----- B5: a round imported from a replay, played inside the board -----
+  let timeline = null; // { duration, stepMs, t, tracks, playing, raf, last }
+  function cleanTimeline(tl) {
+    if (!tl || typeof tl !== 'object' || !Array.isArray(tl.tracks)) return null;
+    const duration = Number(tl.duration);
+    const stepMs = Number(tl.stepMs);
+    if (!(duration > 0 && duration < 400000 && stepMs >= 50)) return null;
+    const n = Math.floor(duration / stepMs) + 1;
+    const tracks = tl.tracks
+      .slice(0, 12)
+      .filter((t) => t && typeof t.agentId === 'string' && Array.isArray(t.pts) && t.pts.length === n * 3 && t.pts.every((x) => typeof x === 'number' && Number.isFinite(x)))
+      .map((t) => ({ agentId: t.agentId.toLowerCase(), team: t.team === 'enemy' ? 'enemy' : 'ally', pts: t.pts }));
+    if (!tracks.length) return null;
+    return { duration, stepMs, n, t: Math.min(duration, Math.max(0, Number(tl.t) || 0)), tracks, playing: false, raf: 0, last: 0 };
+  }
+  function timelineItems(t) {
+    const tl = timeline;
+    const f = Math.min(tl.n - 1, t / tl.stepMs);
+    const i = Math.floor(f);
+    const k = f - i;
+    const out = curItems().filter((it) => it.type !== 'agent');
+    tl.tracks.forEach((tr, j) => {
+      const a = i * 3;
+      const b = Math.min(tl.n - 1, i + 1) * 3;
+      if (tr.pts[a] < 0) return;
+      const ub = tr.pts[b] < 0 ? tr.pts[a] : tr.pts[b];
+      const vb = tr.pts[b] < 0 ? tr.pts[a + 1] : tr.pts[b + 1];
+      const item = { id: 'tl' + j, type: 'agent', agentId: tr.agentId, team: tr.team, u: tr.pts[a] + (ub - tr.pts[a]) * k, v: tr.pts[a + 1] + (vb - tr.pts[a + 1]) * k };
+      if (!tr.pts[a + 2]) item.dead = true;
+      out.push(item);
+    });
+    return out;
+  }
+  const mmss = (ms) => {
+    const s = Math.max(0, Math.round(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  function paintTimeline() {
+    if (!ui) return;
+    if (!timeline) {
+      if (ui.tl) ui.tl.hidden = true;
+      return;
+    }
+    const tl = timeline;
+    if (!ui.tl) {
+      const btn = h('button', { type: 'button', class: 'btn btn-quiet bd-tl-play' });
+      const range = h('input', { type: 'range', class: 'bd-tl-range', min: '0', max: String(tl.duration), step: '50', 'aria-label': 'Round time' });
+      const time = h('span', { class: 'bd-tl-time muted' });
+      const use = h('button', { type: 'button', class: 'btn btn-quiet', title: 'Put the agents where they are at this moment into the step, then close the round', onclick: () => closeTimeline(true) }, 'Use this moment');
+      const close = h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => closeTimeline(false) }, 'Close round');
+      btn.addEventListener('click', () => (timeline && timeline.playing ? pauseTimeline() : playTimeline()));
+      range.addEventListener('input', () => {
+        if (!timeline) return;
+        pauseTimeline();
+        timeline.t = Number(range.value);
+        showTimeline();
+      });
+      ui.tl = h('div', { class: 'bd-tl' }, h('span', { class: 'seg-label', text: 'Round' }), btn, range, time, use, close);
+      ui.tlBtn = btn;
+      ui.tlRange = range;
+      ui.tlTime = time;
+      ui.root.insertBefore(ui.tl, ui.root.lastChild);
+    }
+    ui.tl.hidden = false;
+    ui.tlBtn.textContent = tl.playing ? 'Pause' : tl.t >= tl.duration ? 'Replay' : 'Play';
+    ui.tlRange.max = String(tl.duration);
+    ui.tlRange.value = String(Math.round(tl.t));
+    ui.tlTime.textContent = `${mmss(tl.t)} / ${mmss(tl.duration)}`;
+  }
+  function showTimeline() {
+    if (!timeline || !layer) return;
+    layer.set({ editable: false }); // the round is shown, not edited ("Use this moment" copies it into the step)
+    layer.setItems(timelineItems(timeline.t));
+    paintTimeline();
+  }
+  function playTimeline() {
+    const tl = timeline;
+    if (!tl || tl.playing) return;
+    if (tl.t >= tl.duration) tl.t = 0;
+    tl.playing = true;
+    tl.last = performance.now();
+    layer.set({ editable: false });
+    const frame = (now) => {
+      if (!timeline || !timeline.playing) return;
+      tl.t = Math.min(tl.duration, tl.t + (now - tl.last));
+      tl.last = now;
+      showTimeline();
+      if (tl.t >= tl.duration || !ui || !ui.root.isConnected) return pauseTimeline();
+      tl.raf = requestAnimationFrame(frame);
+    };
+    tl.raf = requestAnimationFrame(frame);
+    paintTimeline();
+  }
+  function pauseTimeline() {
+    if (!timeline) return;
+    timeline.playing = false;
+    cancelAnimationFrame(timeline.raf);
+    paintTimeline();
+  }
+  function closeTimeline(use) {
+    if (!timeline) return;
+    pauseTimeline();
+    const items = use ? timelineItems(timeline.t).map((it) => Object.assign({}, it, { id: undefined })) : null;
+    timeline = null;
+    if (layer) {
+      layer.set({ editable: true });
+      if (items) {
+        S.board.steps[S.step].items = D.sanitizeItems(items);
+        commit();
+      }
+      layer.setItems(curItems());
+    }
+    paintTimeline();
   }
 
   // ----- saved boards -----
@@ -598,6 +816,7 @@
   function newBoard() {
     closePop();
     stopPlay();
+    closeTimeline(false);
     S.board = emptyBoard(S.board.mapId);
     S.step = 0;
     paintAll();
@@ -610,6 +829,7 @@
     if (!r || !r.ok || !r.board) return flash((r && r.message) || 'That board could not be opened.');
     closePop();
     stopPlay();
+    closeTimeline(false);
     S.board = tidyBoard(r.board);
     if (!mapOf(S.board.mapId) && S.maps.length) S.board.mapId = S.maps[0].id;
     S.step = 0;
@@ -739,6 +959,11 @@
       items: curItems(),
       tool: 'move',
       lookup,
+      // map units per metre, from the map's own transform (1 m = 100 game units)
+      scale: () => {
+        const t = curMap() && curMap().transform;
+        return t && Number.isFinite(t.xMultiplier) && t.xMultiplier ? Math.abs(t.xMultiplier) * 100 : 0.007;
+      },
       onChange(items) {
         S.board.steps[S.step].items = items;
         paintTrails();
@@ -891,7 +1116,7 @@
     const map = resolveMap(p.mapId);
     board.mapId = map ? map.id : S.maps.length ? S.maps[0].id : null;
     board.side = /^def/i.test(String(p.side || '')) ? 'defence' : 'attack';
-    const agents = (Array.isArray(p.agents) ? p.agents : []).map((a) => ({ type: 'agent', agentId: a && a.agentId, team: a && a.team, u: a && a.u, v: a && a.v }));
+    const agents = (Array.isArray(p.agents) ? p.agents : []).map((a) => ({ type: 'agent', agentId: a && a.agentId, team: a && a.team, u: a && a.u, v: a && a.v, dead: !!(a && a.dead) }));
     board.steps[0].items = D.sanitizeItems([...(Array.isArray(p.drawing) ? p.drawing : []), ...agents]);
     S.board = board;
     S.step = 0;
@@ -899,7 +1124,9 @@
     hist.push({ board: S.board, step: S.step }); // Undo brings the previous board back
     S.dirty = true;
     saveDraft();
+    timeline = cleanTimeline(p.timeline);
     if (ui) paintAll();
+    if (timeline) showTimeline();
   }
   /** Start a new board from a replay frame (see the header) and open the tab. */
   function openFrom(frame) {

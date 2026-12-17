@@ -187,6 +187,8 @@ function fromMatchDetails(raw, opts = {}) {
       tier: isNum(p.competitiveTier) ? p.competitiveTier : 0,
       k: isNum(st.kills) ? st.kills : null,
       d: isNum(st.deaths) ? st.deaths : null,
+      // Utility: Riot's match data has only whole-match cast counts per player (no per-cast times).
+      casts: castsOf(st.abilityCasts),
     };
   });
 
@@ -323,6 +325,14 @@ const cleanRef = (r) => (typeof r === 'string' && REF_RE.test(r) ? r : null);
 const cleanTime = (t) => (isNum(t) ? clamp(Math.round(t), 0, MAX_ROUND_MS) : null);
 
 /** A source with only known fields, checked types and sizes; null if unusable. Never keeps unknown fields. */
+/** { C, Q, E, X } whole-match ability casts, from Riot's abilityCasts or an already-clean copy; null when none. */
+function castsOf(a) {
+  if (!a || typeof a !== 'object') return null;
+  const n = (v) => (isNum(v) && v >= 0 ? Math.min(999, Math.round(v)) : null);
+  const out = { C: n(a.C != null ? a.C : a.grenadeCasts), Q: n(a.Q != null ? a.Q : a.ability1Casts), E: n(a.E != null ? a.E : a.ability2Casts), X: n(a.X != null ? a.X : a.ultimateCasts) };
+  return Object.values(out).some((v) => v != null) ? out : null;
+}
+
 function sanitizeSource(s) {
   if (!s || typeof s !== 'object' || !Array.isArray(s.players) || !Array.isArray(s.rounds)) return null;
   const players = s.players
@@ -344,6 +354,7 @@ function sanitizeSource(s) {
         tier: isNum(p.tier) ? clamp(Math.round(p.tier), 0, 30) : 0,
         k: isNum(p.k) ? p.k : null,
         d: isNum(p.d) ? p.d : null,
+        casts: castsOf(p.casts),
       };
     })
     .filter(Boolean);
@@ -565,6 +576,7 @@ function buildReplay(source, map) {
       tag: p.name ? p.tag : '',
       isSelf: p.isSelf,
       inParty: p.inParty,
+      casts: p.casts || null,
     })),
     rounds,
   };
@@ -704,17 +716,36 @@ function boardPayload(replay, round, frame, opts = {}) {
   const agents = [];
   for (const p of (replay && replay.players) || []) {
     const at = frame && frame.players ? frame.players[p.ref] : null;
-    if (!at || !at.alive) continue;
+    if (!at) continue;
     const m = moved[p.ref];
     const u = m && isNum(m.u) ? m.u : at.u;
     const v = m && isNum(m.v) ? m.v : at.v;
-    agents.push({ agentId: p.agentId || null, team: p.side === 'enemy' ? 'enemy' : 'ally', u: round3(clamp(u, 0, 1)), v: round3(clamp(v, 0, 1)) });
+    const agent = { agentId: p.agentId || null, team: p.side === 'enemy' ? 'enemy' : 'ally', u: round3(clamp(u, 0, 1)), v: round3(clamp(v, 0, 1)) };
+    if (!at.alive) agent.dead = true; // shown as an X on the board
+    agents.push(agent);
+  }
+  // The whole round, sampled, so the board can play it (no names, no refs).
+  let timeline = null;
+  if (round && isNum(round.duration) && round.duration > 0 && opts.refs && typeof opts.sample === 'function') {
+    const stepMs = 250;
+    const tracks = [];
+    const ps = ((replay && replay.players) || []).filter((p) => p.agentId);
+    for (const p of ps) tracks.push({ agentId: p.agentId, team: p.side === 'enemy' ? 'enemy' : 'ally', pts: [] });
+    for (let t = 0; t <= round.duration; t += stepMs) {
+      const f = opts.sample(t);
+      ps.forEach((p, i) => {
+        const at = f && f.players ? f.players[p.ref] : null;
+        tracks[i].pts.push(at ? round3(clamp(at.u, 0, 1)) : -1, at ? round3(clamp(at.v, 0, 1)) : -1, at && at.alive ? 1 : 0);
+      });
+    }
+    timeline = { duration: round.duration, stepMs, t: isNum(opts.t) ? clamp(opts.t, 0, round.duration) : 0, tracks };
   }
   return {
     mapId: opts.mapId || (replay && replay.mapId) || null,
     side: round && round.youAttack === false ? 'defence' : 'attack',
     agents,
     drawing: opts.drawing || null,
+    timeline,
   };
 }
 
