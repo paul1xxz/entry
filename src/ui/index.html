@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://media.valorant-api.com; font-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scoutboard</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="matches.css">
+  <link rel="stylesheet" href="components.css">
+  <!-- Each page's own script and stylesheet are loaded by app.js the first time its tab opens,
+       so a tab turned off in Settings is never loaded. -->
+</head>
+<body>
+  <aside class="side">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">Scoutboard</span>
+    </div>
+    <nav class="nav" aria-label="Sections">
+      <button class="nav-item" data-view="live" type="button">Live match</button>
+      <button class="nav-item" data-view="games" type="button">Matches</button>
+      <button class="nav-item" data-view="matches" type="button">Ranked history</button>
+      <button class="nav-item" data-view="search" type="button">Player search</button>
+      <button class="nav-item" data-view="friends" type="button">Friends</button>
+      <button class="nav-item" data-view="accounts" type="button">Accounts</button>
+      <button class="nav-item" data-view="store" type="button">Store</button>
+      <button class="nav-item" data-view="sync" type="button">Settings sync</button>
+      <button class="nav-item" data-view="dodgelog" type="button">Dodge log</button>
+      <button class="nav-item" data-view="reaction" type="button">Reaction test</button>
+      <button class="nav-item" data-view="crosshair" type="button">Crosshair</button>
+      <button class="nav-item" data-view="board" type="button">Strategy board</button>
+      <button class="nav-item" data-view="replays" type="button">Replays</button>
+      <button class="nav-item" data-view="rangequeue" type="button">Range in queue</button>
+      <button class="nav-item" data-view="autopause" type="button">Auto-pause</button>
+    </nav>
+    <div class="side-foot">
+      <div class="conn" id="conn"><span class="conn-dot"></span><span class="conn-text">Starting</span></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="top-stack">
+      <header class="top" id="top"></header>
+      <div class="sync-offer" id="syncOffer" role="region" aria-label="Copy settings to this account" hidden></div>
+    </div>
+    <section class="view" id="view" aria-live="polite"></section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

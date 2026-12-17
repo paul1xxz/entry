@@ -1,0 +1,63 @@
+/* ScoutDraw: the shared drawing layer (draw.js links this file by itself).
+   Uses the app's tokens, so it follows the light and dark themes. */
+
+.sd-host { position: relative; }
+.sd-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
+
+/* cursors per tool */
+.sd-editable.sd-tool-pen, .sd-editable.sd-tool-arrow, .sd-editable.sd-tool-area { cursor: crosshair; }
+.sd-editable.sd-tool-text { cursor: text; }
+.sd-editable.sd-tool-eraser { cursor: cell; }
+.sd-editable.sd-tool-move .sd-item { cursor: grab; }
+.sd-editable .sd-item[data-sd-type='agent'], .sd-editable .sd-item[data-sd-type='ability'] { cursor: grab; }
+.sd-editable.sd-tool-eraser .sd-item { cursor: cell; }
+.sd-editable.sd-tool-eraser .sd-item:hover { opacity: 0.45; }
+.sd-item text { pointer-events: none; }
+.sd-item[data-sd-type='text'] text { pointer-events: auto; }
+.sd-draft { pointer-events: none; }
+
+/* typing a text item: a small input placed over the map */
+.sd-textin {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  width: 180px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.sd-textin:focus { outline: none; box-shadow: var(--ring), 0 6px 20px rgba(0, 0, 0, 0.35); }
+
+/* the tool row */
+.sd-bar { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.sd-bar-row { flex-direction: row; flex-wrap: wrap; }
+.sd-group { display: flex; flex-direction: inherit; align-items: center; gap: 2px; padding: 3px; border-radius: 14px; background: var(--surface-2); }
+.sd-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.sd-btn:hover { background: var(--hover-strong); color: var(--text); }
+.sd-btn[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-strong); }
+.sd-btn:disabled { opacity: 0.4; cursor: default; }
+.sd-color { width: 26px; height: 26px; border-radius: 50%; }
+.sd-swatch { width: 16px; height: 16px; border-radius: 50%; background: var(--sd-c); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); }
+.sd-color[aria-pressed='true'] { background: transparent; box-shadow: inset 0 0 0 2px var(--accent); }
+.sd-width { display: block; width: 16px; border-radius: 4px; background: currentColor; }
+.sd-width-thin { height: 2px; }
+.sd-width-thick { height: 5px; }

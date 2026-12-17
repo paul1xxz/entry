@@ -1,0 +1,212 @@
+/* ---------- matches page (list + scoreboard) ---------- */
+/* Colours come from the variables in style.css. Sized to fit the 1120px minimum window. */
+
+.gm-cell { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-num { text-align: right; }
+.gm-center { text-align: center; }
+.gm-strong { font-weight: 600; }
+
+/* result colours, used by list rows and the scoreboard header */
+.gm-win { --edge: var(--good); }
+.gm-loss { --edge: var(--bad); }
+.gm-draw { --edge: var(--warn); }
+.gm-none { --edge: var(--track); }
+.gm-win .gm-res, .gm-loss .gm-res, .gm-draw .gm-res { font-weight: 700; }
+.gm-win .gm-res, .gm-win .gm-score-num { color: var(--good-ink); }
+.gm-loss .gm-res, .gm-loss .gm-score-num { color: var(--bad-ink); }
+.gm-draw .gm-res, .gm-draw .gm-score-num { color: var(--warn-ink); }
+
+/* ---------- list ---------- */
+/* no frame: a rule under the column labels, hairlines between games, and a
+   short rounded bar in the result colour at the start of each row */
+.gm-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.gm-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 92px 52px 44px 44px 46px 56px 96px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 10px 8px 18px;
+  margin: 0;
+  position: relative;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.gm-row::before {
+  content: "";
+  position: absolute;
+  left: 4px; top: 12px; bottom: 12px;
+  width: 4px;
+  border-radius: var(--pill);
+  background: var(--edge, transparent);
+}
+.gm-list > .gm-row + .gm-row { background: var(--hair); }
+.gm-list > .gm-head + .gm-row { background: none; }
+button.gm-row { cursor: pointer; transition: background-color 0.1s ease; }
+.gm-list > button.gm-row:hover, .gm-list > button.gm-row:focus-visible { background: var(--hover); }
+.gm-list > button.gm-row:hover + .gm-row, .gm-list > button.gm-row:focus-visible + .gm-row { background-image: none; }
+button.gm-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.gm-row .gm-cell:first-child { display: flex; }
+
+.gm-head {
+  min-height: 0;
+  padding-top: 6px;
+  padding-bottom: 8px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gm-map, .gm-score { display: flex; flex-direction: column; line-height: 1.35; }
+.gm-map strong, .gm-mode, .gm-res, .gm-score-num { overflow: hidden; text-overflow: ellipsis; }
+.gm-mode { font-size: 12.5px; }
+.gm-res { font-size: 10.5px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.gm-score-num { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+.gm-when { text-align: right; font-size: 12.5px; }
+.gm-head .gm-when { font-size: inherit; }
+.gm-head::before { display: none; }
+
+.gm-place {
+  display: inline-block;
+  min-width: 38px;
+  padding: 1px 8px;
+  border-radius: var(--pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+}
+.gm-mvp { color: var(--warn-ink); background: var(--warn-soft); }
+
+.gm-more { align-self: center; min-width: 160px; }
+
+/* ---------- loading / error ---------- */
+.gm-state { display: flex; align-items: center; gap: 10px; padding: 14px 10px; color: var(--muted); }
+.gm-error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 18px;
+  background: var(--warn-soft);
+  border-radius: var(--radius);
+  user-select: text;
+}
+.gm-error p { color: var(--text-2); }
+.gm-error .btn { align-self: flex-start; margin-top: 2px; }
+
+/* ---------- scoreboard ---------- */
+.gm-back { align-self: flex-start; }
+
+.gm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  position: relative;
+  padding: 4px 10px 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+/* result colour as a rounded bar beside the title, not a frame */
+.gm-header::before {
+  content: "";
+  position: absolute;
+  left: 4px; top: 6px; bottom: 18px;
+  width: 5px;
+  border-radius: var(--pill);
+  background: var(--edge, var(--line));
+}
+.gm-header-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gm-header-main .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-header-result { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.gm-header .gm-res { font-size: 11.5px; }
+.gm-big-score { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
+.gm-win .gm-big-score { color: var(--good-ink); }
+.gm-loss .gm-big-score { color: var(--bad-ink); }
+.gm-draw .gm-big-score { color: var(--warn-ink); }
+
+.gm-rounds { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 10px; }
+.gm-round {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+/* won = filled green, lost = red ring: told apart by shape as well as colour */
+.gm-round-won { background: var(--good); color: var(--on-good); }
+.gm-round-lost { background: var(--bad-soft); color: var(--bad-ink); box-shadow: inset 0 0 0 1.5px var(--bad); }
+.gm-half { width: 1px; height: 20px; margin: 0 5px; background: var(--line); }
+
+.gm-team .team-head { align-items: center; }
+.gm-team-score { display: inline-flex; align-items: baseline; gap: 8px; color: var(--muted); }
+.gm-team-score strong { font-size: 18px; color: var(--text); letter-spacing: -0.01em; }
+.gm-team-score.up strong, .gm-team-score.up .gm-team-word { color: var(--good-ink); }
+.gm-team-score.down strong, .gm-team-score.down .gm-team-word { color: var(--bad-ink); }
+.gm-team-word { font-size: 10.5px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
+
+.gm-srow {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 128px 42px 30px 30px 44px 40px 42px 30px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  min-height: 48px;
+  border-radius: var(--radius-sm);
+}
+:where(.gm-srow) + .gm-srow { background: var(--hair); }
+:where(.gm-shead) + .gm-srow { background: none; }
+.gm-srow:not(.gm-shead):not(.gm-self):hover { background: var(--hover); }
+.gm-srow:not(.gm-shead):hover + .gm-srow:not(.gm-self) { background-image: none; }
+.gm-shead {
+  min-height: 0;
+  padding-top: 6px;
+  padding-bottom: 8px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.gm-srow .gm-agent { display: flex; }
+.gm-srow.gm-self { background: var(--accent-tint); }
+.gm-srow.gm-self + .gm-srow { background-image: none; }
+.gm-self .agent { background: var(--surface); }
+.gm-player { user-select: text; }
+.gm-pline { display: block; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- v5: server line, achievement badges, leaderboard text, Save replay ---------- */
+.gm-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.gm-replay { display: inline-flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.gm-replay-saved { color: var(--good-ink); font-weight: 600; }
+.gm-replay-error { color: var(--bad-ink); }
+.gm-server { font-size: 12.5px; white-space: nowrap; }
+.gm-achs { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.gm-ach { display: inline-block; padding: 1px 7px; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent-strong); font-size: 10.5px; font-weight: 700; line-height: 1.5; letter-spacing: 0.02em; white-space: nowrap; }
+.gm-ach-k3, .gm-ach-k4, .gm-ach-team-mvp { background: var(--surface-2); color: var(--text-2); }
+.gm-ach-match-mvp { background: var(--warn-soft); color: var(--warn-ink); }
+.gm-ach-remake { margin-left: 8px; background: var(--surface-2); color: var(--muted); }
+.gm-header .gm-achs { margin-left: auto; margin-right: 16px; }
+.gm-rank { min-width: 0; }
+.gm-lb { display: block; margin-top: 2px; font-size: 11.5px; white-space: nowrap; }
+.gm-plink { max-width: 100%; }
+.gm-self .gm-ach-k3, .gm-self .gm-ach-k4, .gm-self .gm-ach-team-mvp { background: var(--surface); }

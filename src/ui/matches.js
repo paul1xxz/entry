@@ -1,0 +1,688 @@
+(() => {
+  'use strict';
+  // The "Matches" page: your recent matches in every queue, and a full
+  // scoreboard for any one of them. app.js routes the 'games' view here.
+  // The same list and scoreboards are used by the Accounts page for one saved
+  // account: ScoutMatches.browser(options) makes another, independent copy.
+  // Helpers come from window.ScoutUI (set up by app.js, which loads after this
+  // file), so they are looked up when needed, never at load time.
+  const api = window.scoutboard;
+  const UI = () => window.ScoutUI;
+
+  // ---------- formatting ----------
+  const two = (n) => (n == null || !Number.isFinite(n) ? '–' : (Math.round(n * 100) / 100).toFixed(2));
+  const whole = (n) => (n == null || !Number.isFinite(n) ? '–' : String(Math.round(n)));
+  const pct = (n) => (n == null || !Number.isFinite(n) ? '–' : `${Math.round(n * 100)}%`);
+  const scoreText = (s) => (s ? `${s.us} – ${s.them}` : '–');
+  const RESULT_WORD = { win: 'Victory', loss: 'Defeat', draw: 'Draw' };
+  const RESULT_SHORT = { win: 'Win', loss: 'Loss', draw: 'Draw' };
+
+  function fullDate(ts) {
+    return ts ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  }
+
+  function duration(ms) {
+    if (!ms || ms < 0) return null;
+    const mins = Math.round(ms / 60000);
+    if (mins < 60) return `${mins} min`;
+    return `${Math.floor(mins / 60)} h ${mins % 60} min`;
+  }
+
+  function ordinal(n) {
+    const v = n % 100;
+    const suffix = v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+    return n + suffix;
+  }
+
+  const IPC_FAIL = 'Scoutboard could not reach its own background process. Try again.';
+
+  // ---------- achievements ----------
+  // achievements: { multi: { k3, k4, k5, k6, k7 }, matchMvp, teamMvp } on your match rows
+  // (and on a scoreboard player, when the match data gives it). Shown: the best
+  // multi-kill round (with a count if it happened more than once), Match MVP, Team MVP.
+  const MULTI = [
+    ['k7', '7K', 'Seven kills in one round'],
+    ['k6', '6K', 'Six kills in one round'],
+    ['k5', 'Ace', 'Five kills in one round'],
+    ['k4', '4K', 'Four kills in one round'],
+    ['k3', '3K', 'Three kills in one round'],
+  ];
+  /** [{ key, text, title }] for the badges, best first; empty when there is nothing to show. */
+  function achievementList(a) {
+    if (!a || typeof a !== 'object') return [];
+    const out = [];
+    const multi = a.multi && typeof a.multi === 'object' ? a.multi : {};
+    for (const [key, label, what] of MULTI) {
+      const n = Number.isInteger(multi[key]) ? multi[key] : multi[key] === true ? 1 : 0;
+      if (n > 0) {
+        out.push({ key, text: n > 1 ? `${label} ×${n}` : label, title: n > 1 ? `${what}, ${n} times` : what });
+        break; // only the best one
+      }
+    }
+    if (a.matchMvp === true) out.push({ key: 'match-mvp', text: 'Match MVP', title: 'Highest combat score in the match' });
+    else if (a.teamMvp === true) out.push({ key: 'team-mvp', text: 'Team MVP', title: 'Highest combat score on the team' });
+    return out;
+  }
+  function achievementBadges(a) {
+    const { h } = UI();
+    const list = achievementList(a);
+    if (!list.length) return null;
+    return h('span', { class: 'gm-achs' }, list.map((x) => h('span', { class: `gm-ach gm-ach-${x.key}`, title: x.title, text: x.text })));
+  }
+
+  // Plain looks for the new pieces, at zero specificity so matches.css decides when it styles them.
+  try {
+    const sheet = [...document.styleSheets].find((x) => /matches\.css$/.test(x.href || '')) || document.styleSheets[0];
+    [
+      ':where(.gm-achs){display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;margin-left:8px;vertical-align:middle}',
+      ':where(.gm-ach){display:inline-block;padding:1px 7px;border-radius:var(--pill);background:var(--accent-soft);color:var(--accent-strong);font-size:10.5px;font-weight:700;line-height:1.5;white-space:nowrap}',
+      ':where(.gm-ach-k3,.gm-ach-k4,.gm-ach-team-mvp,.gm-ach-remake){background:var(--surface-2);color:var(--muted)}',
+      ':where(.gm-ach-remake){margin-left:8px}',
+      ':where(.gm-header .gm-achs){margin-left:auto;margin-right:16px}',
+      ':where(.gm-lb){display:block;margin-top:2px;font-size:11.5px;white-space:nowrap}',
+      ':where(.gm-pline .id-icons){margin-right:4px}',
+    ].forEach((rule) => sheet.insertRule(rule, 0));
+  } catch {
+    /* unstyled badges still read fine */
+  }
+
+  // ---------- copy + tracker icons beside a visible name ----------
+  // app.js's shared helper when it has one; otherwise the same two tiny buttons made here.
+  // Never called for a hidden name.
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function lineIcon(paths) {
+    const box = document.createElementNS(SVGNS, 'svg');
+    for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '12', height: '12', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'ico' })) box.setAttribute(k, v);
+    for (const [tag, attrs] of paths) {
+      const el = document.createElementNS(SVGNS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      box.append(el);
+    }
+    return box;
+  }
+  const ICON_COPY = [['rect', { x: 9, y: 9, width: 12, height: 12, rx: 2 }], ['path', { d: 'M5 15V5a2 2 0 0 1 2-2h10' }]];
+  const ICON_LINK = [['path', { d: 'M14 4h6v6' }], ['path', { d: 'M20 4l-9 9' }], ['path', { d: 'M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4' }]];
+
+  async function askMain(name, ...args) {
+    if (!api || typeof api[name] !== 'function') return null;
+    try {
+      const r = await api[name](...args);
+      return r && typeof r === 'object' ? r : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function idIcons(p) {
+    const ui = UI();
+    if (!p || !p.shownName || !p.name) return null;
+    if (typeof ui.idIcons === 'function') {
+      try {
+        const el = ui.idIcons(p);
+        if (el) return el;
+      } catch {
+        /* fall back to the page's own */
+      }
+    }
+    const { h } = ui;
+    const riotId = p.tag ? `${p.name}#${p.tag}` : p.name;
+    const ref = typeof p.ref === 'string' && p.ref ? p.ref : null;
+    const flash = (btn, ok) => {
+      btn.classList.add(ok ? 'id-icon-done' : 'id-icon-failed');
+      setTimeout(() => btn.classList.remove('id-icon-done', 'id-icon-failed'), 1500);
+    };
+    const copy = h('button', { class: 'id-icon id-icon-copy', type: 'button', title: `Copy ${riotId}`, 'aria-label': `Copy ${riotId}` }, lineIcon(ICON_COPY));
+    copy.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      let ok = false;
+      const r = ref ? await askMain('copyRiotId', ref) : null;
+      if (r && r.ok) ok = true;
+      else {
+        try {
+          await navigator.clipboard.writeText(riotId); // the name is already on screen
+          ok = true;
+        } catch {
+          ok = false;
+        }
+      }
+      flash(copy, ok);
+    });
+    const link = h('button', { class: 'id-icon id-icon-tracker', type: 'button', title: `Open ${riotId} on tracker.gg in your browser`, 'aria-label': `Open ${riotId} on tracker.gg` }, lineIcon(ICON_LINK));
+    link.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      let r = ref ? await askMain('openTracker', ref) : null;
+      if (!(r && r.ok) && p.tag) r = await askMain('openTracker', riotId);
+      flash(link, !!(r && r.ok));
+    });
+    return h('span', { class: 'id-icons' }, copy, link);
+  }
+
+  // ---------- leaderboard position (Immortal and above) ----------
+  const IMMORTAL = 24;
+  /** "#312 · 187 RR" for an Immortal+ row whose position is known, else null. */
+  function leaderboardText(p) {
+    if (!p || !(p.tier >= IMMORTAL)) return null;
+    const lb = p.leaderboard && typeof p.leaderboard === 'object' ? p.leaderboard : {};
+    const pos = [p.leaderboardRank, p.leaderboardPosition, typeof p.leaderboard === 'number' ? p.leaderboard : null, lb.rank, lb.position].find((v) => Number.isInteger(v) && v > 0);
+    if (!pos) return null;
+    const rr = [p.rr, lb.rr].find((v) => Number.isInteger(v) && v >= 0);
+    return `#${pos.toLocaleString('en-US')}` + (rr != null ? ` · ${rr} RR` : '');
+  }
+
+  /**
+   * One match list with its scoreboards.
+   *   fetchPage(page) → { ok, items, hasMore } | { ok: false, code, message }
+   *   fetchMatch(id)  → { ok, match } | { ok: false, code, message }
+   *   show()          puts this browser on screen (after a match is opened)
+   *   head(info)      the heading above the list; info = { loaded, count, loading, refresh }
+   *   firstError(err) optional: an element shown instead of the usual error for a failed first page
+   *   saveReplay(id)  optional: keeps the match in Replays → { ok, id? } | { ok: false, code, message };
+   *                   when given, the scoreboard shows a "Save replay" button
+   *   backLabel, loadingText, errorTitle, emptyTitle, emptyBody: wording
+   */
+  function createBrowser(o) {
+  // ---------- state ----------
+  const list = {
+    items: [], // every row loaded so far, newest first
+    nextPage: 0,
+    hasMore: true,
+    loaded: false, // the first page has arrived
+    loading: false,
+    error: null, // { code, message } from the last failed page
+  };
+  let gen = 0; // bumped when cached data is thrown away, so late answers are ignored
+  let openId = null; // match whose scoreboard is shown, or null for the list
+  let listScroll = 0; // where the list was scrolled to when a match was opened
+  const details = new Map(); // matchId -> MatchDetail, most recent last
+  const DETAIL_CACHE = 30;
+  const detailLoad = { id: null, loading: false, error: null };
+  const replayState = new Map(); // matchId -> { busy, saved, savedId, already, error } (Save replay)
+
+  // ---------- loading ----------
+  async function loadPage() {
+    if (list.loading || !list.hasMore) return;
+    const myGen = gen;
+    const page = list.nextPage;
+    const before = list.items.length;
+    list.loading = true;
+    list.error = null;
+    let r;
+    try {
+      r = await o.fetchPage(page);
+    } catch (err) {
+      r = { ok: false, code: 'IPC', message: IPC_FAIL };
+    }
+    if (myGen !== gen) return; // data was reset while this was on its way
+    list.loading = false;
+    if (r && r.ok) {
+      const seen = new Set(list.items.map((m) => m.id));
+      // New games shift the pages, so the same match can come back twice.
+      for (const m of r.items || []) if (m && !seen.has(m.id)) list.items.push(m);
+      list.nextPage = page + 1;
+      list.hasMore = !!r.hasMore;
+      list.loaded = true;
+    } else {
+      list.error = { code: (r && r.code) || 'ERROR', message: (r && r.message) || 'Something went wrong while loading the matches.' };
+    }
+    UI().render();
+    // Keyboard users pressed "Load more", which is gone now: move them to the first new row.
+    if (page > 0 && r && r.ok) focusAfterRender(`.gm-list > button.gm-row:nth-of-type(${before + 1})`);
+  }
+
+  // Start loading the next page and show the spinner right away.
+  function more() {
+    loadPage();
+    UI().render();
+  }
+
+  async function loadDetail(id) {
+    if (details.has(id) || (detailLoad.loading && detailLoad.id === id)) return;
+    const myGen = gen;
+    detailLoad.id = id;
+    detailLoad.loading = true;
+    detailLoad.error = null;
+    let r;
+    try {
+      r = await o.fetchMatch(id);
+    } catch (err) {
+      r = { ok: false, code: 'IPC', message: IPC_FAIL };
+    }
+    if (myGen !== gen || detailLoad.id !== id) return;
+    detailLoad.loading = false;
+    if (r && r.ok && r.match) {
+      details.set(id, r.match);
+      while (details.size > DETAIL_CACHE) details.delete(details.keys().next().value);
+    } else {
+      detailLoad.error = { code: (r && r.code) || 'ERROR', message: (r && r.message) || 'Something went wrong while loading this match.' };
+    }
+    UI().render();
+  }
+
+  // Throw away everything loaded so far (another account is signed in).
+  function clearData() {
+    gen++;
+    list.items = [];
+    list.nextPage = 0;
+    list.hasMore = true;
+    list.loaded = false;
+    list.loading = false;
+    list.error = null;
+    details.clear();
+    replayState.clear();
+    detailLoad.id = null;
+    detailLoad.loading = false;
+    detailLoad.error = null;
+    listScroll = 0;
+  }
+
+  function refresh() {
+    clearData();
+    loadPage();
+    UI().render();
+  }
+
+  // ---------- focus + scroll helpers ----------
+  const $view = () => document.getElementById('view');
+
+  function focusAfterRender(selector) {
+    setTimeout(() => {
+      const el = $view() && $view().querySelector(selector);
+      if (el) el.focus({ preventScroll: true });
+    }, 0);
+  }
+
+  // ---------- small pieces ----------
+  function spinnerBox(text) {
+    const { h } = UI();
+    return h('div', { class: 'gm-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text }));
+  }
+
+  function errorBox(title, err, retry) {
+    const { h } = UI();
+    return h(
+      'div',
+      { class: 'gm-error', role: 'alert' },
+      h('strong', { text: title }),
+      h('p', { text: err.message }),
+      h('button', { class: 'btn btn-quiet', type: 'button', text: 'Try again', onclick: retry })
+    );
+  }
+
+  function emptyBox(title, body) {
+    const { h } = UI();
+    return h('div', { class: 'empty' }, h('div', { class: 'empty-mark', 'aria-hidden': 'true' }), h('h2', { text: title }), h('p', { text: body }));
+  }
+
+  function placeBadge(n) {
+    const { h } = UI();
+    if (!n) return h('span', { class: 'muted', text: '–' });
+    if (n === 1) return h('span', { class: 'gm-place gm-mvp', title: 'Highest combat score in the match', text: 'MVP' });
+    return h('span', { class: 'gm-place', title: `${ordinal(n)} highest combat score in the match`, text: `#${n}` });
+  }
+
+  // ---------- list ----------
+  function listRow(m) {
+    const { h, agentChip, ago } = UI();
+    const res = m.result || 'none';
+    const label = [
+      RESULT_SHORT[m.result] || 'Match',
+      `on ${m.map || 'unknown map'}`,
+      m.mode,
+      m.agent ? `as ${m.agent.name}` : null,
+      m.score ? `score ${m.score.us} to ${m.score.them}` : null,
+      `K/D ${two(m.kd)}`,
+      `ACS ${whole(m.acs)}`,
+      m.placement === 1 ? 'MVP' : m.placement ? `placed ${ordinal(m.placement)}` : null,
+      ...achievementList(m.achievements).map((x) => x.text),
+      m.remake === true ? 'remake' : null,
+      m.at ? ago(m.at) : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    return h(
+      'button',
+      {
+        class: `gm-row gm-${res}`,
+        type: 'button',
+        'data-id': m.id,
+        'aria-label': label,
+        title: 'Open scoreboard',
+        onclick: () => open(m.id),
+      },
+      h('span', { class: 'gm-cell gm-agent' }, agentChip(m.agent, m.agent ? m.agent.name : '?')),
+      h(
+        'span',
+        { class: 'gm-cell gm-map' },
+        h('strong', { text: m.map || 'Unknown map' }),
+        h('span', { class: 'muted gm-mode', text: m.mode || '' }),
+        m.remake === true ? h('span', { class: 'gm-ach gm-ach-remake', title: 'This match ended early by a remake vote', text: 'Remake' }) : null,
+        achievementBadges(m.achievements)
+      ),
+      h('span', { class: 'gm-cell gm-score' }, h('span', { class: 'gm-res', text: RESULT_SHORT[m.result] || '' }), h('span', { class: 'gm-score-num', text: scoreText(m.score) })),
+      h('span', { class: 'gm-cell gm-num', title: `${whole(m.k)} kills, ${whole(m.d)} deaths` }, h('span', { class: m.kd >= 1 ? 'kd-up' : 'kd-down', text: two(m.kd) })),
+      h('span', { class: 'gm-cell gm-num', text: whole(m.acs) }),
+      h('span', { class: 'gm-cell gm-num', text: whole(m.adr) }),
+      h('span', { class: 'gm-cell gm-num', text: pct(m.hs) }),
+      h('span', { class: 'gm-cell gm-center' }, placeBadge(m.placement)),
+      h('span', { class: 'gm-cell gm-when muted', title: fullDate(m.at), text: m.at ? ago(m.at) : '–' })
+    );
+  }
+
+  function listHead() {
+    const { h } = UI();
+    const c = (text, cls, title) => h('span', { class: 'gm-cell ' + (cls || ''), title, text });
+    return h(
+      'div',
+      { class: 'gm-row gm-head', 'aria-hidden': 'true' },
+      c(''),
+      c('Map'),
+      c('Result'),
+      c('K/D', 'gm-num', 'Kills per death'),
+      c('ACS', 'gm-num', 'Average combat score'),
+      c('ADR', 'gm-num', 'Average damage per round'),
+      c('HS%', 'gm-num', 'Headshot %'),
+      c('Place', 'gm-center', 'Your place in the match by combat score'),
+      c('Played', 'gm-when')
+    );
+  }
+
+  function viewList() {
+    const { h } = UI();
+    if (!list.loaded && !list.loading && !list.error) loadPage();
+
+    const head = o.head({ loaded: list.loaded, count: list.items.length, loading: list.loading, refresh });
+
+    if (!list.loaded) {
+      if (list.error) {
+        const custom = o.firstError ? o.firstError(list.error) : null;
+        return [head, custom || errorBox(o.errorTitle, list.error, more)];
+      }
+      return [head, spinnerBox(o.loadingText)];
+    }
+    if (!list.items.length) return [head, emptyBox(o.emptyTitle, o.emptyBody)];
+
+    const out = [head, h('div', { class: 'gm-list' }, listHead(), list.items.map(listRow))];
+    if (list.error) out.push(errorBox('Couldn’t load more matches', list.error, more));
+    else if (list.loading) out.push(spinnerBox('Loading more…'));
+    else if (list.hasMore) out.push(h('button', { class: 'btn btn-quiet gm-more', type: 'button', text: 'Load more', onclick: more }));
+    return out;
+  }
+
+  // ---------- scoreboard ----------
+  function roundStrip(rounds) {
+    const { h } = UI();
+    const kids = [];
+    for (const r of rounds) {
+      // A standard match swaps sides after round 12, and each overtime pair after 24.
+      if (rounds.length > 12 && (r.n === 13 || (r.n > 24 && r.n % 2 === 1))) kids.push(h('span', { class: 'gm-half', 'aria-hidden': 'true' }));
+      const state = r.winner === 'ally' ? 'won' : r.winner === 'enemy' ? 'lost' : 'none';
+      const word = state === 'won' ? 'won' : state === 'lost' ? 'lost' : 'no result';
+      const text = `Round ${r.n}: ${word}${r.how ? ' · ' + r.how : ''}`;
+      kids.push(h('span', { class: 'gm-round gm-round-' + state, role: 'listitem', title: text, 'aria-label': text, text: String(r.n) }));
+    }
+    return h('div', { class: 'gm-rounds', role: 'list', 'aria-label': 'Rounds, oldest first' }, kids);
+  }
+
+  function scoreRow(p) {
+    const { h, agentChip, rankPill } = UI();
+    const badges = [];
+    if (p.isSelf) badges.push(h('span', { class: 'badge badge-you', text: 'You' }));
+    else if (p.inParty) badges.push(h('span', { class: 'badge', title: 'In your party in this match', text: 'Party' }));
+    let name;
+    if (!p.shownName) {
+      // Hidden names stay hidden: no link, no profile, never looked up.
+      name = [h('span', { class: 'pname pname-hidden', title: 'Name not shown', text: p.agent ? p.agent.name : p.name || 'Player' })];
+    } else if (!p.isSelf && p.name && window.ScoutSearch) {
+      const riotId = p.tag ? `${p.name}#${p.tag}` : p.name;
+      name = [
+        h(
+          'button',
+          { class: 'linklike pname gm-plink', type: 'button', title: `Open ${riotId} in Player search`, onclick: () => window.ScoutSearch.openRiotId(riotId) },
+          p.name,
+          p.tag ? h('span', { class: 'ptag', text: '#' + p.tag }) : null
+        ),
+      ];
+    } else {
+      name = [h('span', { class: 'pname', text: p.name }), p.tag ? h('span', { class: 'ptag', text: '#' + p.tag }) : null];
+    }
+    const cell = (kids, cls, title) => h('span', { class: 'gm-cell ' + (cls || ''), role: 'cell', title }, kids);
+    const lb = leaderboardText(p);
+    return h(
+      'div',
+      { class: 'gm-srow' + (p.isSelf ? ' gm-self' : ''), role: 'row' },
+      cell(agentChip(p.agent, p.name), 'gm-agent', p.agent ? p.agent.name : null),
+      cell(h('span', { class: 'gm-pline' }, name, idIcons(p), badges, achievementBadges(p.achievements)), 'gm-player'),
+      cell([rankPill(p.tier ? { tier: p.tier } : null), lb ? h('span', { class: 'lb-pos gm-lb', title: 'Leaderboard position and rating this act', text: lb }) : null], 'gm-rank'),
+      cell(whole(p.acs), 'gm-num gm-strong'),
+      cell(whole(p.k), 'gm-num'),
+      cell(whole(p.d), 'gm-num'),
+      cell(h('span', { class: p.kd >= 1 ? 'kd-up' : 'kd-down', text: two(p.kd) }), 'gm-num'),
+      cell(whole(p.adr), 'gm-num'),
+      cell(pct(p.hs), 'gm-num'),
+      cell(whole(p.fb), 'gm-num')
+    );
+  }
+
+  function scoreTable(team) {
+    const { h } = UI();
+    const col = (text, cls, title) => h('span', { class: 'gm-cell ' + (cls || ''), role: 'columnheader', title, text });
+    const outcome = team.won === true ? 'Won' : team.won === false ? 'Lost' : null;
+    return h(
+      'div',
+      { class: 'team gm-team team-' + team.key },
+      h(
+        'div',
+        { class: 'team-head' },
+        h('h3', { text: team.title }),
+        team.roundsWon != null
+          ? h('span', { class: 'gm-team-score' + (team.won === true ? ' up' : team.won === false ? ' down' : '') }, outcome ? h('span', { class: 'gm-team-word', text: outcome }) : null, h('strong', { text: String(team.roundsWon) }))
+          : h('span', { class: 'muted', text: `${team.players.length} players` })
+      ),
+      h(
+        'div',
+        { class: 'gm-table', role: 'table', 'aria-label': team.title },
+        h(
+          'div',
+          { class: 'gm-srow gm-shead', role: 'row' },
+          col('', 'gm-agent'),
+          col('Player'),
+          col('Rank', null, 'Rank at the time of the match'),
+          col('ACS', 'gm-num', 'Average combat score'),
+          col('K', 'gm-num', 'Kills'),
+          col('D', 'gm-num', 'Deaths'),
+          col('K/D', 'gm-num', 'Kills per death'),
+          col('ADR', 'gm-num', 'Average damage per round'),
+          col('HS%', 'gm-num', 'Headshot %'),
+          col('FB', 'gm-num', 'First bloods: first kill of a round')
+        ),
+        (team.players || []).map(scoreRow)
+      )
+    );
+  }
+
+  function matchHeader(d, mine) {
+    const { h } = UI();
+    const meta = [d.mode, duration(d.durationMs), fullDate(d.at)].filter(Boolean).join(' · ');
+    // The game server the match was played on, when the match data names it.
+    const server = typeof d.server === 'string' && d.server.trim() ? d.server.trim() : null;
+    return h(
+      'div',
+      { class: `gm-header gm-${d.result || 'none'}` },
+      h(
+        'div',
+        { class: 'gm-header-main' },
+        h('h2', { text: d.map || 'Unknown map' }),
+        h('span', { class: 'muted', text: meta }),
+        server ? h('span', { class: 'muted gm-server', title: 'The game server this match was played on', text: `Server · ${server}` }) : null
+      ),
+      achievementBadges(d.achievements || mine),
+      h('div', { class: 'gm-header-result' }, d.result ? h('span', { class: 'gm-res', text: RESULT_WORD[d.result] }) : null, d.score ? h('strong', { class: 'gm-big-score', text: scoreText(d.score) }) : null)
+    );
+  }
+
+  function backButton() {
+    const { h } = UI();
+    return h('button', { class: 'btn btn-quiet gm-back', type: 'button', text: o.backLabel, onclick: back });
+  }
+
+  // ---------- Save replay ----------
+  // A slim copy of the match goes to Scoutboard's Replays (main process), so it stays
+  // after Riot's match history drops it. One state per match, for this browser only.
+
+  async function saveReplay(id) {
+    const st = replayState.get(id) || {};
+    if (st.busy || st.saved) return;
+    replayState.set(id, { busy: true });
+    UI().render();
+    let r;
+    try {
+      r = await o.saveReplay(id);
+    } catch {
+      r = { ok: false, message: IPC_FAIL };
+    }
+    if (r && (r.ok || r.code === 'EXISTS')) replayState.set(id, { saved: true, savedId: (r && (r.id || r.replayId)) || null, already: !r.ok });
+    else replayState.set(id, { error: (r && typeof r.message === 'string' && r.message.trim()) || 'Couldn’t save this replay. Try again.' });
+    UI().render();
+    if (r && (r.ok || r.code === 'EXISTS')) focusAfterRender('.gm-replay-open');
+  }
+
+  function openReplays(savedId) {
+    const R = window.ScoutReplay;
+    if (savedId && R && typeof R.openSaved === 'function') R.openSaved(savedId);
+    else if (savedId && R && typeof R.open === 'function') R.open(savedId);
+    else UI().go('replays');
+  }
+
+  function replayButton(id) {
+    const { h } = UI();
+    const st = replayState.get(id) || {};
+    if (st.saved) {
+      return h(
+        'span',
+        { class: 'gm-replay gm-replay-saved', role: 'status' },
+        h('span', { text: st.already ? 'Already in Replays' : 'Saved to Replays' }),
+        h('button', { class: 'linklike gm-replay-open', type: 'button', text: 'Open', onclick: () => openReplays(st.savedId) })
+      );
+    }
+    return h(
+      'span',
+      { class: 'gm-replay' },
+      st.error ? h('span', { class: 'gm-replay-error', role: 'alert', text: st.error }) : null,
+      h('button', {
+        class: 'btn btn-quiet gm-save-replay',
+        type: 'button',
+        disabled: !!st.busy,
+        title: 'Keep this match in Replays, with a 2D replay of every round, even after Riot’s match history drops it',
+        text: st.busy ? 'Saving…' : 'Save replay',
+        onclick: () => saveReplay(id),
+      })
+    );
+  }
+
+  function viewDetail() {
+    const { h } = UI();
+    const id = openId;
+    const d = details.get(id);
+    if (!d) {
+      if (!(detailLoad.id === id && (detailLoad.loading || detailLoad.error))) loadDetail(id);
+      if (detailLoad.id === id && detailLoad.error) {
+        return [
+          backButton(),
+          errorBox('Couldn’t load this match', detailLoad.error, () => {
+            detailLoad.error = null;
+            loadDetail(id);
+            UI().render();
+          }),
+        ];
+      }
+      return [backButton(), spinnerBox('Loading the scoreboard…')];
+    }
+    const out = [o.saveReplay ? h('div', { class: 'gm-bar' }, backButton(), replayButton(id)) : backButton(), matchHeader(d, (list.items.find((m) => m.id === id) || {}).achievements)];
+    if (d.rounds && d.rounds.length > 1) out.push(roundStrip(d.rounds));
+    out.push((d.teams || []).map(scoreTable));
+    return out;
+  }
+
+  // ---------- navigation ----------
+  function open(matchId) {
+    if (!matchId) return;
+    const v = $view();
+    if (!openId && v && v.querySelector('.gm-list')) listScroll = v.scrollTop;
+    else if (!v || !v.querySelector('.gm-list')) listScroll = 0;
+    openId = String(matchId);
+    if (detailLoad.id === openId && detailLoad.error) detailLoad.error = null; // try again on a fresh open
+    o.show();
+    const after = $view();
+    if (after) after.scrollTop = 0;
+  }
+
+  function back() {
+    const id = openId;
+    openId = null;
+    UI().render();
+    const v = $view();
+    if (v) v.scrollTop = listScroll;
+    if (id && window.CSS && CSS.escape) focusAfterRender(`.gm-row[data-id="${CSS.escape(id)}"]`);
+  }
+
+  function reset(clear) {
+    openId = null;
+    listScroll = 0;
+    if (clear) clearData();
+    else if (list.error && !list.loading) list.error = null; // coming back to the page retries a failed load
+  }
+
+  function view() {
+    return openId ? viewDetail() : viewList();
+  }
+
+  return { view, open, reset, clear: () => (clearData(), (openId = null)), isOpen: () => !!openId };
+  }
+
+  /** Save replay for the signed-in account's own matches, when the app has Replays. */
+  const replaySaver = (extra) => (api && typeof api.replaySave === 'function' ? (matchId) => api.replaySave(Object.assign({ matchId }, extra || {})) : null);
+
+  // ---------- the Matches page (the signed-in account) ----------
+  const main = createBrowser({
+    fetchPage: (page) => api.matches(page),
+    fetchMatch: (id) => api.match(id),
+    saveReplay: replaySaver(),
+    show: () => UI().go('games'),
+    head: (info) => {
+      const { h } = UI();
+      return h(
+        'div',
+        { class: 'section-head' },
+        h('h2', { text: 'Matches' }),
+        info.loaded ? h('span', { class: 'muted', text: `${info.count} loaded · every queue` }) : null,
+        info.loaded ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', disabled: info.loading, onclick: info.refresh }) : null
+      );
+    },
+    backLabel: '← All matches',
+    loadingText: 'Loading your matches…',
+    errorTitle: 'Couldn’t load your matches',
+    emptyTitle: 'No matches yet',
+    emptyBody: 'Play a match in any queue and it will be listed here with its full scoreboard.',
+  });
+
+  // When another account is signed in, the loaded matches belong to someone else, so start over.
+  let sourceKey = null;
+  function watchSource(snap) {
+    if (!snap) return;
+    const a = snap.account;
+    const key = [snap.status === 'connected' ? 'on' : 'off', a ? `${a.name}#${a.tag}` : ''].join('|');
+    if (sourceKey !== null && key !== sourceKey) {
+      sourceKey = key;
+      main.clear();
+      if (window.ScoutUI) UI().render();
+      return;
+    }
+    sourceKey = key;
+  }
+  if (api) {
+    api.onSnapshot(watchSource);
+    api.getSnapshot().then(watchSource, () => {});
+  }
+
+  window.ScoutMatches = { view: main.view, open: main.open, reset: main.reset, browser: createBrowser, replaySaver };
+})();

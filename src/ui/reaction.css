@@ -1,0 +1,129 @@
+/* ==========================================================================
+   Reaction test page (reaction.js). Uses only the design tokens from style.css,
+   so it follows the light and dark themes. Flat design; nothing animates unless a round is going.
+   ========================================================================== */
+
+.rx-root { display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
+.rx-root [hidden] { display: none !important; }
+.rx-head .rx-seg { margin-left: auto; }
+.rx-intro { margin-top: -4px; }
+
+/* ---------- reaction pad ----------
+   White before it starts and while waiting, green when you must click. These are
+   the test's own colours, the same in the light and the dark theme. */
+.rx-pad {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 300px;
+  padding: 24px;
+  border-radius: var(--radius);
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: #1b1a1f;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  outline: none;
+}
+.rx-pad:focus-visible { box-shadow: inset 0 0 0 1px var(--line), var(--ring); }
+.rx-pad-title { font-size: 30px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.rx-pad-sub { font-size: 13.5px; color: var(--muted); max-width: 520px; }
+.rx-pad .rx-pad-sub { color: #5f5b66; }
+/* go: green, no transition (the change must be instant). Dark text: 8:1 on this green. */
+.rx-pad[data-phase='go'] { background: #19c257; box-shadow: none; color: #04200f; }
+.rx-pad[data-phase='go'] .rx-pad-title { font-size: 40px; }
+.rx-pad[data-phase='early'] .rx-pad-title { color: #9a4a00; }
+.rx-pad[data-phase='done'] .rx-pad-title { color: #0b7a37; }
+
+/* five dots: how many tries are done */
+.rx-dots { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; gap: 7px; }
+.rx-dots i { width: 8px; height: 8px; border-radius: 50%; background: #d9d6de; }
+.rx-dots i.on { background: #19c257; }
+.rx-pad[data-phase='go'] .rx-dots i { background: rgba(4, 32, 15, 0.25); }
+.rx-pad[data-phase='go'] .rx-dots i.on { background: #04200f; }
+
+/* ---------- the range: a canvas with a message layer on top ---------- */
+.rx-arena {
+  position: relative;
+  height: 430px;
+  border-radius: var(--radius);
+  background: #5d636c;
+  overflow: hidden;
+  user-select: none;
+}
+.rx-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; outline: none; }
+.rx-arena[data-phase='run'] .rx-canvas { cursor: crosshair; }
+.rx-arena-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  background: rgba(16, 18, 24, 0.66);
+  color: #ffffff;
+  text-align: center;
+}
+.rx-arena-msg:empty { display: none; }
+.rx-arena-msg .rx-pad-sub { color: rgba(255, 255, 255, 0.82); }
+.rx-start { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
+.rx-start .btn { min-width: 150px; }
+.rx-start .btn-quiet { background: rgba(255, 255, 255, 0.16); border-color: transparent; color: #ffffff; }
+.rx-start .btn-quiet:hover { background: rgba(255, 255, 255, 0.26); }
+.rx-sens { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12.5px; color: rgba(255, 255, 255, 0.82); cursor: pointer; }
+.rx-sens input { width: 180px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.rx-sens-val { min-width: 34px; font-weight: 650; color: #ffffff; font-variant-numeric: tabular-nums; }
+.rx-tiles { display: grid; grid-template-columns: repeat(4, auto); gap: 8px; margin: 4px 0; }
+.rx-tile { display: flex; flex-direction: column; gap: 1px; min-width: 104px; padding: 8px 14px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.13); }
+.rx-tile span { font-size: 11.5px; color: rgba(255, 255, 255, 0.78); }
+.rx-tile strong { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------- best and recent ---------- */
+.rx-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 28px 36px; align-items: start; margin-top: 8px; }
+.rx-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rx-col-head { display: flex; align-items: center; gap: 10px; min-height: 34px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.rx-col-head h3 { font-size: 14.5px; font-weight: 650; letter-spacing: -0.01em; }
+.rx-clear { margin-left: auto; padding: 4px 12px; font-size: 12.5px; }
+.btn.rx-armed, .btn.rx-armed:hover { background: var(--danger); border-color: var(--danger); color: var(--accent-ink); font-weight: 600; }
+
+.rx-best { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.rx-stat { display: flex; flex-direction: column; gap: 2px; padding: 2px 16px; min-width: 0; }
+.rx-stat:first-child { padding-left: 2px; }
+.rx-stat + .rx-stat { border-left: 1px solid var(--line); }
+.rx-stat .stat-label { font-size: 11px; }
+.rx-stat-value { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.3; }
+.rx-stat-on .rx-stat-value { color: var(--accent-strong); }
+.rx-stat-sub { font-size: 12px; }
+
+.rx-recent { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; margin: -4px -6px 0; }
+.rx-row {
+  display: grid;
+  grid-template-columns: 68px 62px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.rx-row + .rx-row { background: linear-gradient(var(--line-soft), var(--line-soft)) top center / calc(100% - 12px) 1px no-repeat; }
+.rx-row-mode { font-weight: 600; }
+.rx-row-value { font-size: 13.5px; text-align: right; }
+.rx-row-sub, .rx-row-when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rx-row-when { text-align: right; }
+.rx-none { padding: 8px 6px; font-size: 12.5px; }
+.rx-foot { max-width: 720px; }
+
+@media (max-width: 1000px) {
+  .rx-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 700px) {
+  .rx-pad { height: 240px; }
+  .rx-arena { height: 330px; }
+}

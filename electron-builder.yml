@@ -1,0 +1,16 @@
+appId: app.scoutboard.desktop
+productName: Scoutboard
+copyright: Unofficial app. Not endorsed by Riot Games.
+directories:
+  output: dist
+files:
+  - src/**
+  - package.json
+win:
+  target:
+    - target: portable
+      arch: [x64]
+  signExecutable: false
+  icon: build/icon.ico
+portable:
+  artifactName: Scoutboard.exe

@@ -1,0 +1,22 @@
+{
+  "name": "scoutboard",
+  "productName": "Scoutboard",
+  "version": "0.6.0",
+  "description": "A desktop companion for VALORANT: live match, matches, store, accounts, settings sync, dodge log and more.",
+  "main": "src/main.js",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run.js && node test/suspect.test.js && node test/profiles.test.js && node test/main-logic.test.js && node test/accounts.test.js && node test/settings-sync.test.js && node test/dodgelog.test.js && node test/discord.test.js && node test/session-info.test.js && node test/reaction.test.js && node test/crosshair.test.js && node test/updates.test.js && node test/servers.test.js && node test/friends.test.js && node test/offline.test.js && node test/catalog.test.js && node test/boards.test.js && node test/autopause.test.js && node test/replay.test.js && node test/replays.test.js",
+    "dist": "npx electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  },
+  "author": "Scoutboard",
+  "scoutboard": {
+    "updateRepo": "",
+    "discordAppId": ""
+  }
+}

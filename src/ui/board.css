@@ -1,0 +1,191 @@
+/* Strategy board. Tokens only, so it follows the light and dark themes; the map itself
+   is dark in both (the game's minimap pictures are made for a dark background). */
+
+.bd { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 470px; }
+.bd [hidden] { display: none !important; }
+
+/* ---------- top row ---------- */
+.bd-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bd-anchor { position: relative; display: inline-flex; flex: none; }
+.bd-top .seg, .bd-top .btn, .bd-tools-r { flex: none; }
+.bd-tools-r { display: inline-flex; align-items: center; gap: 2px; }
+.bd-top .btn svg, .bd-play svg, .bd-small svg { width: 15px; height: 15px; flex: none; }
+.bd-mapbtn { font-weight: 600; padding-right: 10px; }
+.bd-name {
+  flex: 1 1 80px;
+  min-width: 60px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+}
+.bd-name::placeholder { color: var(--placeholder); font-weight: 500; }
+.bd-name:hover { background: var(--surface-2); }
+.bd-name:focus { outline: none; background: var(--surface); border-color: var(--accent); box-shadow: var(--ring); }
+.bd-status { flex: none; font-size: 12px; white-space: nowrap; }
+.bd .icon-btn:disabled { opacity: 0.35; cursor: default; background: transparent; }
+
+/* ---------- small panels under a button ---------- */
+.bd-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 190px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bd-pop-right { left: auto; right: 0; }
+.bd-pop-wide { width: 360px; }
+.bd-pop-q { font-weight: 600; }
+.bd-pop-row { display: flex; gap: 6px; }
+.btn.bd-danger { background: var(--danger-deep); border-color: var(--danger-deep); color: #fff; }
+.btn.bd-danger:hover { background: var(--danger-deeper); border-color: var(--danger-deeper); }
+.bd-maps { display: grid; grid-template-columns: repeat(2, minmax(120px, 1fr)); gap: 2px; }
+.bd-mapopt, .bd-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bd-mapopt .muted { font-size: 11px; }
+.bd-mapopt:hover, .bd-menu-item:hover { background: var(--hover); }
+.bd-mapopt[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.bd-menu { display: flex; flex-direction: column; }
+.bd-menu-item { justify-content: flex-start; }
+.bd-menu-item svg { color: var(--muted); }
+
+.bd-saved-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bd-small { padding: 4px 11px; font-size: 12.5px; }
+.bd-saved { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; margin: 0 -4px; }
+.bd-saved .note { padding: 6px 4px; }
+.bd-saved-row { display: flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 10px; }
+.bd-saved-row:hover, .bd-saved-row.on { background: var(--hover); }
+.bd-saved-row .icon-btn { width: 28px; height: 28px; }
+.bd-saved-row .icon-btn svg { width: 14px; height: 14px; }
+.bd-saved-row .bd-sure { width: auto; padding: 0 9px; border-radius: var(--pill); color: var(--danger); font-size: 12px; font-weight: 600; background: var(--danger-soft); }
+.bd-saved-open { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 5px 6px; border: 0; background: transparent; text-align: left; cursor: pointer; border-radius: 8px; }
+.bd-saved-open .muted { font-size: 12px; }
+.bd-saved-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-saved-row .bd-input { flex: 1; min-width: 0; }
+
+.bd-input {
+  padding: 6px 12px;
+  border-radius: var(--pill);
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  color: var(--text);
+  min-width: 0;
+}
+.bd-input::placeholder { color: var(--placeholder); }
+.bd-input:hover { background: var(--input-hover); }
+.bd-input:focus { outline: none; background: var(--surface); border-color: var(--accent); box-shadow: var(--ring); }
+
+/* ---------- body: tools | map | agents ---------- */
+.bd-body { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) 216px; gap: 14px; }
+.bd-toolcol { min-height: 0; display: flex; }
+.bd-toolcol .sd-bar { flex-wrap: wrap; align-content: flex-start; max-height: 100%; column-gap: 6px; }
+.bd-mapcell { container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0; }
+.bd-stage {
+  position: relative;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #141217;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color 0.12s ease;
+}
+.bd-stage.bd-drop { outline-color: var(--accent); }
+.bd-callouts { pointer-events: none; }
+.bd-trails { pointer-events: none; }
+.bd-hint, .bd-caption {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 86%;
+  padding: 5px 14px;
+  border-radius: var(--pill);
+  background: rgba(11, 10, 13, 0.72);
+  color: #ffffff;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.bd-hint { top: 12px; color: rgba(255, 255, 255, 0.82); }
+.bd-caption { bottom: 12px; font-weight: 600; }
+
+/* ---------- agents ---------- */
+.bd-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
+.bd-seg { align-self: stretch; }
+.bd-seg .seg-btn { flex: 1; }
+.bd-seg .bd-team-ally[aria-pressed='true'] { background: rgba(63, 169, 255, 0.18); color: #1670c2; }
+.bd-seg .bd-team-enemy[aria-pressed='true'] { background: rgba(255, 77, 94, 0.16); color: var(--bad-ink); }
+:root[data-theme='dark'] .bd-seg .bd-team-ally[aria-pressed='true'] { color: #7cc4ff; }
+.bd-roles { display: flex; flex-wrap: wrap; gap: 4px; }
+.bd-roles .chip { padding: 1px 9px; font-size: 11.5px; }
+.bd-roles .chip[aria-pressed='true'], .bd-trailsbtn[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.bd-grid { flex: 1 1 0; min-height: 60px; overflow-y: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; align-content: start; margin-right: -6px; padding-right: 6px; }
+.bd-grid::-webkit-scrollbar { width: 8px; }
+.bd-grid::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 8px; }
+.bd-none { grid-column: 1 / -1; padding: 8px 2px; }
+.bd-agent { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 0 3px; border: 0; border-radius: 10px; background: transparent; cursor: grab; min-width: 0; touch-action: none; }
+.bd-agent:hover { background: var(--hover); }
+.bd-agent-name { max-width: 100%; font-size: 10px; line-height: 1.2; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-face { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; background: var(--bd-c, #3a3441); color: #ffffff; flex: none; }
+.bd-face-txt { font-size: 12px; font-weight: 700; letter-spacing: 0.02em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.bd-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.bd-face-sm { width: 26px; height: 26px; }
+.bd-face-sm .bd-face-txt { font-size: 10px; }
+
+.bd-sel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: var(--surface-2); }
+.bd-sel .seg { background: var(--surface); }
+.bd-sel-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bd-sel-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-sel .btn-quiet { background: var(--surface); }
+.bd-sel .btn-quiet:hover { background: var(--hover-strong); }
+.bd-abils { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+.bd-abil { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; border: 0; border-radius: 9px; background: transparent; cursor: grab; min-width: 0; touch-action: none; }
+.bd-abil:hover { background: var(--hover-strong); }
+.bd-abil-ic { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #141217; color: #ffffff; font-size: 12px; font-weight: 700; flex: none; }
+.bd-abil-ic img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: contain; }
+.bd-abil-ic.has-img span { visibility: hidden; }
+.bd-abil-name { max-width: 100%; font-size: 9.5px; line-height: 1.2; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* what follows the pointer while dragging from the panel */
+.bd-ghost { position: fixed; z-index: 100; transform: translate(-50%, -50%); pointer-events: none; opacity: 0.9; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
+
+/* ---------- steps ---------- */
+.bd-steps { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bd-steps .seg-label { padding: 0; }
+.bd-steplist { display: flex; gap: 3px; padding: 3px; border-radius: var(--pill); background: var(--surface-2); }
+.bd-step { display: grid; place-items: center; width: 30px; height: 26px; padding: 0; border: 0; border-radius: var(--pill); background: transparent; color: var(--muted); font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.bd-step:hover { background: var(--hover-strong); color: var(--text); }
+.bd-step[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+.bd-step-add svg { width: 14px; height: 14px; }
+.bd-step:disabled { opacity: 0.4; cursor: default; }
+.bd-play { padding: 5px 13px; }
+.bd-stepnote { flex: 1 1 120px; max-width: 420px; }
+.bd-trailsbtn { cursor: pointer; }

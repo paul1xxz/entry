@@ -1,0 +1,1193 @@
+'use strict';
+// Polls the Riot client and turns the raw answers into one plain "snapshot"
+// object the window can draw. The snapshot never contains tokens or account IDs.
+
+const crypto = require('node:crypto');
+const { EventEmitter } = require('node:events');
+const { RiotError } = require('./client');
+const { StatsLoader } = require('./stats');
+const { evaluateSuspect } = require('./suspect');
+const { serverName } = require('./servers');
+const friendsLib = require('./friends');
+
+const VP = '85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741'; // VALORANT Points currency id
+const MIN = 60 * 1000;
+const FORM_GAMES = 10; // rating changes shown per player
+const PARTY_REFRESH_MS = 30 * 1000; // how often "who queued together" is re-read once a match has settled
+// Agent select ended without a match: wait this long for the match to show up
+// before calling it a dodge (the game can take a few seconds to load a match).
+const END_CONFIRM_MS = 12 * 1000;
+const PENALTY_CACHE_MS = 60 * 1000;
+const QUEUE_DELAY_CACHE_MS = 15 * 1000;
+const MAX_QUEUE_DELAY_MS = 24 * 60 * 60 * 1000;
+const FRIEND_STATS_WAIT_MS = 8 * 1000;
+const FRIENDS_CACHE_MS = 3 * 1000; // two page reads this close together share one set of local reads
+const FRIEND_RANK_MS = 2 * 60 * 1000;
+const FRIEND_REF_RE = /^[a-z0-9-]{1,40}$/;
+
+// How long to wait between passes. Slower whenever there is less to see, so the
+// app stays out of the game's way.
+const DELAYS = {
+  noClient: 10 * 1000, // Riot Client closed, or open but nothing to read yet
+  clientOnly: 30 * 1000, // Riot Client open, game closed: only store and ranked history
+  menus: 5 * 1000, // game open, waiting for a match to be found
+  pregame: 5 * 1000, // agent select: picks change by the second
+  pregameLoaded: 5 * 1000, // agent select with everything loaded (picks still change)
+  match: 5 * 1000, // in a match, ranks and stats still loading
+  matchLoaded: 10 * 1000, // in a match, every player's rank and stats are in
+};
+
+const QUEUES = {
+  competitive: 'Competitive',
+  unrated: 'Unrated',
+  swiftplay: 'Swiftplay',
+  spikerush: 'Spike Rush',
+  deathmatch: 'Deathmatch',
+  ggteam: 'Escalation',
+  hurm: 'Team Deathmatch',
+  onefa: 'Replication',
+  premier: 'Premier',
+  newmap: 'New Map',
+  snowball: 'Snowball Fight',
+};
+
+function modeLabel(modePath, queueId) {
+  if (queueId && QUEUES[queueId]) return QUEUES[queueId];
+  const p = String(modePath || '').toLowerCase();
+  if (p.includes('quickbomb')) return 'Spike Rush';
+  if (p.includes('swiftplay')) return 'Swiftplay';
+  if (p.includes('hurm')) return 'Team Deathmatch';
+  if (p.includes('deathmatch')) return 'Deathmatch';
+  if (p.includes('gungame')) return 'Escalation';
+  if (p.includes('oneforall')) return 'Replication';
+  if (p.includes('shootingrange')) return 'The Range';
+  if (p.includes('/bomb/')) return 'Standard';
+  return queueId || 'Match';
+}
+
+/**
+ * Highest rank reached in any act. Acts before Ascendant existed (mid 2022)
+ * numbered Immortal and Radiant three steps lower, so those are shifted up.
+ */
+function peakFromMmr(mmr, oldSeasons) {
+  const comp = mmr && mmr.QueueSkills && mmr.QueueSkills.competitive;
+  const seasons = comp && comp.SeasonalInfoBySeasonID;
+  if (!seasons) return 0;
+  let peak = 0;
+  for (const [id, s] of Object.entries(seasons)) {
+    if (!s) continue;
+    const tiers = [s.CompetitiveTier || 0].concat(Object.keys(s.WinsByTier || {}).map(Number)).filter(Number.isFinite);
+    let t = Math.max(0, ...tiers);
+    if (oldSeasons && oldSeasons.has(id) && t > 20) t += 3;
+    if (t > peak) peak = t;
+  }
+  return Math.min(peak, 27);
+}
+
+function rankFromMmr(mmr, seasonId, oldSeasons) {
+  if (!mmr) return null;
+  const comp = mmr.QueueSkills && mmr.QueueSkills.competitive;
+  const seasons = comp && comp.SeasonalInfoBySeasonID;
+  const s = seasons && seasonId ? seasons[seasonId] : null;
+  const peak = peakFromMmr(mmr, oldSeasons);
+  if (!s) return { tier: 0, rr: 0, wins: 0, games: 0, peak };
+  const tier = s.CompetitiveTier || 0;
+  const out = {
+    tier,
+    rr: s.RankedRating || 0,
+    wins: s.NumberOfWinsWithPlacements != null ? s.NumberOfWinsWithPlacements : s.NumberOfWins || 0,
+    games: s.NumberOfGames || 0,
+    peak: Math.max(peak, tier),
+  };
+  // Immortal and above: the leaderboard position this act (SeasonalInfoBySeasonID[].LeaderboardRank).
+  // Only present when Riot gives one; 0 means not on the leaderboard.
+  const lb = s.LeaderboardRank;
+  if (tier >= IMMORTAL_1 && Number.isInteger(lb) && lb > 0 && lb < 1e6) out.leaderboard = lb;
+  return out;
+}
+
+const IMMORTAL_1 = 24;
+const ASCENDANT_ADDED = Date.parse('2022-06-23T00:00:00Z');
+
+/** Run async jobs a few at a time. */
+async function pool(items, size, fn) {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(size, items.length) }, async () => {
+    while (i < items.length) {
+      const item = items[i++];
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
+
+/** sha256 of an account ID: a stable stand-in that is never the ID itself (same as settings-sync fingerprint()). */
+function fingerprint(id) {
+  return crypto.createHash('sha256').update(String(id)).digest('hex');
+}
+
+// What each penalty effect means, in the window's words. Effects not listed here
+// (notifications, chat mutes the game shows by itself) are left out.
+const EFFECTS = [
+  ['QueueRestrictionEffect', 'queue', 'Queue restriction'],
+  ['QueueDelayEffect', 'queue', 'Queue delay'],
+  ['RankedRatingPenaltyEffect', 'rr', 'RR penalty'],
+  ['RankedRRPenalizedEffect', 'rr', 'RR penalty'],
+  ['PremierRestrictionEffect', 'other', 'Premier restriction'],
+  ['GameBanEffect', 'other', 'Game ban'],
+  ['RiotRestrictionEffect', 'other', 'Account restriction'],
+  ['XPMultiplierEffect', 'other', 'Reduced XP'],
+  ['WarningEffect', 'other', 'Warning'],
+];
+const RANKED_QUEUES = new Set(['competitive', 'premier']);
+
+/** Expiry as ms, or null for "no date" (missing, unreadable, or Riot's year-1 placeholder). */
+function parseExpiry(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 946684800000 ? value : null;
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const t = Date.parse(value.trim().replace(/(\.\d{3})\d+/, '$1'));
+  return Number.isFinite(t) && t > 946684800000 ? t : null; // after 2000
+}
+
+/**
+ * Your active matchmaking penalties from restrictions/v3/penalties, in plain
+ * words: [{ kind: 'queue'|'ranked'|'rr'|'other', endsAt|null, gamesLeft|null, text }].
+ * One row per effect. Expired ones are dropped. Nothing else from the response
+ * (IDs, match IDs, infraction details) is kept. Pure.
+ */
+function parsePenalties(raw, now = Date.now()) {
+  const rows = raw && typeof raw === 'object' && Array.isArray(raw.Penalties) ? raw.Penalties : [];
+  const out = [];
+  for (const p of rows) {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+    const endsAt = parseExpiry(p.Expiry);
+    const games = Number(p.GamesRemaining);
+    const gamesLeft = Number.isFinite(games) && games > 0 ? Math.floor(games) : null;
+    if (gamesLeft === null && (endsAt === null || endsAt <= now)) continue; // over, or nothing to wait for
+    const seen = new Set();
+    for (const [field, kind0, text0] of EFFECTS) {
+      const e = p[field];
+      if (e === null || e === undefined || e === false) continue;
+      let kind = kind0;
+      let text = text0;
+      if (field === 'QueueRestrictionEffect') {
+        const ids = e && Array.isArray(e.QueueIDs) ? e.QueueIDs.filter((q) => typeof q === 'string').map((q) => q.toLowerCase()) : [];
+        if (ids.length && ids.every((q) => RANKED_QUEUES.has(q))) {
+          kind = 'ranked';
+          text = 'Ranked restriction';
+        }
+      }
+      if (seen.has(text)) continue;
+      seen.add(text);
+      out.push({ kind, endsAt: endsAt !== null && endsAt > now ? endsAt : null, gamesLeft, text });
+    }
+    if (!seen.size) out.push({ kind: 'other', endsAt: endsAt !== null && endsAt > now ? endsAt : null, gamesLeft, text: 'Penalty' });
+  }
+  out.sort((a, b) => (a.endsAt === null) - (b.endsAt === null) || (a.endsAt || 0) - (b.endsAt || 0));
+  return out;
+}
+
+/**
+ * The short matchmaking waits you see on the queue button, from the two places
+ * Riot reports them: your party's RestrictedSeconds (GET parties/v1/parties/{id})
+ * and timed queue effects in restrictions/v3/penalties. Returns
+ * [{ queue: 'all'|'competitive', endsAt, text }], one row per queue at most,
+ * only waits still running and no longer than a day (longer ones are bans, not
+ * queue delays). Pure.
+ */
+function parseQueueDelays(party, penalties, now = Date.now()) {
+  const best = new Map();
+  const add = (queue, endsAt) => {
+    if (!Number.isFinite(endsAt) || endsAt <= now || endsAt - now > MAX_QUEUE_DELAY_MS) return;
+    if (!best.has(queue) || best.get(queue) < endsAt) best.set(queue, endsAt);
+  };
+  const secs = party && typeof party === 'object' ? Number(party.RestrictedSeconds) : NaN;
+  if (Number.isFinite(secs) && secs > 0) add('all', now + Math.round(secs) * 1000);
+  const rows = penalties && typeof penalties === 'object' && Array.isArray(penalties.Penalties) ? penalties.Penalties : [];
+  for (const p of rows) {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+    const endsAt = parseExpiry(p.Expiry);
+    if (endsAt === null) continue;
+    for (const field of ['QueueDelayEffect', 'QueueRestrictionEffect']) {
+      const e = p[field];
+      if (e === null || e === undefined || e === false) continue;
+      const ids = e && Array.isArray(e.QueueIDs) ? e.QueueIDs.filter((q) => typeof q === 'string').map((q) => q.toLowerCase()) : [];
+      if (!ids.length) add('all', endsAt);
+      else if (ids.includes('competitive')) add(ids.every((q) => RANKED_QUEUES.has(q)) ? 'competitive' : 'all', endsAt);
+      else if (!ids.every((q) => q === 'premier')) add('all', endsAt);
+    }
+  }
+  const out = [];
+  for (const queue of ['all', 'competitive']) {
+    if (!best.has(queue)) continue;
+    if (queue === 'competitive' && best.has('all') && best.get('all') >= best.get('competitive')) continue; // already covered
+    out.push({ queue, endsAt: best.get(queue), text: queue === 'all' ? 'Queue delay · all queues' : 'Queue delay · Competitive' });
+  }
+  return out;
+}
+
+function blank(status, message) {
+  return {
+    demo: false,
+    status, // 'no-client' | 'no-game' | 'connected' | 'error'
+    message: message || null,
+    clientOnly: false, // true when running from the Riot Client without the game
+    account: null,
+    live: { phase: 'menus' },
+    matches: null,
+    store: null,
+    updatedAt: Date.now(),
+  };
+}
+
+class Service extends EventEmitter {
+  /**
+   * @param {object} opts
+   * @param {import('./client').RiotClient} opts.client
+   * @param {import('./assets').Assets} opts.assets
+   * @param {object} [opts.delays] overrides for DELAYS (tests)
+   */
+  /**
+   * @param {object} [opts.matchBrowser] the MatchBrowser (Friends page: a friend's matches, results of games together)
+   * @param {(id: string) => string} [opts.friendRef] stable opaque ref for a friend's account ID
+   *   (main.js keeps it across restarts); without it, refs last until Scoutboard closes
+   */
+  constructor({ client, assets, history = null, delays = null, statsDelayMs, endConfirmMs = END_CONFIRM_MS, matchBrowser = null, friendRef = null }) {
+    super();
+    this.matchBrowser = matchBrowser;
+    this.friendRef = typeof friendRef === 'function' ? friendRef : null;
+    this.friendKey = crypto.randomBytes(16); // fallback refs: stable for this run only
+    this.friendIds = new Map(); // account ID -> row, from the last friends read (main process only)
+    this.friendSince = new Map(); // account ID -> { key, since }
+    this.friendCache = null; // { at, rows, requests }
+    this.friendLoad = null;
+    this.friendInfo = new Map(); // account ID -> { at, rank, form }
+    this.endConfirmMs = endConfirmMs;
+    this.history = history;
+    this.stats = new StatsLoader({ client, assets, delayMs: statsDelayMs, onChange: () => this.soon() });
+    this.client = client;
+    this.assets = assets;
+    this.delays = Object.assign({}, DELAYS, delays || {});
+    this.snapshot = blank('no-client');
+    this.sig = null; // what the last published snapshot said, to skip repeats
+    this.timer = null;
+    this.running = false;
+    this.busy = false;
+    this.clearAll();
+  }
+
+  clearAll() {
+    if (this.stats) this.stats.reset();
+    this.selfId = null;
+    this.seasonId = null;
+    this.oldSeasons = new Set();
+    this.account = null;
+    this.accountAt = 0;
+    this.matches = null;
+    this.matchesAt = 0;
+    this.store = null;
+    this.storeAt = 0;
+    this.lastPhase = 'menus';
+    this.refreshAfter = 0;
+    this.pregameInfo = null; // what agent select looked like, for the dodge log
+    this.endPending = null; // agent select ended; waiting to see whether a match starts
+    this.penaltyCache = null;
+    this.queueDelayCache = null;
+    this.friendInfo = new Map();
+    this.clearMatch();
+  }
+
+  /** Emit without letting a listener's mistake stop the polling. */
+  safeEmit(name, payload) {
+    try {
+      this.emit(name, payload);
+    } catch {
+      /* listeners are niceties */
+    }
+  }
+
+  /** sha256 of the signed-in account ID, or null. Never the ID itself. */
+  accountFp() {
+    return this.selfId ? fingerprint(this.selfId) : null;
+  }
+
+  /** Tell listeners agent select ended without a match. Never includes IDs. */
+  agentSelectEnded(info, at, extra) {
+    const payload = Object.assign(
+      { at, map: info.map, mode: info.mode, queue: info.queue, rrBefore: info.rrBefore, tierBefore: info.tierBefore },
+      extra || {}
+    );
+    this.refreshAfter = Date.now() + 20 * 1000; // read your rating again once any RR penalty has landed
+    this.safeEmit('agentSelectEnded', payload);
+  }
+
+  /**
+   * Called once per pass with the phase found. Agent select that ends in the
+   * menus is a dodge (yours or someone else's) once no match has shown up for
+   * endConfirmMs, or straight away if the game closed.
+   */
+  watchAgentSelect(phase, gameClosed) {
+    const now = Date.now();
+    const p = this.endPending;
+    if (phase === 'pregame' || phase === 'ingame') {
+      // The same match carrying on means agent select did not end after all.
+      if (p && p.info.matchId !== this.matchId) this.agentSelectEnded(p.info, p.at);
+      this.endPending = null;
+      if (phase === 'ingame') this.pregameInfo = null;
+      return;
+    }
+    if (this.lastPhase === 'pregame' && this.pregameInfo && !p) {
+      this.endPending = { info: this.pregameInfo, at: now };
+    }
+    this.pregameInfo = null;
+    const q = this.endPending;
+    if (q && (gameClosed || now - q.at >= this.endConfirmMs)) {
+      this.endPending = null;
+      this.agentSelectEnded(q.info, q.at);
+    }
+  }
+
+  /** The game or the Riot Client went away: an agent select in progress ended. */
+  lostGame() {
+    const info = (this.endPending && this.endPending.info) || (this.lastPhase === 'pregame' ? this.pregameInfo : null);
+    const at = this.endPending ? this.endPending.at : Date.now();
+    this.endPending = null;
+    this.pregameInfo = null;
+    if (info) this.agentSelectEnded(info, at);
+  }
+
+  clearMatch() {
+    this.matchId = null;
+    this.party = new Set();
+    this.names = new Map(); // puuid -> { name, tag }
+    this.ranks = new Map(); // puuid -> rank
+    this.forms = new Map(); // puuid -> rating change of recent ranked games, oldest first
+    this.rankTries = new Map();
+    this.partyOf = new Map(); // puuid -> party id, for players in this match
+    this.recorded = false;
+    this.matchQueue = null; // queue of the current match, once known
+    this.matchLoaded = false; // every player's rank and stats are in
+    this.partiesFor = ''; // the players the party read was last done for
+    this.partiesAt = 0;
+    this.partyTries = 0;
+    this.server = null; // friendly name of the match's game server, once known
+  }
+
+  /** Redraw shortly after background stats arrive, without waiting for the next poll. */
+  soon() {
+    if (!this.running || this.soonTimer) return;
+    this.soonTimer = setTimeout(() => {
+      this.soonTimer = null;
+      this.tick();
+    }, 400);
+  }
+
+  /** Time until the next pass, from what the last one found. */
+  nextDelay() {
+    const s = this.snapshot;
+    const d = this.delays;
+    if (s.status !== 'connected') return d.noClient;
+    if (s.clientOnly) return d.clientOnly;
+    const phase = s.live && s.live.phase;
+    if (phase === 'ingame') return this.matchLoaded ? d.matchLoaded : d.match;
+    if (phase === 'pregame') return this.matchLoaded ? d.pregameLoaded : d.pregame;
+    return d.menus;
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    const loop = async () => {
+      if (!this.running) return;
+      await this.tick();
+      if (this.running) this.timer = setTimeout(loop, this.nextDelay());
+    };
+    loop();
+  }
+
+  stop() {
+    this.running = false;
+    if (this.soonTimer) clearTimeout(this.soonTimer);
+    this.soonTimer = null;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** Ask for fresh data on the next pass. what: 'store' | 'matches' | 'all' */
+  async refresh(what = 'all') {
+    if (what === 'store' || what === 'all') this.storeAt = 0;
+    if (what === 'matches' || what === 'all') {
+      this.matchesAt = 0;
+      this.accountAt = 0;
+    }
+    await this.tick();
+    return this.snapshot;
+  }
+
+  /**
+   * Publish a snapshot, unless it says exactly what the last one said: then
+   * nothing is sent and the window has nothing to redraw. Returns true if sent.
+   */
+  put(snap) {
+    delete snap.updatedAt; // the time stamp alone is not news
+    const sig = JSON.stringify(snap);
+    if (sig === this.sig) return false;
+    this.sig = sig;
+    snap.updatedAt = Date.now();
+    this.snapshot = snap;
+    this.emit('update', snap);
+    return true;
+  }
+
+  set(next) {
+    return this.put(Object.assign({}, this.snapshot, next));
+  }
+
+  async tick() {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      await this.client.connect();
+      const clientOnly = !!this.client.clientOnly;
+      const self = this.client.puuid;
+      if (self !== this.selfId) {
+        this.clearAll();
+        this.selfId = self;
+      }
+      if (!this.assets.loaded) await this.assets.load();
+
+      const now = Date.now();
+      if (this.refreshAfter && now > this.refreshAfter) {
+        this.refreshAfter = 0;
+        this.accountAt = 0;
+        this.matchesAt = 0;
+      }
+
+      let message = null;
+      const soft = async (label, fn) => {
+        try {
+          await fn();
+        } catch (e) {
+          if (e instanceof RiotError && (e.code === 'NO_CLIENT' || e.code === 'NO_GAME')) throw e;
+          message = `${label}: ${e.message}`;
+        }
+      };
+
+      if (!this.account || now - this.accountAt > 5 * MIN) await soft('Account', () => this.loadAccount());
+      if (!this.matches || now - this.matchesAt > 5 * MIN) await soft('Matches', () => this.loadMatches());
+      if (!this.store || now - this.storeAt > 10 * MIN || now > this.store.dailyEndsAt) {
+        await soft('Store', () => this.loadStore());
+      }
+
+      let live = { phase: 'menus' };
+      if (clientOnly) {
+        // The game is closed, so there is no match to read and the match servers are left alone.
+        if (this.matchId) this.clearMatch();
+      } else {
+        live = this.snapshot.live;
+        await soft('Live match', async () => {
+          live = await this.loadLive();
+        });
+      }
+      if (this.lastPhase === 'ingame' && live.phase === 'menus') {
+        this.refreshAfter = Date.now() + 20 * 1000; // give the rank update a moment to land
+      }
+      this.watchAgentSelect(live.phase, clientOnly);
+      this.lastPhase = live.phase;
+
+      this.set({
+        demo: false,
+        status: 'connected',
+        message,
+        clientOnly,
+        account: this.account,
+        live,
+        matches: this.matches,
+        store: this.store,
+      });
+    } catch (e) {
+      if (e instanceof RiotError && ['NO_CLIENT', 'NO_GAME', 'NO_REGION'].includes(e.code)) this.lostGame();
+      if (e instanceof RiotError && e.code === 'NO_CLIENT') {
+        this.clearAll();
+        this.put(blank('no-client'));
+      } else if (e instanceof RiotError && (e.code === 'NO_GAME' || e.code === 'NO_REGION')) {
+        this.clearAll();
+        this.put(blank('no-game', e.message));
+      } else {
+        this.set({ status: this.account ? 'connected' : 'error', message: e && e.message ? e.message : String(e) });
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async loadAccount() {
+    const c = this.client;
+    const self = this.selfId;
+    const names = await c.remote('pd', 'name-service/v2/players', { method: 'PUT', body: [self] });
+    const me = (names || []).find((n) => n.Subject === self) || {};
+    if (!this.seasonId) {
+      const content = await c.remote('shared', 'content-service/v3/content').catch(() => null);
+      const seasons = (content && content.Seasons) || [];
+      const act = seasons.find((s) => s.IsActive && s.Type === 'act');
+      this.seasonId = act ? act.ID : null;
+      this.oldSeasons = new Set(
+        seasons.filter((s) => s.Type === 'act' && s.EndTime && Date.parse(s.EndTime) < ASCENDANT_ADDED).map((s) => s.ID)
+      );
+    }
+    const [xp, mmr] = await Promise.all([
+      c.remote('pd', `account-xp/v1/players/${self}`).catch(() => null),
+      c.remote('pd', `mmr/v1/players/${self}`).catch(() => null),
+    ]);
+    if (!this.seasonId && mmr && mmr.LatestCompetitiveUpdate) this.seasonId = mmr.LatestCompetitiveUpdate.SeasonID || null;
+    const rank = rankFromMmr(mmr, this.seasonId, this.oldSeasons);
+    this.names.set(self, { name: me.GameName || 'You', tag: me.TagLine || '' });
+    if (rank) this.ranks.set(self, rank);
+    if (rank && mmr) this.safeEmit('rankRead', { rr: rank.rr, tier: rank.tier, at: Date.now() });
+    this.account = {
+      name: me.GameName || 'You',
+      tag: me.TagLine || '',
+      level: xp && xp.Progress ? xp.Progress.Level : null,
+      rank,
+      region: c.region,
+    };
+    this.accountAt = Date.now();
+  }
+
+  async loadMatches() {
+    const r = await this.client.remote(
+      'pd',
+      `mmr/v1/players/${this.selfId}/competitiveupdates?startIndex=0&endIndex=15&queue=competitive`
+    );
+    const items = ((r && r.Matches) || []).map((m) => {
+      const map = this.assets.map(m.MapID);
+      return {
+        id: m.MatchID,
+        map: map ? map.name : 'Unknown map',
+        at: m.MatchStartTime || null,
+        tierBefore: m.TierBeforeUpdate || 0,
+        tierAfter: m.TierAfterUpdate || 0,
+        rrAfter: m.RankedRatingAfterUpdate || 0,
+        rrEarned: m.RankedRatingEarned || 0,
+        afkPenalty: m.AFKPenalty || 0,
+      };
+    });
+    this.matches = { items, updatedAt: Date.now() };
+    this.matchesAt = Date.now();
+  }
+
+  async loadStore() {
+    const c = this.client;
+    let s = null;
+    try {
+      s = await c.remote('pd', `store/v3/storefront/${this.selfId}`, { method: 'POST', body: {} });
+    } catch (e) {
+      if (!(e instanceof RiotError) || e.code !== 'HTTP') throw e;
+    }
+    if (!s) s = await c.remote('pd', `store/v2/storefront/${this.selfId}`); // older servers
+    if (!s) throw new RiotError('HTTP', 'Store is not available right now');
+
+    const now = Date.now();
+    const price = (cost) => {
+      if (!cost) return null;
+      if (cost[VP] != null) return cost[VP];
+      const first = Object.values(cost)[0];
+      return first != null ? first : null;
+    };
+    const describe = (id) => {
+      const skin = this.assets.skin(id);
+      return { name: skin ? skin.name : 'Unknown item', icon: skin ? skin.icon : null };
+    };
+
+    const panel = s.SkinsPanelLayout || {};
+    let daily;
+    if (Array.isArray(panel.SingleItemStoreOffers) && panel.SingleItemStoreOffers.length) {
+      daily = panel.SingleItemStoreOffers.map((o) => {
+        const id = (o.Rewards && o.Rewards[0] && o.Rewards[0].ItemID) || o.OfferID;
+        return Object.assign(describe(id), { price: price(o.Cost) });
+      });
+    } else {
+      daily = (panel.SingleItemOffers || []).map((id) => Object.assign(describe(id), { price: null }));
+    }
+
+    const bonus = s.BonusStore;
+    const nightMarket = bonus
+      ? (bonus.BonusStoreOffers || []).map((b) => {
+          const o = b.Offer || {};
+          const id = (o.Rewards && o.Rewards[0] && o.Rewards[0].ItemID) || o.OfferID;
+          return Object.assign(describe(id), {
+            price: price(b.DiscountCosts),
+            was: price(o.Cost),
+            off: b.DiscountPercent != null ? Math.round(b.DiscountPercent) : null,
+          });
+        })
+      : [];
+
+    this.store = {
+      daily,
+      dailyEndsAt: now + (panel.SingleItemOffersRemainingDurationInSeconds || 0) * 1000,
+      nightMarket,
+      nightEndsAt: bonus ? now + (bonus.BonusStoreRemainingDurationInSeconds || 0) * 1000 : null,
+      updatedAt: now,
+    };
+    this.storeAt = now;
+  }
+
+  async loadLive() {
+    const c = this.client;
+    const self = this.selfId;
+    const pre = await c.remote('glz', `pregame/v1/players/${self}`);
+    if (pre && pre.MatchID) {
+      const live = await this.pregame(pre.MatchID);
+      if (live) return live;
+    }
+    const core = await c.remote('glz', `core-game/v1/players/${self}`);
+    if (core && core.MatchID) {
+      const live = await this.ingame(core.MatchID);
+      if (live) return live;
+    }
+    if (this.matchId) this.clearMatch();
+    return { phase: 'menus' };
+  }
+
+  async enterMatch(matchId) {
+    if (matchId === this.matchId) return;
+    const mine = this.names.get(this.selfId);
+    const myRank = this.ranks.get(this.selfId);
+    this.clearMatch();
+    this.matchId = matchId;
+    if (mine) this.names.set(this.selfId, mine);
+    if (myRank) this.ranks.set(this.selfId, myRank);
+    // Who you queued with: the game shows you their names even if they hide them from strangers.
+    try {
+      const p = await this.client.remote('glz', `parties/v1/players/${this.selfId}`);
+      const party = p && p.CurrentPartyID ? await this.client.remote('glz', `parties/v1/parties/${p.CurrentPartyID}`) : null;
+      for (const m of (party && party.Members) || []) this.party.add(m.Subject);
+    } catch {
+      /* party info is a nicety */
+    }
+  }
+
+  /**
+   * A player who has turned on "hide my name from players outside my party".
+   * The game masks these players, and so do we: their ID is never sent to the
+   * name lookup, so this app cannot learn or show who they are.
+   */
+  isHidden(p) {
+    if (p.Subject === this.selfId || this.party.has(p.Subject)) return false;
+    return !!(p.PlayerIdentity && p.PlayerIdentity.Incognito);
+  }
+
+  async describePlayers(list, { pregame }) {
+    const c = this.client;
+    const ids = list.map((p) => p.Subject);
+    this.stats.want(ids);
+    const needNames = list.filter((p) => !this.isHidden(p) && !this.names.has(p.Subject)).map((p) => p.Subject);
+    if (needNames.length) {
+      try {
+        const got = await c.remote('pd', 'name-service/v2/players', { method: 'PUT', body: needNames });
+        for (const n of got || []) this.names.set(n.Subject, { name: n.GameName || '', tag: n.TagLine || '' });
+      } catch {
+        /* names fall back to "Unknown" and are retried next pass */
+      }
+    }
+    const needRanks = ids
+      .filter((id) => (!this.ranks.has(id) || !this.forms.has(id)) && (this.rankTries.get(id) || 0) < 2);
+    await pool(needRanks, 3, async (id) => {
+      this.rankTries.set(id, (this.rankTries.get(id) || 0) + 1);
+      if (!this.ranks.has(id)) {
+        try {
+          const mmr = await c.remote('pd', `mmr/v1/players/${id}`);
+          const rank = rankFromMmr(mmr, this.seasonId, this.oldSeasons);
+          if (rank) this.ranks.set(id, rank);
+        } catch {
+          /* leave blank */
+        }
+      }
+      if (!this.forms.has(id)) {
+        try {
+          const r = await c.remote('pd', `mmr/v1/players/${id}/competitiveupdates?startIndex=0&endIndex=${FORM_GAMES}&queue=competitive`);
+          const recent = ((r && r.Matches) || []).slice(0, FORM_GAMES).map((m) => m.RankedRatingEarned || 0);
+          this.forms.set(id, recent.reverse());
+        } catch {
+          /* leave blank */
+        }
+      }
+    });
+    this.matchLoaded = this.allLoaded(ids);
+    await this.loadParties(ids);
+
+    // Players who queued together: same party id, at least two of them in this match.
+    const selfKey = this.partyKey(this.selfId);
+    const sizes = new Map();
+    for (const p of list) {
+      const key = this.partyKey(p.Subject);
+      if (key) sizes.set(key, (sizes.get(key) || 0) + 1);
+    }
+    const order = [...sizes.keys()].filter((k) => sizes.get(k) > 1 && k !== selfKey);
+    const groupOf = (id) => {
+      const key = this.partyKey(id);
+      if (!key || sizes.get(key) < 2) return null;
+      if (key === selfKey) return { n: 0, size: sizes.get(key), mine: true };
+      return { n: order.indexOf(key) + 1, size: sizes.get(key), mine: false };
+    };
+
+    return list.map((p, i) => {
+      const isSelf = p.Subject === this.selfId;
+      const hidden = this.isHidden(p);
+      const agent = this.assets.agent(p.CharacterID);
+      const known = this.names.get(p.Subject);
+      const ident = p.PlayerIdentity || {};
+      let name;
+      if (hidden) name = pregame || !agent ? `Player ${i + 1}` : agent.name;
+      else name = (known && known.name) || 'Unknown';
+      return {
+        isSelf,
+        inParty: !isSelf && this.partyKey(p.Subject) === 'mine',
+        hidden,
+        name,
+        tag: hidden ? '' : (known && known.tag) || '',
+        agent: agent ? { name: agent.name, icon: agent.icon } : null,
+        state: pregame ? p.CharacterSelectionState || '' : 'locked',
+        level: ident.HideAccountLevel && !isSelf ? null : ident.AccountLevel != null ? ident.AccountLevel : null,
+        rank: this.ranks.get(p.Subject) || null,
+        form: this.forms.get(p.Subject) || [],
+        group: groupOf(p.Subject),
+        stats: this.stats.get(p.Subject),
+        seen: !hidden && !isSelf && this.history ? this.history.summary(p.Subject, this.matchId, known && known.name, known && known.tag) : null,
+        suspect: this.suspectFor(p.Subject),
+        // Profiles only ever apply to players whose names are visible, never to you.
+        ref: !hidden && !isSelf ? this.refFor(p.Subject) : null,
+      };
+    });
+  }
+
+  /** Every player's rank, recent form and stats have arrived (or were given up on). */
+  allLoaded(ids) {
+    return ids.every((id) => {
+      const ranked = (this.ranks.has(id) && this.forms.has(id)) || (this.rankTries.get(id) || 0) >= 2;
+      return ranked && this.stats.done(id);
+    });
+  }
+
+  /**
+   * Suspicious activity (see suspect.js): flagged only when K/D, win rate and
+   * ADR are all under the limits across the player's ranked games this act.
+   * 'loading' until BOTH the rank and the recent stats are in; having few games
+   * decides nothing by itself. null for you, outside Competitive, or when the
+   * rank or the stats could not be read.
+   */
+  suspectFor(id) {
+    // The rule is about ranked accounts, so it only applies in Competitive.
+    if (this.matchQueue && this.matchQueue !== 'competitive') return null;
+    if (id === this.selfId || !this.seasonId) return null;
+    const rank = this.ranks.get(id);
+    const st = this.stats.get(id);
+    if (st && st.status === 'failed') return null;
+    const loading = (games) => ({ status: 'loading', flagged: false, reason: null, games, kd: null, wr: null, adr: null, sample: 0 });
+    if (!rank) return (this.rankTries.get(id) || 0) >= 2 ? null : loading(0);
+    if (!st || st.status !== 'ready') return loading(rank.games);
+    const matches = typeof this.stats.matchesFor === 'function' ? this.stats.matchesFor(id) : [];
+    return Object.assign({ status: 'ready' }, evaluateSuspect({ actGames: rank.games, matches, seasonId: this.seasonId }));
+  }
+
+  /** Opaque profile ref for a visible player you have met. Never the account ID. */
+  refFor(id) {
+    const h = this.history;
+    if (!h || typeof h.refFor !== 'function') return null;
+    try {
+      return h.refFor(id) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Suspect alert for this match.
+   * rows: [{ id, player (described), team: 'ally'|'enemy' }].
+   * The alert key changes per match and when another player gets flagged, so
+   * the window pops up again for a new suspect; it is a short hash, never an ID.
+   */
+  liveExtras(rows) {
+    const flagged = rows.filter((r) => r.player.suspect && r.player.suspect.status === 'ready' && r.player.suspect.flagged);
+    let alert = null;
+    if (flagged.length) {
+      const sig = [this.matchId || ''].concat(flagged.map((r) => r.id).sort()).join('|');
+      alert = {
+        key: 'a' + crypto.createHash('sha1').update(sig).digest('hex').slice(0, 8),
+        players: flagged.map(({ player: d, team }) => ({
+          name: d.name, // already follows the hidden-name rule
+          agent: d.agent ? d.agent.name : null,
+          team,
+          reason: d.suspect.reason,
+          games: d.suspect.games,
+          kd: d.suspect.kd,
+          wr: d.suspect.wr,
+          adr: d.suspect.adr,
+          sample: d.suspect.sample, // ranked games this act the numbers cover
+        })),
+      };
+    }
+    return { alert };
+  }
+
+  /** Short stand-in for the current match, so the window can tell matches apart. Never the match ID. */
+  matchKey() {
+    return 'm' + crypto.createHash('sha1').update(String(this.matchId || '')).digest('hex').slice(0, 8);
+  }
+
+  /** Your own party comes from the party service; everyone else's from client presence. */
+  partyKey(id) {
+    if (id === this.selfId || this.party.has(id)) return 'mine';
+    const pid = this.partyOf.get(id);
+    if (!pid) return null;
+    return pid === this.partyOf.get(this.selfId) ? 'mine' : pid;
+  }
+
+  /**
+   * Read which party each player in this match is in. Only the party id is kept.
+   * Read on every pass while the match is still loading; once every player is
+   * loaded and grouped (or a few reads found no party for someone), only every
+   * 30 seconds. A change of players always reads again.
+   */
+  async loadParties(ids) {
+    const roster = ids.join(',');
+    const now = Date.now();
+    if (roster !== this.partiesFor) {
+      this.partiesFor = roster;
+      this.partyTries = 0;
+    } else if (this.matchLoaded) {
+      const settled = this.partyTries >= 3 || ids.every((id) => this.partyOf.has(id));
+      if (settled && now - this.partiesAt < PARTY_REFRESH_MS) return;
+    }
+    this.partiesAt = now;
+    this.partyTries++;
+    const wanted = new Set(ids);
+    let list;
+    try {
+      const r = await this.client.local('/chat/v4/presences');
+      list = (r && r.presences) || [];
+    } catch {
+      return; // grouping is a nicety
+    }
+    for (const pr of list) {
+      if (!pr || !wanted.has(pr.puuid) || !pr.private) continue;
+      if (pr.product && pr.product !== 'valorant') continue;
+      let d;
+      try {
+        d = JSON.parse(Buffer.from(String(pr.private), 'base64').toString('utf8'));
+      } catch {
+        continue;
+      }
+      if (!d || typeof d !== 'object' || d.isValid === false) continue;
+      // Riot has shipped both a nested and a flat layout for this.
+      const pid = (d.partyPresenceData && d.partyPresenceData.partyId) || d.partyId;
+      if (pid && typeof pid === 'string') this.partyOf.set(pr.puuid, pid);
+    }
+  }
+
+  /** Remember the visible players in this match, once per match. Never you, never hidden players. */
+  recordMatch(all, described, myTeam, map) {
+    if (!this.history || this.recorded) return;
+    const rows = [];
+    all.forEach((p, i) => {
+      const d = described[i];
+      if (d.isSelf || d.hidden) return;
+      const known = this.names.get(p.Subject);
+      if (!known || !known.name) return; // name not loaded yet; try again next pass
+      rows.push({ id: p.Subject, name: known.name, tag: known.tag, side: p.TeamID === myTeam ? 'ally' : 'enemy' });
+    });
+    const visible = described.filter((d) => !d.isSelf && !d.hidden).length;
+    if (rows.length < visible) return; // wait until every visible name is in
+    this.history.recordMatch(this.matchId, map ? map.name : null, rows);
+    this.recorded = true;
+  }
+
+  search(query) {
+    return this.history ? this.history.search(query) : [];
+  }
+
+  /**
+   * Leave agent select. Asks the servers which match you are in right now and
+   * only quits that one, so a stale screen can never dodge the wrong thing.
+   */
+  async dodge() {
+    if (this.busyDodge) throw Object.assign(new Error('Already leaving'), { code: 'BUSY' });
+    this.busyDodge = true;
+    try {
+      const c = this.client;
+      if (!this.selfId) throw Object.assign(new Error('Not signed in'), { code: 'NO_GAME' });
+      const pre = await c.remote('glz', `pregame/v1/players/${this.selfId}`);
+      if (!pre || !pre.MatchID) {
+        throw Object.assign(new Error('You are not in agent select'), { code: 'NOT_IN_AGENT_SELECT' });
+      }
+      await c.dodge(pre.MatchID);
+      const info = this.pregameInfo && this.pregameInfo.matchId === pre.MatchID ? this.pregameInfo : this.describeAgentSelect(pre.MatchID);
+      this.pregameInfo = null;
+      this.endPending = null;
+      this.agentSelectEnded(info, Date.now(), { byButton: true });
+      this.clearMatch();
+      // Redraw soon; your rating is read again about 20 s later, once the RR penalty has landed.
+      setTimeout(() => this.tick().catch(() => {}), 1500);
+      return true;
+    } finally {
+      this.busyDodge = false;
+    }
+  }
+
+  /** What the dodge log needs to know about agent select (kept in the main process only). */
+  describeAgentSelect(matchId, map = null, mode = null) {
+    const rank = this.account && this.account.rank;
+    return {
+      matchId, // compared, never emitted
+      map,
+      mode,
+      queue: this.matchQueue || null,
+      rrBefore: rank ? rank.rr : null,
+      tierBefore: rank ? rank.tier : null,
+    };
+  }
+
+  /**
+   * Your active matchmaking penalties (see parsePenalties), read at most once a
+   * minute. Rejects with a RiotError when not signed in or Riot can't be reached.
+   */
+  async penalties() {
+    const self = this.selfId;
+    const c = this.penaltyCache;
+    const copy = (list) => list.map((x) => Object.assign({}, x));
+    if (c && c.for === self && Date.now() - c.at < PENALTY_CACHE_MS) return copy(c.list);
+    if (!self || this.snapshot.status !== 'connected') throw new RiotError('NO_GAME', 'Not signed in to VALORANT yet');
+    if (!this.penaltyLoad) {
+      this.penaltyLoad = (async () => {
+        try {
+          const r = await this.client.remote('pd', 'restrictions/v3/penalties');
+          const list = parsePenalties(r, Date.now());
+          if (this.selfId === self) this.penaltyCache = { for: self, at: Date.now(), list };
+          return list;
+        } finally {
+          this.penaltyLoad = null;
+        }
+      })();
+    }
+    return copy(await this.penaltyLoad);
+  }
+
+  /**
+   * Short queue delays right now (see parseQueueDelays), read at most every
+   * 15 s: your party (only while the game runs) and your penalties. Rejects
+   * when not signed in or when neither could be read.
+   */
+  async queueDelays() {
+    const self = this.selfId;
+    const c = this.queueDelayCache;
+    const copy = (list) => list.map((x) => Object.assign({}, x));
+    if (c && c.for === self && Date.now() - c.at < QUEUE_DELAY_CACHE_MS) return copy(c.list);
+    if (!self || this.snapshot.status !== 'connected') throw new RiotError('NO_GAME', 'Not signed in to VALORANT yet');
+    if (!this.queueDelayLoad) {
+      this.queueDelayLoad = (async () => {
+        try {
+          let party = null;
+          let penalties = null;
+          let got = 0;
+          if (!this.client.clientOnly) {
+            try {
+              const p = await this.client.remote('glz', `parties/v1/players/${self}`);
+              party = p && p.CurrentPartyID ? await this.client.remote('glz', `parties/v1/parties/${p.CurrentPartyID}`) : null;
+              got++;
+            } catch {
+              party = null;
+            }
+          }
+          try {
+            penalties = await this.client.remote('pd', 'restrictions/v3/penalties');
+            got++;
+          } catch {
+            penalties = null;
+          }
+          if (!got) throw new RiotError('NETWORK', 'Queue delays could not be read');
+          const list = parseQueueDelays(party, penalties, Date.now());
+          if (this.selfId === self) this.queueDelayCache = { for: self, at: Date.now(), list };
+          return list;
+        } finally {
+          this.queueDelayLoad = null;
+        }
+      })();
+    }
+    return copy(await this.queueDelayLoad);
+  }
+
+  // ---------- Friends (read-only; only when the Friends page asks) ----------
+
+  /**
+   * Your friends list with what each friend is doing, from three local reads of
+   * the Riot Client. Works with the game closed. Rows carry the friend's account
+   * ID as `id` for the main process, which swaps it for an opaque ref before
+   * anything goes to the window. Rejects with NO_CLIENT when the Riot Client is closed.
+   * → { ok: true, friends: [row], requests: { incoming, outgoing }, checkedAt }
+   */
+  async friends() {
+    const hit = this.friendCache;
+    if (hit && Date.now() - hit.at < FRIENDS_CACHE_MS) return hit.value;
+    if (!this.friendLoad) {
+      this.friendLoad = (async () => {
+        try {
+          const c = this.client;
+          const fr = await c.chat('/chat/v4/friends');
+          const [pr, rq] = await Promise.all([c.chat('/chat/v4/presences').catch(() => null), c.chat('/chat/v4/friendrequests').catch(() => null)]);
+          if (!this.assets.loaded) await Promise.resolve(this.assets.load()).catch(() => {});
+          const now = Date.now();
+          const rows = friendsLib.buildFriends(fr, pr, { assets: this.assets, modeLabel, now, selfId: this.selfId || c.puuid });
+          friendsLib.trackSince(this.friendSince, rows, now);
+          this.friendIds = new Map(rows.map((r) => [r.id, r]));
+          const value = { ok: true, friends: rows, requests: friendsLib.countRequests(rq), checkedAt: now };
+          this.friendCache = { at: now, value };
+          return value;
+        } finally {
+          this.friendLoad = null;
+        }
+      })();
+    }
+    return this.friendLoad;
+  }
+
+  /**
+   * More about one friend, read when you open them: rank with RR and peak (one
+   * rating read, kept 2 minutes), the last 10 rating changes, last-10 stats (the
+   * same card as the live match), your tags and games together from Scoutboard's
+   * own history. Only for account IDs on your friends list. No IDs in the result.
+   */
+  async friendDetail(id) {
+    const key = typeof id === 'string' ? id.toLowerCase() : '';
+    if (!key || !this.friendIds.has(key)) throw new RiotError('NOT_FOUND', 'That friend is not on your list');
+    const row = this.friendIds.get(key);
+    const out = { rank: row.rank || null, stats: null, form: [], tags: [], together: null, hasMatches: false };
+    const h = this.history;
+    try {
+      const ref = h && h.refFor(key);
+      const d = ref ? h.details(ref) : null;
+      if (d) {
+        out.tags = d.tags || [];
+        const allies = (d.shared || []).filter((m) => m.side === 'ally');
+        if (d.met) {
+          out.together = {
+            games: d.met,
+            wins: null,
+            lastAt: d.lastAt || null,
+            matches: (d.shared || []).slice(0, 10).map((m) => ({ id: m.id, at: m.at, map: m.map, sameTeam: m.side === 'ally' })),
+            sameTeam: allies.length,
+          };
+        }
+      }
+    } catch {
+      /* history is a nicety */
+    }
+    if (this.snapshot.status !== 'connected' || !this.selfId) return out; // rank and stats need a signed-in session
+    const c = this.client;
+    let info = this.friendInfo.get(key);
+    if (!info || Date.now() - info.at > FRIEND_RANK_MS) {
+      info = { at: Date.now(), rank: null, form: [] };
+      try {
+        const r = rankFromMmr(await c.remote('pd', `mmr/v1/players/${key}`), this.seasonId, this.oldSeasons);
+        if (r) info.rank = Object.assign({ tier: r.tier, rr: r.rr, peak: r.peak }, r.leaderboard ? { leaderboard: r.leaderboard } : {});
+      } catch {
+        info.rank = null;
+      }
+      try {
+        const r = await c.remote('pd', `mmr/v1/players/${key}/competitiveupdates?startIndex=0&endIndex=${FORM_GAMES}&queue=competitive`);
+        info.form = ((r && r.Matches) || []).slice(0, FORM_GAMES).map((m) => m.RankedRatingEarned || 0).reverse();
+      } catch {
+        info.form = [];
+      }
+      this.friendInfo.set(key, info);
+      if (this.friendInfo.size > 100) this.friendInfo.delete(this.friendInfo.keys().next().value);
+    }
+    if (info.rank) out.rank = info.rank;
+    out.form = info.form;
+    out.hasMatches = true;
+    try {
+      this.stats.want([key]);
+      const until = Date.now() + FRIEND_STATS_WAIT_MS;
+      while (!this.stats.done(key) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+      const st = this.stats.get(key);
+      if (st && st.status === 'ready') {
+        out.stats = {
+          status: 'ready', games: st.games || 0, wins: st.wins || 0,
+          kd: st.kd != null ? st.kd : null, acs: st.acs != null ? st.acs : null, adr: st.adr != null ? st.adr : null, hs: st.hs != null ? st.hs : null,
+          recent: (st.recent || []).map((g) => ({ id: g.id, at: g.at, map: g.map, agent: g.agent, kd: g.kd, acs: g.acs, adr: g.adr, won: g.won })),
+        };
+      } else out.stats = { status: st ? st.status : 'failed' };
+    } catch {
+      out.stats = { status: 'failed' };
+    }
+    return out;
+  }
+
+  async pregame(matchId) {
+    const m = await this.client.remote('glz', `pregame/v1/matches/${matchId}`);
+    if (!m) return null;
+    await this.enterMatch(matchId);
+    this.server = serverName(m.GamePodID) || this.server;
+    const self = this.selfId;
+    const team =
+      m.AllyTeam || (m.Teams || []).find((t) => (t.Players || []).some((p) => p.Subject === self)) || { Players: [] };
+    const list = team.Players || [];
+    if (m.QueueID) this.matchQueue = String(m.QueueID).toLowerCase();
+    else if (m.ProvisioningFlowID === 'CustomGame') this.matchQueue = 'custom';
+    const players = await this.describePlayers(list, { pregame: true });
+    const map = this.assets.map(m.MapID);
+    let side = null;
+    if (team.TeamID === 'Red') side = 'You attack first';
+    else if (team.TeamID === 'Blue') side = 'You defend first';
+    const { alert } = this.liveExtras(list.map((p, i) => ({ id: p.Subject, player: players[i], team: 'ally' })));
+    this.pregameInfo = this.describeAgentSelect(matchId, map ? map.name : null, modeLabel(m.Mode, m.QueueID));
+    return {
+      phase: 'pregame',
+      matchKey: this.matchKey(),
+      map: map ? map.name : null,
+      mode: modeLabel(m.Mode, m.QueueID),
+      side,
+      server: this.server,
+      teams: [{ key: 'ally', title: 'Your team', players }],
+      alert,
+    };
+  }
+
+  async ingame(matchId) {
+    const m = await this.client.remote('glz', `core-game/v1/matches/${matchId}`);
+    if (!m) return null;
+    await this.enterMatch(matchId);
+    this.server = serverName(m.GamePodID) || this.server;
+    const self = this.selfId;
+    const all = (m.Players || []).filter((p) => !p.IsCoach);
+    const me = all.find((p) => p.Subject === self);
+    const teamed = me && (me.TeamID === 'Red' || me.TeamID === 'Blue');
+    const map = this.assets.map(m.MapID);
+    const mm = m.MatchmakingData;
+    if (mm && mm.QueueID) this.matchQueue = String(mm.QueueID).toLowerCase();
+    else if (m.ProvisioningFlow === 'CustomGame') this.matchQueue = 'custom';
+    const base = { phase: 'ingame', matchKey: this.matchKey(), map: map ? map.name : null, mode: modeLabel(m.ModeID, this.matchQueue), side: null, server: this.server };
+    if (!teamed) {
+      const players = await this.describePlayers(all, { pregame: false });
+      // No teams (e.g. Deathmatch): everyone else counts as an opponent.
+      const extras = this.liveExtras(all.map((p, i) => ({ id: p.Subject, player: players[i], team: 'enemy' })));
+      return Object.assign(base, { teams: [{ key: 'all', title: 'Players', players }] }, extras);
+    }
+    const described = await this.describePlayers(all, { pregame: false });
+    this.recordMatch(all, described, me.TeamID, map);
+    const ally = [];
+    const enemy = [];
+    all.forEach((p, i) => (p.TeamID === me.TeamID ? ally : enemy).push(described[i]));
+    const extras = this.liveExtras(
+      all.map((p, i) => ({ id: p.Subject, player: described[i], team: p.TeamID === me.TeamID ? 'ally' : 'enemy' }))
+    );
+    return Object.assign(base, {
+      teams: [
+        { key: 'ally', title: 'Your team', players: ally },
+        { key: 'enemy', title: 'Enemy team', players: enemy },
+      ],
+    }, extras);
+  }
+}
+
+module.exports = { Service, rankFromMmr, peakFromMmr, modeLabel, parsePenalties, parseQueueDelays, fingerprint, DELAYS };

@@ -1,0 +1,142 @@
+/* ==========================================================================
+   Accounts page (accounts.js). Uses only the design tokens from style.css.
+   Flat design language: no framed cards; the heading carries a thin rule, the
+   accounts are hairline rows with a soft rounded highlight, controls are pills.
+   Passwords are only ever typed in, never shown in lists (see the acl- section).
+   ========================================================================== */
+
+.ac-root { display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
+.ac-root [hidden] { display: none !important; }
+.ac-promise { margin-top: -6px; }
+
+.ac-notice { font-size: 12.5px; font-weight: 500; }
+.ac-notice-ok { color: var(--good-ink); }
+.ac-notice-bad { color: var(--bad-ink); user-select: text; }
+
+/* ---------- saved accounts ---------- */
+.ac-list { display: flex; flex-direction: column; }
+.ac-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px 10px;
+  border-radius: var(--radius-sm);
+}
+.ac-row + .ac-row { background: var(--hair); }
+.ac-row:not(.ac-row-editing):hover { background: var(--hover); }
+.ac-row:not(.ac-row-editing):hover + .ac-row { background-image: none; }
+.ac-row-editing { align-items: start; grid-template-columns: 150px minmax(0, 1fr); }
+.ac-row-editing .ac-rank { padding-top: 2px; }
+
+.ac-rank { min-width: 0; }
+.ac-main { min-width: 0; }
+.ac-line { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 0; }
+.ac-id { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; user-select: text; }
+.ac-name { font-weight: 650; letter-spacing: -0.01em; }
+.ac-tag { color: var(--muted); font-weight: 500; }
+.ac-meta { margin-top: 1px; font-size: 12.5px; }
+.ac-note { margin-top: 4px; max-width: 64ch; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+.ac-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.ac-btn { padding: 5px 12px; font-size: 12.5px; }
+.ac-btn[data-fk$=':copy'] { min-width: 106px; }
+.ac-btn.ac-copied, .ac-btn.ac-copied:hover { background: var(--good-soft); color: var(--good-ink); font-weight: 600; }
+.ac-remove:hover { background: var(--bad-soft); color: var(--bad-ink); }
+.ac-remove.ac-armed, .ac-remove.ac-armed:hover { background: var(--danger-deep); border-color: var(--danger-deep); color: var(--accent-ink); font-weight: 600; }
+
+/* loading, nothing saved, couldn't load */
+.ac-state { display: flex; align-items: center; gap: 10px; padding: 24px 4px; color: var(--muted); }
+.ac-state-error { flex-direction: column; align-items: flex-start; gap: 6px; color: var(--text); }
+.ac-state-error p { color: var(--muted); }
+.ac-state-error .btn { margin-top: 6px; }
+.ac-empty { display: flex; flex-direction: column; gap: 6px; max-width: 540px; padding: 24px 4px; }
+.ac-empty strong { font-size: 15px; }
+
+/* ---------- add / edit form ---------- */
+.ac-add { display: flex; flex-direction: column; gap: 14px; padding-bottom: 6px; }
+.ac-add h3 { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.ac-form { display: flex; flex-direction: column; gap: 14px; }
+.ac-form-edit { margin-top: 10px; padding: 2px 0 2px 14px; border-left: 2px solid var(--accent-line); }
+
+.ac-fields { display: flex; flex-wrap: wrap; gap: 12px 14px; }
+.ac-field { display: flex; flex-direction: column; gap: 5px; flex: 1 1 160px; min-width: 0; }
+.ac-field-name { flex: 2 1 200px; }
+.ac-field-tag { flex: 1 1 100px; max-width: 150px; }
+.ac-field-num { flex: 1 1 84px; max-width: 130px; }
+.ac-field-note { flex: none; }
+.ac-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.ac-count { font-weight: 400; }
+
+.ac-input, .ac-select {
+  width: 100%;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--pill);
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13.5px;
+}
+.ac-input { user-select: text; }
+.ac-input::placeholder { color: var(--muted); opacity: 0.75; }
+.ac-input:hover, .ac-select:hover { background: var(--hover); }
+.ac-input:focus, .ac-select:focus-visible { outline: none; background: var(--surface); border-color: var(--accent); box-shadow: var(--ring); }
+.ac-note-input { height: auto; min-height: 60px; max-height: 160px; padding: 8px 14px; border-radius: var(--radius); line-height: 1.45; resize: vertical; }
+
+.ac-tagbox { position: relative; display: block; }
+.ac-hash { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 600; pointer-events: none; }
+.ac-input-tag { padding-left: 27px; }
+
+.ac-selectbox { position: relative; display: block; }
+/* a drawn chevron */
+.ac-selectbox::after {
+  content: "";
+  position: absolute;
+  right: 15px;
+  top: 50%;
+  width: 6px; height: 6px;
+  margin-top: -5px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.ac-select { -webkit-appearance: none; appearance: none; padding-right: 34px; cursor: pointer; text-overflow: ellipsis; }
+.ac-select option { background: var(--surface); color: var(--text); }
+
+.ac-form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.ac-form-error { font-size: 12.5px; font-weight: 500; color: var(--bad-ink); }
+
+/* ==========================================================================
+   Accounts page: saved logins and match history (moved here from syncpage.css).
+   The login line (username, copy buttons, eye), "Stay signed in" and penalty
+   lines. Prefixed acl- so nothing clashes; tokens only.
+   ========================================================================== */
+.acl-lines { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; font-size: 12.5px; }
+.acl-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.acl-k { color: var(--muted); }
+.acl-user { font-weight: 600; overflow-wrap: anywhere; user-select: text; }
+.acl-secret { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: 0.04em; user-select: text; overflow-wrap: anywhere; }
+.acl-btn { padding: 2px 10px; font-size: 12px; }
+.acl-btn.acl-done, .acl-btn.acl-done:hover { background: var(--good-soft); color: var(--good-ink); font-weight: 600; }
+.acl-eye { display: inline-grid; place-items: center; width: 26px; height: 24px; padding: 0; }
+.acl-eye .ico { width: 15px; height: 15px; }
+.acl-on { color: var(--good-ink); font-weight: 500; }
+.acl-off { color: var(--muted); }
+.acl-soon { color: var(--warn-ink); font-weight: 500; }
+.acl-penalty { color: var(--bad-ink); font-weight: 500; }
+.acl-check { display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.acl-pw { position: relative; display: block; }
+.acl-pw .ac-input { padding-right: 70px; }
+.acl-pw .acl-saved { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 11.5px; font-weight: 600; color: var(--good-ink); pointer-events: none; }
+.acl-open { cursor: pointer; }
+.acl-open:hover .ac-name { color: var(--accent-strong); }
+/* an account's match history: the heading above the list */
+.acl-head { display: flex; align-items: center; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.acl-head-rank .rank-icon, .acl-head-rank .rank-emblem { width: 44px; height: 44px; }
+.acl-head-rank .rank-name { display: none; }
+.acl-back { align-self: flex-start; }
+/* the account name opens its match history: plain text colour, pink on hover */
+.ac-row .linklike.ac-id { color: var(--text); text-align: left; }
+.ac-row .linklike.ac-id:hover, .acl-open:hover .linklike.ac-id .ac-name { color: var(--accent-strong); text-decoration: none; }

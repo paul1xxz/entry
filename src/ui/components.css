@@ -1,0 +1,426 @@
+/* Window shell pieces owned by app.js: rank emblems, suspect alert, settings
+   sheet, sidebar extras and the Night Market showcase.
+   Uses only the design tokens from style.css :root. Flat design language:
+   only the red alert and the Night Market are coloured blocks. */
+
+/* ---------- icons ---------- */
+.ico { width: 16px; height: 16px; flex: none; }
+
+/* drawn rank emblem, shown until the game's rank pictures load */
+.rank-emblem { display: block; width: 26px; height: 26px; flex: none; }
+.rank-icon.rank-icon-lg, .rank-emblem.rank-icon-lg { width: 56px; height: 56px; }
+.me .rank-emblem, .me .rank-icon { width: 34px; height: 34px; }
+.me .rank { font-size: 14.5px; gap: 8px; }
+
+/* ---------- top bar ---------- */
+.me-level { font-weight: 600; color: var(--muted); }
+.me-rr { font-weight: 600; }
+.me-off { font-weight: 500; }
+
+.alert-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--pill);
+  background: var(--danger-deep);
+  color: var(--accent-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.alert-chip:hover { background: var(--danger-deeper); }
+.alert-chip:focus-visible { outline: 2px solid var(--danger-deep); outline-offset: 2px; }
+.alert-chip { flex: none; }
+.alert-chip + .seg { margin-left: 0; }
+/* sample mode with the alert button showing: drop the "Sample stage" caption to keep one line */
+.alert-chip ~ .seg .seg-label { display: none; }
+.alert-chip ~ .seg { padding-left: 3px; }
+/* ...and in a narrow window the RR bar steps aside too (sample mode only: the stage switch is not there otherwise) */
+@media (max-width: 1240px) {
+  .top:has(.alert-chip):has(.seg) .meter { display: none; }
+}
+
+/* ---------- sidebar extras ---------- */
+.side-tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.side-tools .gear-btn { margin-left: auto; }
+.gear-btn { border-color: transparent; background: transparent; }
+.gear-btn:hover { color: var(--accent-strong); border-color: transparent; background: var(--accent-soft); }
+.gear-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gear-btn .ico { transition: transform 0.4s ease; }
+.gear-btn:hover .ico { transform: rotate(60deg); }
+
+.sample-line { display: flex; align-items: center; gap: 6px; color: var(--muted); min-width: 0; white-space: nowrap; }
+.sample-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dot-off); flex: none; }
+.sample-dot.on { background: var(--accent); }
+.sample-switch { font-size: 12px; font-weight: 600; }
+
+/* "Night Market" pill at the end of the Store item. The reset timer (.nav-timer,
+   style.css) sits right after the word "Store", the pill stays at the far end. */
+.nav-pill {
+  order: 2;
+  flex: none;
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: var(--pill);
+  background: var(--accent-deep);
+  color: var(--accent-ink);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.nav-timer { order: 1; }
+/* Both at once do not fit one line of the sidebar, so while the timer shows the
+   pill folds down to a round moon badge (its words stay for screen readers and
+   the tooltip). */
+.nav-item:has(.nav-timer) .nav-pill {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+}
+.nav-item:has(.nav-timer) .nav-pill::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ---------- suspect alert ---------- */
+.alert-banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+}
+.alert-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--danger-deep);
+  color: var(--accent-ink);
+}
+.alert-mark .ico { width: 20px; height: 20px; }
+.alert-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.alert-title { font-size: 17px; color: var(--danger); }
+.alert-sub { color: var(--text); font-size: 12.5px; opacity: 0.8; }
+.alert-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.alert-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.alert-team {
+  padding: 1px 9px;
+  border-radius: var(--pill);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.alert-team-enemy { background: var(--bad-soft); color: var(--bad-ink); }
+.alert-team-ally { background: var(--good-soft); color: var(--good-ink); }
+.alert-name { font-size: 14px; user-select: text; }
+.alert-agent { color: var(--muted); }
+.alert-agent::before { content: "· "; }
+.alert-why { margin-left: auto; color: var(--danger); font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.btn.alert-dismiss { background: var(--danger-deep); border-color: var(--danger-deep); color: var(--accent-ink); }
+.btn.alert-dismiss:hover { background: var(--danger-deeper); border-color: var(--danger-deeper); }
+
+.alert-dismissed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: var(--pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.alert-dismissed .ico { color: var(--danger); }
+
+.badge-suspect { color: var(--danger); background: var(--danger-soft); }
+.badge-suspect .ico { width: 11px; height: 11px; stroke-width: 2.6; }
+.team-head .badge-suspect { margin-left: 10px; }
+.team-head .team-hint { margin-left: auto; }
+/* flagged player: a soft red rounded row */
+.row.row-suspect { background: var(--suspect-tint); }
+.row.row-suspect + .row { background-image: none; }
+.row.row-suspect.row-click:hover { background: var(--danger-soft); }
+.row.row-suspect.row-open, .row.row-suspect.row-open:hover { background: var(--suspect-tint); }
+.row-suspect .badge-suspect { background: var(--surface); }
+.pcard-suspect { background: var(--suspect-tint); }
+.pcard-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pcard-why { color: var(--danger); font-weight: 600; }
+
+/* ---------- settings sheet ---------- */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--scrim);
+  animation: sheet-fade 0.15s ease-out;
+}
+.sheet {
+  width: min(460px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  /* a layer above the page: solid, with a soft shadow (the only shadow in the app) */
+  background: var(--surface);
+  box-shadow: var(--sheet-shadow);
+  animation: sheet-in 0.2s ease-out;
+}
+.sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px 12px;
+  background: var(--surface);
+}
+.sheet-head h2 { font-size: 20px; }
+/* settings groups: whitespace between them, a thin rule under each heading */
+.sheet-body { display: flex; flex-direction: column; gap: 26px; padding: 8px 24px 28px; }
+.set-section { display: flex; flex-direction: column; gap: 12px; }
+.set-head { padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.set-desc { font-size: 12.5px; line-height: 1.5; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.set-row-off { cursor: default; opacity: 0.55; }
+.set-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.set-text strong { font-size: 13.5px; }
+.set-text .muted { font-size: 12.5px; line-height: 1.45; }
+.set-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.set-between { justify-content: space-between; flex-wrap: nowrap; }
+.set-between .muted { font-size: 12.5px; line-height: 1.45; }
+.set-between .btn { flex: none; }
+.set-input { flex: 1 1 200px; max-width: none; }
+.set-status { font-size: 12.5px; }
+.set-ok { color: var(--good-ink); }
+.btn.set-danger { color: var(--danger); }
+.btn.set-danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+.set-legal { gap: 6px; }
+.set-reads { font-size: 13px; font-weight: 600; }
+
+/* on/off switch */
+.switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  flex: none;
+  border-radius: 999px;
+  background: var(--track);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform 0.15s ease;
+}
+.switch:checked { background: var(--accent); }
+.switch:checked::after { transform: translateX(16px); }
+.switch:disabled { cursor: default; }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@keyframes sheet-fade { from { opacity: 0; } }
+@keyframes sheet-in { from { transform: translateX(24px); opacity: 0; } }
+
+/* ---------- Night Market showcase ---------- */
+.nm {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 24px 20px;
+  border-radius: 20px;
+  color: var(--accent-ink);
+  background:
+    radial-gradient(120% 140% at 100% 0%, var(--accent) 0%, rgba(232, 62, 140, 0) 55%),
+    linear-gradient(135deg, var(--nm-base) 0%, var(--nm-base) 35%, var(--accent-deep) 100%);
+  overflow: hidden;
+}
+.nm::before {
+  /* a few soft "stars" */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1px 1px at 28% 68%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1.5px 1.5px at 46% 14%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1px 1px at 64% 40%, rgba(255, 255, 255, 0.4), transparent),
+    radial-gradient(1.5px 1.5px at 84% 76%, rgba(255, 255, 255, 0.5), transparent);
+}
+.nm > * { position: relative; }
+.nm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.nm-titles { display: flex; flex-direction: column; gap: 4px; }
+.nm-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 2px 10px 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.nm-kicker .ico { width: 13px; height: 13px; }
+.nm-title { font-size: 28px; font-weight: 750; letter-spacing: -0.03em; }
+.nm-sub { font-size: 13px; opacity: 0.8; }
+.nm-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.14);
+}
+.nm-timer-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+.nm-countdown { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+.nm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.nm-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  overflow: hidden;
+  min-width: 0;
+  transition: transform 0.15s ease;
+}
+.nm-card:hover { transform: translateY(-2px); }
+.nm-best { box-shadow: 0 0 0 3px var(--accent); }
+.nm-ribbon {
+  position: absolute;
+  top: 14px;
+  right: -34px;
+  z-index: 1;
+  width: 130px;
+  padding: 3px 0;
+  transform: rotate(35deg);
+  background: var(--accent-deep);
+  color: var(--accent-ink);
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.nm-art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 7;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--surface-2), var(--accent-soft));
+}
+.nm-art img { max-width: 88%; max-height: 80%; object-fit: contain; }
+.nm-name { font-size: 13.5px; line-height: 1.3; min-height: 2.6em; user-select: text; }
+.nm-price { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.nm-price strong { font-size: 16px; }
+.nm-price s { color: var(--muted); font-size: 12.5px; }
+.nm-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nm-off { padding: 1px 9px; border-radius: var(--pill); background: var(--accent-deep); color: var(--accent-ink); font-size: 12px; font-weight: 700; }
+.nm-save { color: var(--accent-strong); font-size: 12px; font-weight: 600; }
+.nm-bar { position: relative; height: 4px; border-radius: 999px; background: var(--accent-soft); overflow: hidden; }
+.nm-bar-fill { position: absolute; inset: 0 auto 0 0; width: var(--off); border-radius: 999px; background: linear-gradient(90deg, var(--accent-deep), var(--accent)); }
+
+.nm-foot { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.nm-foot s { opacity: 0.65; }
+.nm-foot-save { margin-left: auto; padding: 2px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-backdrop, .sheet { animation: none; }
+  .nm-card, .nm-card:hover { transition: none; transform: none; }
+  .gear-btn .ico, .gear-btn:hover .ico { transition: none; transform: none; }
+  .switch, .switch::after { transition: none; }
+}
+
+/* ---------- dark theme touches (tokens do the rest) ---------- */
+/* the switch knob stays white so "off" reads as a knob on a dark track */
+:root[data-theme='dark'] .switch::after { background: #f4f1f7; }
+:root[data-theme='dark'] .switch:disabled::after { background: #8a8392; }
+/* the Night Market keeps its night: a thin edge so it doesn't melt into the page */
+:root[data-theme='dark'] .nm { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+:root[data-theme='dark'] .nm-card { background: var(--surface-2); }
+:root[data-theme='dark'] .nm-art { background: linear-gradient(135deg, #2e2834, var(--accent-soft)); }
+/* the alert: a deep red band rather than a pale one */
+:root[data-theme='dark'] .alert-item { background: var(--bg); }
+:root[data-theme='dark'] .sheet { border-left: 1px solid var(--line); }
+
+/* ---------- v4 shell pieces (app.js) ---------- */
+/* "Copy your settings to this account?" bar under the top bar */
+.sync-offer:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 24px;
+  background: var(--accent-tint);
+  border-bottom: 1px solid var(--accent-line);
+  color: var(--text);
+  font-size: 13px;
+}
+.sync-offer .btn { padding: 5px 14px; font-size: 12.5px; }
+/* settings sheet status lines and numbered steps */
+.set-warn { color: var(--warn-ink); }
+.set-bad { color: var(--bad-ink); }
+.set-step strong { color: var(--accent-strong); }
+
+/* ---------- v5 settings: Tabs (two columns of small switches), folded fields, segmented choices ---------- */
+.set-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 28px; }
+.set-tab { gap: 10px; }
+.set-tab .set-text strong { font-size: 13px; font-weight: 500; }
+.set-tab-fixed { cursor: default; }
+.set-tab-fixed .set-text strong { color: var(--muted); }
+.set-seg { align-self: flex-start; }
+.set-fold { display: flex; flex-direction: column; gap: 10px; }
+.set-fold > summary { align-self: flex-start; color: var(--accent-strong); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.set-fold > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.set-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-sm); }
+.set-fold[open] > summary { margin-bottom: 2px; }
+@media (max-width: 520px) { .set-tabs { grid-template-columns: 1fr; } }
