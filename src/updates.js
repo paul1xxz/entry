@@ -4,7 +4,7 @@
 // newer release exists the window shows a small pill that opens the release page.
 
 const TIMEOUT_MS = 8000;
-const USER_AGENT = 'Scoutboard-update-check';
+const USER_AGENT = 'Entry-update-check';
 
 /** "owner/name" as GitHub allows them, or false. */
 function validRepo(repo) {

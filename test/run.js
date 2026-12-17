@@ -20,7 +20,7 @@ function ok(name) {
 (async () => {
   const mock = await mockRiot.start();
   const assets = new Assets({ baseUrl: mock.assetsUrl });
-  // The region Scoutboard remembers between runs (the main process keeps it in settings).
+  // The region Entry remembers between runs (the main process keeps it in settings).
   let savedRegion = null;
   const regionCalls = [];
   const client = new RiotClient({

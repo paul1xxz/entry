@@ -19,7 +19,7 @@
   const api = window.scoutboard || {};
   const UI = () => window.ScoutUI;
 
-  const NOT_LOADED = 'Auto-pause didn’t load. Restart Scoutboard to try again.';
+  const NOT_LOADED = 'Auto-pause didn’t load. Restart Entry to try again.';
   const MAX_APPS = 40;
   const MAX_SKIP = 60;
 
@@ -346,10 +346,10 @@
       switchRow('enabled', 'Pause music and videos when a match starts', 'Off unless you switch it on.', s.enabled, (on) => change('enabled', { enabled: on }), !!S.busy),
       S.notice ? h('p', { class: 'ap-notice', role: 'alert', text: S.notice }) : null,
       whenChoice(d),
-      switchRow('resume', 'Resume what was paused when the match ends', 'Only what Scoutboard paused itself is started again.', s.resume, (on) => change('resume', { resume: on }), !s.enabled || !!S.busy),
+      switchRow('resume', 'Resume what was paused when the match ends', 'Only what Entry paused itself is started again.', s.resume, (on) => change('resume', { resume: on }), !s.enabled || !!S.busy),
       lastLine(d),
       appsBlock(d),
-      h('p', { class: 'note ap-how', text: 'Scoutboard uses Windows’ own media controls, the ones behind the volume pop-up, to pause each app. It never presses a media key, and it only reads what is playing and pauses or resumes it.' }),
+      h('p', { class: 'note ap-how', text: 'Entry uses Windows’ own media controls, the ones behind the volume pop-up, to pause each app. It never presses a media key, and it only reads what is playing and pauses or resumes it.' }),
     ];
   }
 

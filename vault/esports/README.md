@@ -31,7 +31,7 @@ press Show for that item.
 - Per-map scores, vetoes, scoreboards and player stats are not in that answer. Planned source:
   HenrikDev's vlr.gg endpoints (v2 events / team matches), or vlr.gg directly. Not written yet.
 - Neither host could be reached from the build workspace, so nothing here has run against real data.
-- Decide before shipping: HenrikDev asks for a free API key on most endpoints (Scoutboard's README
+- Decide before shipping: HenrikDev asks for a free API key on most endpoints (Entry's README
   promises "No API keys" for Riot keys; this would be a third-party key), and its rate limits.
 
 ## Wiring it in later

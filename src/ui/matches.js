@@ -48,7 +48,7 @@
     return n + suffix;
   }
 
-  const IPC_FAIL = 'Scoutboard could not reach its own background process. Try again.';
+  const IPC_FAIL = 'Entry could not reach its own background process. Try again.';
 
   // ---------- achievements ----------
   // achievements: { multi: { k3, k4, k5, k6, k7 }, matchMvp, teamMvp } on your match rows
@@ -567,7 +567,7 @@
   }
 
   // ---------- Save replay ----------
-  // A slim copy of the match goes to Scoutboard's Replays (main process), so it stays
+  // A slim copy of the match goes to Entry's Replays (main process), so it stays
   // after Riot's match history drops it. One state per match, for this browser only.
 
   async function saveReplay(id) {
@@ -638,7 +638,8 @@
       }
       return [backButton(), spinnerBox('Loading the scoreboard…')];
     }
-    const out = [o.saveReplay ? h('div', { class: 'gm-bar' }, backButton(), replayButton(id)) : backButton(), matchHeader(d, (list.items.find((m) => m.id === id) || {}).achievements)];
+    const dm = /deathmatch/i.test(String(d.mode || '')); // no deathmatch in Replays
+    const out = [o.saveReplay && !dm ? h('div', { class: 'gm-bar' }, backButton(), replayButton(id)) : backButton(), matchHeader(d, (list.items.find((m) => m.id === id) || {}).achievements)];
     if (d.rounds && d.rounds.length > 1) out.push(roundStrip(d.rounds));
     out.push((d.teams || []).map(scoreTable));
     return out;

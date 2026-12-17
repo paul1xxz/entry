@@ -8,7 +8,7 @@ assert.equal(r.ok, true);
 const u = new URL(r.url);
 assert.equal(u.origin + u.pathname, `https://github.com/${REPO}/issues/new`);
 assert.equal(u.searchParams.get('title'), 'Feedback: Store pictures are cut off');
-assert.equal(u.searchParams.get('body'), 'Store pictures are cut off\nOn the Classic skins.\n\n---\nScoutboard 0.7.0');
+assert.equal(u.searchParams.get('body'), 'Store pictures are cut off\nOn the Classic skins.\n\n---\nEntry 0.7.0');
 assert.deepEqual(feedbackUrl({ text: '   ' }), { ok: false, code: 'EMPTY', message: 'Write something first.' });
 assert.equal(new URL(feedbackUrl({ text: 'x', version: 'evil<script>' }).url).searchParams.get('body'), 'x');
 const long = feedbackUrl({ text: 'a'.repeat(MAX_BODY * 2) });

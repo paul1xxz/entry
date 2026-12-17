@@ -4,6 +4,6 @@ about: Suggest something new
 labels: idea
 ---
 
-**What would you like Scoutboard to do?**
+**What would you like Entry to do?**
 
 **Why does it help?**

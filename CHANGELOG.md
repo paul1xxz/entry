@@ -1,9 +1,15 @@
 # Changelog
 
-## 1.0.0-rc.1
+## 1.0.0
 
-First public release candidate.
+First public release, and a new name: **Entry** (formerly Scoutboard). The download is now `Entry.exe`.
 
+- **New name:** Scoutboard is now Entry. On the first start, your settings, saved accounts (logins stay encrypted), dodge log, boards, replays and Reaction test results are copied over from the old Scoutboard folder; the old folder is left as it was.
+- **Neon Rush reworked:** every mode is endless (Endless, Switch, Track, Micro; the timed rounds are gone), no obstacles or spikes, and no score: your survival time is the score, shown big at the top middle, and your best time per mode is kept. Meet Noodle, the bean in the middle who dances after every kill; every kill gets a popup. When your health runs out, a gorilla in boxing gloves bonks him.
+- **Neon Rush in Live match:** a Play Neon Rush button while you're in the menus or the queue. It closes when the match loads (by default already when agent select starts). Settings → Live match: show or hide it, keep it open in agent select, or open it when you start queueing.
+- **Replays:** deathmatch games are no longer listed or saved (they have no rounds to replay).
+- **Store:** your account's worth counts only skins that were sold in the store; others count as 0.
+- **Sidebar** colours are back to the plain look.
 - The Dodge button is now **off by default**. Turn it on in Settings → Agent select.
 - Added README, privacy notes, security policy, issue templates and a download page.
 
@@ -12,7 +18,7 @@ First public release candidate.
 - New Aim routines tab: KovaaK's playlists from VALORANT pros, with copy buttons.
 - Neon Rush is now endless, with a Switch mode, obstacles from 1:00, milestones, frenzy and a dancing robot.
 - Small map pictures on Matches and Ranked history.
-- Closing the window now sends Scoutboard to the tray (Settings → Close to tray).
+- Closing the window now sends Entry to the tray (Settings → Close to tray).
 - The suspicious-account warning has been removed for now.
 
 ## 0.8.0

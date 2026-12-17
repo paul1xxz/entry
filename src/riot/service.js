@@ -310,7 +310,7 @@ class Service extends EventEmitter {
   /**
    * @param {object} [opts.matchBrowser] the MatchBrowser (Friends page: a friend's matches, results of games together)
    * @param {(id: string) => string} [opts.friendRef] stable opaque ref for a friend's account ID
-   *   (main.js keeps it across restarts); without it, refs last until Scoutboard closes
+   *   (main.js keeps it across restarts); without it, refs last until Entry closes
    */
   constructor({ client, assets, delays = null, statsDelayMs, endConfirmMs = END_CONFIRM_MS, matchBrowser = null, friendRef = null }) {
     super();
@@ -715,8 +715,8 @@ class Service extends EventEmitter {
 
   /**
    * Account worth, an estimate (Store page, on request; kept 10 minutes): owned skins from
-   * your entitlements, priced from the store's offers, else the usual price of their tier.
-   * → { vp, skins, fromStore, fromTier, unpriced, at }. No ids in the result.
+   * your entitlements, priced from the store's offers; skins not sold there count as 0.
+   * → { vp, skins, fromStore, unpriced, at }. No ids in the result.
    */
   async accountWorth() {
     const self = this.selfId;
@@ -724,14 +724,10 @@ class Service extends EventEmitter {
     if (this.worth && this.worth.for === self && Date.now() - this.worth.at < 10 * MIN) return this.worth.value;
     const c = this.client;
     const ent = await c.remote('pd', `store/v1/entitlements/${self}/${ITEM_TYPE.skin}`);
-    let prices = new Map();
-    try {
-      prices = offerPrices(await c.remote('pd', 'store/v1/offers/'));
-    } catch {
-      prices = new Map();
-    }
-    const tiers = (await this.assets.extra('skinTiers').catch(() => null)) || {};
-    const value = Object.assign(accountWorth(ownedSkins(ent), prices, (id) => tiers[id]), { at: Date.now() });
+    // Without the store's price list every skin would count as 0, so report it as unavailable.
+    const prices = offerPrices(await c.remote('pd', 'store/v1/offers/'));
+    if (!prices.size) throw new Error('store prices unavailable');
+    const value = Object.assign(accountWorth(ownedSkins(ent), prices), { at: Date.now() });
     this.worth = { for: self, at: Date.now(), value };
     return value;
   }
@@ -1120,7 +1116,7 @@ class Service extends EventEmitter {
   /**
    * More about one friend, read when you open them: rank with RR and peak (one
    * rating read, kept 2 minutes), the last 10 rating changes, last-10 stats (the
-   * same card as the live match), your tags and games together from Scoutboard's
+   * same card as the live match), your tags and games together from Entry's
    * Only for account IDs on your friends list. No IDs in the result.
    */
   async friendDetail(id) {

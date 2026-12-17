@@ -31,10 +31,9 @@ const prices = offerPrices({ Offers: [{ Cost: { [CURRENCY.vp]: 1775 }, Rewards: 
 assert.deepEqual([...prices], [[U(10), 1775]]);
 const owned = ownedSkins({ EntitlementsByTypes: [{ ItemTypeID: ITEM_TYPE.skin, Entitlements: [{ ItemID: U(10) }, { ItemID: U(12) }, { ItemID: U(13) }, { ItemID: U(10) }] }] });
 assert.deepEqual(owned, [U(10), U(12), U(13)]);
-const SELECT = Object.keys(TIER_PRICE).find((k) => TIER_PRICE[k] === 875);
-const w = accountWorth(owned, prices, (id) => (id === U(12) ? SELECT : null));
-assert.deepEqual(w, { vp: 1775 + 875, skins: 3, fromStore: 1, fromTier: 1, unpriced: 1 });
-console.log('ok account worth: store price first, then the tier, free skins not counted');
+const w = accountWorth(owned, prices);
+assert.deepEqual(w, { vp: 1775, skins: 3, fromStore: 1, unpriced: 2 });
+console.log('ok account worth: store price only; skins not sold in the store count as 0');
 
 const P = U(99);
 assert.ok(isAllowed('pd', 'GET', `store/v1/wallet/${P}`));

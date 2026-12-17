@@ -89,7 +89,7 @@
   // ---------- Pong ----------
   const PH = 64, PX = 24;
   MG.register({
-    id: 'pong', name: 'Pong', kind: 'realtime', blurb: 'Classic paddles. First to 5.', controls: 'P1 W/S · P2 ↑/↓',
+    id: 'pong', name: 'Paddle duel', kind: 'realtime', blurb: 'Classic paddles. First to 5.', controls: 'P1 W/S · P2 ↑/↓',
     init(seed) { const st = base(seed, 5, 90); st.pad = [H / 2, H / 2]; st.ball = { x: W / 2, y: H / 2, vx: 0, vy: 0 }; serve(st, seed & 1); return st; },
     step(st, inputs) {
       for (const p of [0, 1]) st.pad[p] = clamp(st.pad[p] + axis(inputs[p]).y * 6, PH / 2, H - PH / 2);
@@ -279,7 +279,7 @@
   // ---------- Light cycles ----------
   const LW = 48, LH = 27, DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] }, OPP = { u: 'd', d: 'u', l: 'r', r: 'l' };
   MG.register({
-    id: 'cycles', name: 'Light cycles', kind: 'realtime', blurb: 'Don\'t hit a wall or a trail. First to 3.', controls: 'P1 WASD · P2 arrows',
+    id: 'cycles', name: 'Neon trails', kind: 'realtime', blurb: 'Don\'t hit a wall or a trail. First to 3.', controls: 'P1 WASD · P2 arrows',
     LW, LH,
     init(seed) { const st = base(seed, 3, 90); lcReset(st); return st; },
     step(st, inputs) {

@@ -1,7 +1,7 @@
 # Suspicious-activity warning (vaulted in 0.8.x)
 
 Removed from the app at the user's request: the red alert banner and window tint in Live match,
-bringing Scoutboard to the front for a flagged player, the top-bar "Suspicious activity possibly
+bringing Entry to the front for a flagged player, the top-bar "Suspicious activity possibly
 detected" pill, the "Suspect" badges and tinted rows, the player-card note, and Settings → Alerts.
 Live match otherwise works as before. The rule was: in Competitive, a player is flagged only when
 K/D < 0.8, win rate < 40% and ADR < 120 across their ranked games this act (up to the last 10).

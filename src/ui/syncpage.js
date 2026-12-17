@@ -15,7 +15,7 @@
   const UI = () => window.ScoutUI;
 
   const NAME_MAX = 40;
-  const NOT_LOADED = 'Settings sync didn’t load. Restart Scoutboard to try again.';
+  const NOT_LOADED = 'Settings sync didn’t load. Restart Entry to try again.';
   const GAME_OPEN = 'Close VALORANT first (keep the Riot Client open), then press Copy settings again.';
 
   // A friendly sentence for every failure the main process can answer with.
@@ -24,7 +24,7 @@
     NOT_FOUND: 'Those settings aren’t saved any more. The list has been refreshed.',
     GAME_OPEN,
     NETWORK: 'Couldn’t reach Riot’s settings service. Check your internet connection, then try again.',
-    WRITE: 'Couldn’t write the settings. Try again in a moment; if it keeps happening, restart Scoutboard.',
+    WRITE: 'Couldn’t write the settings. Try again in a moment; if it keeps happening, restart Entry.',
     MISSING: NOT_LOADED,
   };
   function failText(r, fallback) {
@@ -250,7 +250,7 @@
   function makeDefault(p) {
     run('default:' + p.id, async () => {
       const r = await call('syncSetDefault', p.id);
-      if (r.ok) say('ok', `“${p.name}” is your default. When you switch to another account, Scoutboard offers to copy it there with one button.`);
+      if (r.ok) say('ok', `“${p.name}” is your default. When you switch to another account, Entry offers to copy it there with one button.`);
       else say('bad', failText(r, 'Couldn’t make these the default. Try again.'));
       await load();
     });

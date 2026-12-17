@@ -1,5 +1,5 @@
 'use strict';
-// Discord status ("Rich Presence") for Scoutboard, without any library.
+// Discord status ("Rich Presence") for Entry, without any library.
 //
 // Discord's desktop app listens on a local pipe: \\?\pipe\discord-ipc-0 .. 9 on Windows,
 // $XDG_RUNTIME_DIR/discord-ipc-N (or $TMPDIR, /tmp) elsewhere. Each message is a frame:

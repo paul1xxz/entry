@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Entry: Breach</title>
+<g fill="none" stroke="#c2185b" stroke-width="10" stroke-linejoin="round">
+<path d="M148 40 H216 V216 H148 Z"/><path d="M148 98 H216 M148 158 H216 M182 40 V98 M182 158 V216"/></g>
+<path d="M164 112 L184 128 L164 144 Z" fill="#c2185b"/>
+<path d="M36 108 H120 V80 L178 128 L120 176 V148 H36 Z" fill="#e83e8c"/>
+<g fill="#e83e8c"><path d="M196 74 l18 -12 -4 20z"/><path d="M198 180 l18 10 -18 8z"/><path d="M226 124 l16 4 -16 6z"/></g>
+</svg>

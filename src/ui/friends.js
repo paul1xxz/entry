@@ -19,8 +19,8 @@
 
   const POLL_MS = 15000; // only used when the main process can't poll for us
   const FIRST_WAIT_MS = 5000; // how long to wait for the first pushed read before asking directly
-  const NOT_LOADED = 'The friends list didn’t load. Restart Scoutboard to try again.';
-  const IPC_FAIL = 'Scoutboard could not reach its own background process. Try again.';
+  const NOT_LOADED = 'The friends list didn’t load. Restart Entry to try again.';
+  const IPC_FAIL = 'Entry could not reach its own background process. Try again.';
   const OLD_FAV_KEY = 'scoutboard.friends.favourites'; // removed in 0.7.0; cleared on load
   const PREFS_KEY = 'scoutboard.friends.view';
 
@@ -528,7 +528,7 @@
     $.online = filter('online', 'Online only', 'Hide friends who are offline');
     $.tools = h('div', { class: 'fr-tools', role: 'search' }, $.search, h('div', { class: 'fr-filters', role: 'group', 'aria-label': 'Filters' }, $.online));
     $.body = h('div', { class: 'fr-body' });
-    $.foot = h('p', { class: 'muted fr-foot', text: 'Read-only: Scoutboard shows what the Riot Client already shows you about your friends. It can’t invite, message or join anyone.' });
+    $.foot = h('p', { class: 'muted fr-foot', text: 'Read-only: Entry shows what the Riot Client already shows you about your friends. It can’t invite, message or join anyone.' });
     root = h('div', { class: 'fr-page' }, $.head, $.tools, $.body, $.foot);
   }
 

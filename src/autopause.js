@@ -34,10 +34,10 @@ const MAX_KEYS = 64;
 
 const MESSAGES = {
   UNSUPPORTED: 'Auto-pause works on Windows 10 (version 1809 or newer) and Windows 11 only.',
-  NO_POWERSHELL: "Windows PowerShell wasn't found on this PC, so Scoutboard can't reach Windows' media controls.",
+  NO_POWERSHELL: "Windows PowerShell wasn't found on this PC, so Entry can't reach Windows' media controls.",
   TIMEOUT: "Windows' media controls didn't answer in time. Try again in a moment.",
   FAILED: "Windows' media controls couldn't be read on this PC.",
-  BAD_OUTPUT: "Windows' media controls gave an answer Scoutboard couldn't read.",
+  BAD_OUTPUT: "Windows' media controls gave an answer Entry couldn't read.",
 };
 
 // ---------------------------------------------------------------------------
@@ -131,7 +131,7 @@ function friendlyName(appId) {
  * should the media be paused now?  `when` is the setting: 'found' pauses when
  * agent select opens (the match was found), anything else ('loads', the default)
  * pauses when the match itself loads. Each match pauses once: nothing happens while
- * the phase stays the same, or on the first reading after Scoutboard starts.
+ * the phase stays the same, or on the first reading after Entry starts.
  */
 function shouldPause(prev, phase, when) {
   if (!prev || prev === phase) return false;
@@ -413,7 +413,7 @@ function createAutoPause(options) {
   }
 
   /**
-   * Resume apps that Scoutboard paused earlier (pass pauseSessions' `paused` list).
+   * Resume apps that Entry paused earlier (pass pauseSessions' `paused` list).
    * Only sessions that are still paused are started again; Discord never.
    * Resolves { ok, resumed: [key], names: [name], sessions }.
    */

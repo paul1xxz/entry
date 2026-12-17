@@ -11,7 +11,7 @@
 // encryption available: no password is saved at all), never part of any list
 // the window gets (only `hasPassword`), never logged. The main process copies
 // one to the clipboard (and clears it again 30 s later) or hands it to the
-// window once for the eye button. Scoutboard never signs in with it.
+// window once for the eye button. Entry never signs in with it.
 //
 // The account you are signed in to is filled in automatically from the app's
 // own snapshot. To recognise it next time it is matched by a one-way hash of the
@@ -221,7 +221,7 @@ class Accounts {
    * @param {{ isEncryptionAvailable(): boolean, encryptString(s): Buffer, decryptString(b: Buffer): string }} [opts.safeStorage]
    *        Electron's safeStorage; without it (or without encryption) no password is ever saved
    * @param {(name: string, tag: string) => string|null} [opts.findPlayerId]
-   *        the account ID of a player Scoutboard has met, by Riot ID (for typed accounts' match history)
+   *        the account ID of a player Entry has met, by Riot ID (for typed accounts' match history)
    */
   constructor({ file = null, getCurrentId = () => null, limit = ACCOUNT_LIMIT, now = Date.now, safeStorage = null, findPlayerId = null } = {}) {
     this.file = file;
@@ -336,7 +336,7 @@ class Accounts {
   }
 
   /**
-   * A typed account whose Riot ID matches a player Scoutboard has met gets
+   * A typed account whose Riot ID matches a player Entry has met gets
    * that player's account ID, so its match history can be shown. Kept in this
    * process only. Returns whether it was found.
    */
@@ -406,7 +406,7 @@ class Accounts {
 
   /**
    * Add an account (no `id`) or change one (with `id`).
-   * An account Scoutboard filled in itself only takes a new note; its other
+   * An account Entry filled in itself only takes a new note; its other
    * fields follow the game.
    */
   save(input) {
@@ -422,7 +422,7 @@ class Accounts {
       const pass = this.passwordChange(a);
       if (pass.error) return pass.error;
       if (pass.pw !== undefined) next.pw = pass.pw;
-      // Your own fields, also on an account Scoutboard filled in itself.
+      // Your own fields, also on an account Entry filled in itself.
       for (const f of ['note', 'username']) if (a[f] !== undefined) next[f] = a[f];
       if (!rec.auto) {
         for (const f of ['name', 'tag', 'region', 'tier', 'rr', 'level']) {

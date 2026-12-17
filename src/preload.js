@@ -44,7 +44,7 @@ const api = {
   // What's new: { version, items } once per new version, or null.
   whatsNew: () => ipcRenderer.invoke('whatsnew:get'),
   dismissWhatsNew: () => ipcRenderer.invoke('whatsnew:dismiss'),
-  // Store: { ok, worth: { vp, skins, fromStore, fromTier, unpriced, at } } (an estimate).
+  // Store: { ok, worth: { vp, skins, fromStore, unpriced, at } } (an estimate).
   storeWorth: () => ipcRenderer.invoke('store:worth'),
   // Game mode (on by default): while in a match only Live match is read. Returns the settings view.
   setGameMode: (on) => ipcRenderer.invoke('settings:gameMode', on === true),
@@ -59,7 +59,7 @@ const api = {
   onAutoPause: (cb) => {
     ipcRenderer.on('autopause', (_event, s) => cb(s));
   },
-  // Bring Scoutboard to the front when a match is found (off unless switched on).
+  // Bring Entry to the front when a match is found (off unless switched on).
   setTabIn: (on) => ipcRenderer.invoke('settings:tabIn', on),
   // Dodge: leave agent select (normal dodge penalty). Shown only when switched on.
   setDodge: (on) => ipcRenderer.invoke('settings:dodge', on),
@@ -92,7 +92,7 @@ const api = {
 
   // Start with Windows: { startWithWindows, startMinimized } (both off by default; built app only).
   setStartup: (obj) => ipcRenderer.invoke('settings:startup', obj),
-  // Update check (off by default): one look at GitHub when Scoutboard opens. Never downloads anything.
+  // Update check (off by default): one look at GitHub when Entry opens. Never downloads anything.
   setCheckUpdates: (on) => ipcRenderer.invoke('settings:updates', on),
   getUpdate: () => ipcRenderer.invoke('update:get'),
   onUpdate: (cb) => {

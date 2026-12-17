@@ -3,12 +3,22 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.0.0',
+    items: [
+      'Scoutboard is now Entry. Your settings, accounts, replays and results came along from the old folder.',
+      'Neon Rush: every mode is endless and your time is the score, big at the top. No obstacles. Noodle dances after every kill, and watch out for the gorilla.',
+      'Neon Rush in Live match: play while you queue. It closes when the match loads (Settings → Live match).',
+      'Replays no longer list deathmatch games. Account worth counts only skins sold in the store.',
+      'The Dodge button is off by default (Settings → Agent select). The sidebar is back to its plain colours.',
+    ],
+  },
+  {
     version: '0.9.0',
     items: [
       'New Aim routines tab: KovaaK\'s playlists from VALORANT pros, with copy buttons.',
       'Neon Rush is now endless, with a Switch mode, obstacles from 1:00, milestones, frenzy and a dancing robot.',
       'Small map pictures on Matches and Ranked history.',
-      'Closing the window now sends Scoutboard to the tray (Settings → Close to tray).',
+      'Closing the window now sends Entry to the tray (Settings → Close to tray).',
       'The suspicious-account warning has been removed for now.',
     ],
   },

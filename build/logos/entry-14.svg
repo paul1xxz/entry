@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Entry: Comet</title>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6fae"/><stop offset=".5" stop-color="#e83e8c"/><stop offset="1" stop-color="#c2185b"/></linearGradient></defs>
+<rect x="8" y="8" width="240" height="240" rx="56" fill="url(#g)"/>
+<path d="M44 212 L150 106" stroke="#ffffff" stroke-width="10" stroke-linecap="round" opacity=".35"/>
+<path d="M60 220 L156 124" stroke="#ffffff" stroke-width="16" stroke-linecap="round" opacity=".55"/>
+<path d="M36 186 L140 82" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity=".35"/>
+<circle cx="168" cy="88" r="36" fill="#ffffff"/>
+</svg>

@@ -13,7 +13,7 @@
   const api = window.scoutboard || {};
   const UI = () => window.ScoutUI;
 
-  const NOT_LOADED = 'The dodge log didn’t load. Restart Scoutboard to try again.';
+  const NOT_LOADED = 'The dodge log didn’t load. Restart Entry to try again.';
 
   const S = {
     data: null, // { items, delays: { all: endsAt|null, competitive: endsAt|null }, checkedAt }

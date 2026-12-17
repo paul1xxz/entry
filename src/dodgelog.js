@@ -2,7 +2,7 @@
 // Dodge log (0.7.0): your dodges, per account.
 //
 // Two ways an entry starts:
-//   'button'             - you pressed Scoutboard's Dodge button and Riot accepted it;
+//   'button'             - you pressed Entry's Dodge button and Riot accepted it;
 //   'agent-select-ended' - agent select ended and the match never loaded (you closed
 //                          the game, or someone else dodged). Riot doesn't say who.
 // Your rating is read again afterwards: the first rating read within 10 minutes

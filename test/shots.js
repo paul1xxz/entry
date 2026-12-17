@@ -3,7 +3,7 @@
 // picture of each screen, in the light and the dark theme.
 //   SCOUTBOARD_FIXTURES=1 npx electron test/shots.js <output folder>
 // Fixture mode only exists in an unpackaged app; this script switches it on itself,
-// and keeps its settings in a throwaway folder so your own Scoutboard data is untouched.
+// and keeps its settings in a throwaway folder so your own Entry data is untouched.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

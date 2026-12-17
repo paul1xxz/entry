@@ -62,7 +62,7 @@
     return -1;
   };
   MG.register({
-    id: 'c4', name: 'Connect Four', kind: 'turn', blurb: 'Drop discs, four in a line.', controls: 'Click a column.',
+    id: 'c4', name: 'Four in a row', kind: 'turn', blurb: 'Drop discs, four in a line.', controls: 'Click a column.',
     W: C4W, H: C4H,
     init: (seed) => ({ seed, board: Array(C4W * C4H).fill(null), turn: seed & 1 ? 1 : 0, line: null, last: -1, over: null, score: [0, 0] }),
     move(st, p, m) {
@@ -240,7 +240,7 @@
   };
   const bsSunk = (grid, shots) => SHIPS.map((_, id) => grid.every((s, i) => s !== id || shots[i] === 2));
   MG.register({
-    id: 'battleship', name: 'Mini Battleship', kind: 'turn', blurb: '5x5, three ships each.', controls: 'Click the enemy grid.',
+    id: 'battleship', name: 'Sea battle', kind: 'turn', blurb: '5x5, three ships each.', controls: 'Click the enemy grid.',
     N: BS, SHIPS,
     init(seed) {
       const st = { seed, turn: seed & 1 ? 1 : 0, over: null, score: [0, 0], last: null };

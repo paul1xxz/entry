@@ -215,7 +215,7 @@ class Replays {
   }
 
   list() {
-    const items = [...this.index().values()].sort((a, b) => b.savedAt - a.savedAt).map((e) => Object.assign({}, e, { score: e.score ? Object.assign({}, e.score) : null }));
+    const items = [...this.index().values()].filter((e) => !core.isDeathmatch(e.mode)).sort((a, b) => b.savedAt - a.savedAt).map((e) => Object.assign({}, e, { score: e.score ? Object.assign({}, e.score) : null }));
     return { ok: true, items };
   }
 
@@ -240,6 +240,7 @@ class Replays {
     const wrapped = input && typeof input === 'object' && (input.replay || input.source);
     const source = core.sanitizeSource(wrapped || input);
     if (!source) return fail('BAD_INPUT', 'This match has nothing to replay.');
+    if (core.isDeathmatch(source.mode, source.queue)) return fail('DEATHMATCH', 'Deathmatch games can’t be replayed.');
     const existing = source.matchId ? this.idFor(source.matchId) : null;
     if (existing) return { ok: false, code: 'EXISTS', id: existing, message: 'This match is already saved in Replays.' };
     if (this.index().size >= MAX_REPLAYS) return fail('FULL', `You have ${MAX_REPLAYS} saved replays. Delete one to save another.`);

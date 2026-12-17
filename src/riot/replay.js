@@ -116,6 +116,13 @@ function fitTransform(locs) {
 // Match details -> id-free source
 
 let modeLabelFn = null;
+/** Deathmatch and Team Deathmatch have no rounds: Replays leaves them out. */
+function isDeathmatch(mode, queue) {
+  const m = String(mode || '').toLowerCase();
+  const q = String(queue || '').toLowerCase();
+  return m.includes('deathmatch') || q === 'deathmatch' || q === 'hurm';
+}
+
 function modeLabel(gameMode, queueID) {
   if (!modeLabelFn) {
     try {
@@ -823,5 +830,6 @@ return {
   snapToNote,
   storyboard,
   boardPayload,
+  isDeathmatch,
 };
 });

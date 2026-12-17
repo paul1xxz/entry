@@ -1,10 +1,10 @@
 # Privacy
 
-Scoutboard runs on your PC. It has no server and no account, and it collects no analytics.
+Entry runs on your PC. It has no server and no account, and it collects no analytics.
 
 **What it reads.** Your signed-in Riot Client's local interface (through its lockfile) and Riot's game services, using your own session. Session tokens are kept in memory only.
 
-**What it stores, on your PC only** (in `%AppData%\Scoutboard`):
+**What it stores, on your PC only** (in `%AppData%\Entry`):
 
 - Your settings, saved crosshairs, strategy boards and replays.
 - Settings-sync copies of your own VALORANT settings and their backups.
@@ -20,4 +20,4 @@ Scoutboard runs on your PC. It has no server and no account, and it collects no 
 - Only if you turn them on: the update check (GitHub releases of this repository), Discord status (your rank and whether you're in a match, sent to your local Discord app).
 - Feedback opens a GitHub issue in your browser; nothing is sent unless you submit it there.
 
-To remove everything, delete `%AppData%\Scoutboard` and `Scoutboard.exe`.
+To remove everything, delete `%AppData%\Entry` and `Entry.exe` (and `%AppData%\Scoutboard` if you used Entry under its old name).

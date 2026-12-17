@@ -485,12 +485,12 @@ class RiotClient {
   async getSettings() {
     const r = await this.prefsRequest('GET', PREFS_GET);
     if (r.status === 404) return {}; // never saved any settings
-    if (!r.json || typeof r.json !== 'object') throw new RiotError('BAD_DATA', 'Riot sent settings Scoutboard could not read');
+    if (!r.json || typeof r.json !== 'object') throw new RiotError('BAD_DATA', 'Riot sent settings Entry could not read');
     if (r.json.data === undefined || r.json.data === null || r.json.data === '') return {};
     try {
       return prefs.decode(r.json);
     } catch (e) {
-      throw new RiotError('BAD_DATA', 'Riot sent settings Scoutboard could not read');
+      throw new RiotError('BAD_DATA', 'Riot sent settings Entry could not read');
     }
   }
 

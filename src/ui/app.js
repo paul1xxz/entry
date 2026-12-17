@@ -462,7 +462,7 @@
   // The one-time note after the first close to the tray (no Windows notification).
   if (typeof api.onTrayNote === 'function') {
     api.onTrayNote(() => {
-      const note = h('div', { class: 'tray-note', role: 'status' }, h('span', { text: tr('tray.note', null, 'Scoutboard is still running in the tray.') }), h('span', { class: 'muted', text: ' Quit from the tray icon’s menu, or turn off Close to tray in Settings.' }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'OK', onclick: () => note.remove() }));
+      const note = h('div', { class: 'tray-note', role: 'status' }, h('span', { text: tr('tray.note', null, 'Entry is still running in the tray.') }), h('span', { class: 'muted', text: ' Quit from the tray icon’s menu, or turn off Close to tray in Settings.' }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'OK', onclick: () => note.remove() }));
       document.body.append(note);
       setTimeout(() => note.remove(), 12000);
     });
@@ -820,14 +820,14 @@
   /** The page shown when the game can't be read. `action` (optional) goes under the text. */
   function notConnected(action) {
     if (snap.status === 'no-game') {
-      return emptyState(tr('page.waitingTitle', null, 'Waiting for VALORANT'), 'The Riot Client is open. Start VALORANT and sign in, and this page fills in by itself. Once Scoutboard has seen the game run once, opening just the Riot Client is enough for everything except Live match.', action);
+      return emptyState(tr('page.waitingTitle', null, 'Waiting for VALORANT'), 'The Riot Client is open. Start VALORANT and sign in, and this page fills in by itself. Once Entry has seen the game run once, opening just the Riot Client is enough for everything except Live match.', action);
     }
     if (snap.status === 'error') {
-      return emptyState(tr('page.wrongTitle', null, 'Something went wrong'), snap.message || 'Scoutboard could not read your game client. It will keep trying.', action);
+      return emptyState(tr('page.wrongTitle', null, 'Something went wrong'), snap.message || 'Entry could not read your game client. It will keep trying.', action);
     }
     return emptyState(
       'VALORANT is not running',
-      'Open VALORANT on this PC. Scoutboard connects on its own. Once Scoutboard has seen the game run once, opening just the Riot Client is enough for everything except Live match.',
+      'Open VALORANT on this PC. Entry connects on its own. Once Entry has seen the game run once, opening just the Riot Client is enough for everything except Live match.',
       action
     );
   }
@@ -1004,11 +1004,86 @@
     return [head, rows.length ? h('ul', { class: 'lobby-list', 'aria-label': 'Your party' }, rows) : null, h('p', { class: 'note', text: 'Queue up. Your team shows here during agent select, and both teams once the match loads.' })];
   }
 
+  // ---------- Neon Rush on Live match (src/ui/rushlive.js has the rules) ----------
+  // A button while you're in the menus or the queue; the game opens only when pressed (or,
+  // opt-in, when a queue starts). It closes when agent select starts (or, with "Keep Neon
+  // Rush open in agent select", when the match loads), and it is never open in a match.
+  const RL = () => window.ScoutRushLive;
+  let rushLive = { open: false, queueing: false, dismissed: false };
+  let rushPanel = null; // { el, arena, api } once opened
+  let rushLoading = false;
+  function livePhase() {
+    if (!snap || snap.status !== 'connected' || snap.clientOnly) return { phase: 'away', queueing: false };
+    const live = snap.live || { phase: 'menus' };
+    return { phase: live.phase || 'menus', queueing: !!(live.lobby && live.lobby.queueing) };
+  }
+  function rushStep(user) {
+    if (!RL()) return;
+    const next = RL().step(rushLive, livePhase(), RL().load(), user);
+    if (next.closed && rushPanel && rushPanel.api) rushPanel.api.stop();
+    rushLive = { open: next.open, queueing: next.queueing, dismissed: next.dismissed };
+  }
+  function openRush() {
+    rushStep('open');
+    if (rushPanel || rushLoading) {
+      render();
+      if (rushPanel && rushPanel.el && rushPanel.el.isConnected) rushPanel.el.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    rushLoading = true;
+    render();
+    Promise.all(['reaction.css', 'rush.js', 'reaction.js'].map(loadFile)).then(() => {
+      rushLoading = false;
+      const R = window.ScoutReaction;
+      const made = R && typeof R.makeRush === 'function' ? R.makeRush({ compact: true }) : null;
+      if (made && made.api) {
+        made.arena.classList.add('live-rush-arena');
+        rushPanel = { arena: made.arena, api: made.api, el: null };
+      }
+      render();
+      // bring the game into view (it sits under the lobby)
+      if (rushPanel && rushPanel.el && rushPanel.el.isConnected) rushPanel.el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+  function closeRush() {
+    rushStep('close');
+    render();
+  }
+  /** The Neon Rush button or panel for Live match, or null when it isn't allowed now. */
+  function liveRushBlock() {
+    if (!RL()) return null;
+    rushStep();
+    const prefs = RL().load();
+    if (!RL().allowed(livePhase().phase, prefs)) return null;
+    if (!rushLive.open) {
+      return h(
+        'div',
+        { class: 'live-rush-cta' },
+        h('span', { class: 'live-rush-text' }, h('strong', { text: 'Neon Rush' }), h('span', { class: 'muted', text: tr('live.rushWait', null, 'Something to play while you wait. It closes when the match loads.') })),
+        h('button', { class: 'btn live-rush-open', type: 'button', text: tr('live.rushPlay', null, 'Play Neon Rush'), onclick: openRush })
+      );
+    }
+    if (!rushPanel) return h('div', { class: 'live-rush-cta' }, h('span', { class: 'muted', text: rushLoading ? 'Loading Neon Rush…' : 'Neon Rush could not load.' }));
+    if (!rushPanel.el) {
+      rushPanel.el = h(
+        'section',
+        { class: 'live-rush', 'aria-label': 'Neon Rush' },
+        h('div', { class: 'live-rush-head' }, h('strong', { text: 'Neon Rush' }), h('span', { class: 'muted live-rush-note', text: '' }), h('button', { class: 'btn btn-quiet live-rush-close', type: 'button', text: tr('live.rushClose', null, 'Close'), onclick: closeRush })),
+        rushPanel.arena
+      );
+    }
+    const note = rushPanel.el.querySelector('.live-rush-note');
+    if (note) note.textContent = livePhase().phase === 'pregame' ? tr('live.rushPregame', null, 'Stays open in agent select; closes when the match loads.') : prefs.keepInAgentSelect ? tr('live.rushUntilMatch', null, 'Closes when the match loads.') : tr('live.rushUntilSelect', null, 'Closes when agent select starts.');
+    if (!rushPanel.api.running()) rushPanel.api.paint();
+    return rushPanel.el;
+  }
+
   // ---------- views ----------
   function viewLive() {
     const bar = gameModeBar();
     const body = viewLiveBody();
-    return [bar].concat(Array.isArray(body) ? body : [body]);
+    const rush = liveRushBlock();
+    return [bar].concat(Array.isArray(body) ? body : [body], rush ? [rush] : []);
   }
   function viewLiveBody() {
     if (snap.status !== 'connected') return notConnected();
@@ -1128,17 +1203,17 @@
 
   // Pages drawn by their own script: [the script's global(s), then the title and text shown if it didn't load].
   const OWN_PAGES = {
-    games: ['ScoutMatches', 'Matches are not available', 'The match browser did not load. Restart Scoutboard to try again.'],
-    accounts: ['ScoutAccounts', 'Accounts are not available', 'The account list did not load. Restart Scoutboard to try again.'],
-    sync: ['ScoutSync', 'Settings sync is not available', 'Settings sync did not load. Restart Scoutboard to try again.'],
-    dodgelog: ['ScoutDodgeLog', 'The dodge log is not available', 'The dodge log did not load. Restart Scoutboard to try again.'],
-    reaction: ['ScoutReaction', 'The reaction test is not available', 'The reaction test did not load. Restart Scoutboard to try again.'],
-    crosshair: ['ScoutCrosshair', 'Crosshair is not available', 'The crosshair page did not load. Restart Scoutboard to try again.'],
-    aimroutines: ['ScoutAimRoutines', 'Aim routines are not available', 'The aim routines page did not load. Restart Scoutboard to try again.'],
-    friends: ['ScoutFriends', 'Friends are not available', 'The friends list did not load. Restart Scoutboard to try again.'],
-    board: ['ScoutBoard', 'The strategy board is not available', 'The strategy board did not load. Restart Scoutboard to try again.'],
-    replays: ['ScoutReplay', 'Replays are not available', 'The replays page did not load. Restart Scoutboard to try again.'],
-    autopause: [['ScoutAutoPause', 'ScoutAutopause'], 'Auto-pause is not available', 'The Auto-pause page did not load. Restart Scoutboard to try again.'],
+    games: ['ScoutMatches', 'Matches are not available', 'The match browser did not load. Restart Entry to try again.'],
+    accounts: ['ScoutAccounts', 'Accounts are not available', 'The account list did not load. Restart Entry to try again.'],
+    sync: ['ScoutSync', 'Settings sync is not available', 'Settings sync did not load. Restart Entry to try again.'],
+    dodgelog: ['ScoutDodgeLog', 'The dodge log is not available', 'The dodge log did not load. Restart Entry to try again.'],
+    reaction: ['ScoutReaction', 'The reaction test is not available', 'The reaction test did not load. Restart Entry to try again.'],
+    crosshair: ['ScoutCrosshair', 'Crosshair is not available', 'The crosshair page did not load. Restart Entry to try again.'],
+    aimroutines: ['ScoutAimRoutines', 'Aim routines are not available', 'The aim routines page did not load. Restart Entry to try again.'],
+    friends: ['ScoutFriends', 'Friends are not available', 'The friends list did not load. Restart Entry to try again.'],
+    board: ['ScoutBoard', 'The strategy board is not available', 'The strategy board did not load. Restart Entry to try again.'],
+    replays: ['ScoutReplay', 'Replays are not available', 'The replays page did not load. Restart Entry to try again.'],
+    autopause: [['ScoutAutoPause', 'ScoutAutopause'], 'Auto-pause is not available', 'The Auto-pause page did not load. Restart Entry to try again.'],
   };
   function pageModule(name) {
     const names = [OWN_PAGES[name][0]].flat();
@@ -1153,7 +1228,7 @@
       return mod.view();
     } catch {
       // one page failing must not take the window with it
-      return emptyState(title, 'This page ran into a problem. Open another tab and come back, or restart Scoutboard.');
+      return emptyState(title, 'This page ran into a problem. Open another tab and come back, or restart Entry.');
     }
   }
 
@@ -1368,7 +1443,7 @@
     };
     if (!worthState.worth && !worthState.loading && !worthState.error) setTimeout(load, 0);
     const w = worthState.worth;
-    const detail = w ? `${w.skins} skins: ${w.fromStore} priced from the store, ${w.fromTier} at the usual price for their tier${w.unpriced ? `, ${w.unpriced} with no store price (free or battle pass)` : ''}.` : null;
+    const detail = w ? `${w.skins} skins: ${w.fromStore} priced from the store${w.unpriced ? `, ${w.unpriced} not sold in the store (battle pass, contracts, free) counted as 0` : ''}.` : null;
     return h(
       'div',
       { class: 'worth' },
@@ -1445,9 +1520,9 @@
     off: ['Off.', 'muted'],
     connecting: ['Connecting to Discord…', 'muted'],
     connected: ['Connected to Discord.', 'ok'],
-    'no-discord': ['Discord isn’t running on this PC. Open Discord; Scoutboard tries again every few minutes.', 'warn'],
+    'no-discord': ['Discord isn’t running on this PC. Open Discord; Entry tries again every few minutes.', 'warn'],
     'bad-id': ['Discord didn’t accept the Application ID. Check it under “Use my own Application ID”.', 'bad'],
-    error: ['Couldn’t reach Discord. Scoutboard tries again in a little while.', 'warn'],
+    error: ['Couldn’t reach Discord. Entry tries again in a little while.', 'warn'],
   };
   let discordFold = null; // whether "Use my own Application ID" is unfolded (kept across redraws)
   let discordTesting = false;
@@ -1586,7 +1661,7 @@
     // Match found: come to the front as soon as agent select starts. Off unless the user turns it on.
     const canTabIn = typeof api.setTabIn === 'function';
     const tabIn = switchRow(
-      tr('set.tabIn', null, 'Bring Scoutboard to the front when a match is found'),
+      tr('set.tabIn', null, 'Bring Entry to the front when a match is found'),
       'Switches to this window as soon as agent select starts, once per match.',
       canTabIn && st.tabInOnMatch === true,
       async (on, input) => {
@@ -1602,11 +1677,11 @@
       !canTabIn
     );
 
-    // Close to tray (on by default): the window's X hides Scoutboard in the tray.
+    // Close to tray (on by default): the window's X hides Entry in the tray.
     const canTray = typeof api.setCloseToTray === 'function';
     const trayRow = switchRow(
       tr('set.closeToTray', null, 'Close to tray'),
-      'The window’s X keeps Scoutboard running in the system tray. Quit from the tray icon’s menu.',
+      'The window’s X keeps Entry running in the system tray. Quit from the tray icon’s menu.',
       canTray && st.closeToTray !== false,
       async (on, input) => {
         input.disabled = true;
@@ -1716,7 +1791,7 @@
       type: 'button',
       'data-focus': 'discordTest',
       text: discordTesting ? 'Testing…' : tr('set.test', null, 'Test'),
-      title: 'Check that Scoutboard can reach Discord on this PC',
+      title: 'Check that Entry can reach Discord on this PC',
       disabled: !canTest || !hasId || discordTesting,
       onclick: async () => {
         discordTesting = true;
@@ -1764,7 +1839,7 @@
       }
       drawBody(body, focusKey);
     }
-    const startWin = switchRow(tr('set.startWin', null, 'Start Scoutboard with Windows'), 'Opens Scoutboard when you sign in to Windows.', startOn, (on, input) => {
+    const startWin = switchRow(tr('set.startWin', null, 'Start Entry with Windows'), 'Opens Entry when you sign in to Windows.', startOn, (on, input) => {
       input.disabled = true;
       setStartup({ startWithWindows: on }, 'startWin');
     }, !canStartup);
@@ -1783,8 +1858,8 @@
     const updatesOn = typeof upd.checkUpdates === 'boolean' ? upd.checkUpdates : st.checkUpdates === true;
     const version = upd.version || st.version || st.appVersion || api.version || null;
     const updates = switchRow(
-      tr('set.updatesCheck', null, 'Check for updates when Scoutboard opens'),
-      'Asks GitHub once each time Scoutboard opens. If there’s a newer version, a note shows at the top right for a minute. Nothing is downloaded or installed.',
+      tr('set.updatesCheck', null, 'Check for updates when Entry opens'),
+      'Asks GitHub once each time Entry opens. If there’s a newer version, a note shows at the top right for a minute. Nothing is downloaded or installed.',
       canUpdates && repo && updatesOn,
       async (on, input) => {
         input.disabled = true;
@@ -1798,6 +1873,21 @@
       },
       !canUpdates || !repo
     );
+
+    // Neon Rush on Live match: shown as a button by default, never forced open
+    const rl = RL() ? RL().load() : { show: true, keepInAgentSelect: false, openInQueue: false };
+    const setRush = (patch, key) => {
+      if (RL()) RL().save(patch);
+      rushStep();
+      if (view === 'live') render();
+      drawBody(body, key);
+    };
+    const rushShow = switchRow(tr('set.rushShow', null, 'Show Neon Rush in Live match'), 'A Play Neon Rush button while you’re in the menus or in the queue. Nothing opens unless you press it.', rl.show, (on) => setRush({ show: on }, 'rushShow'), !RL());
+    const rushKeep = switchRow(tr('set.rushKeep', null, 'Keep Neon Rush open in agent select'), 'Off: it closes when agent select starts. On: it stays until the match loads. It always closes in a match.', rl.keepInAgentSelect, (on) => setRush({ keepInAgentSelect: on }, 'rushKeep'), !RL() || !rl.show);
+    const rushQueue = switchRow(tr('set.rushQueue', null, 'Open Neon Rush when you start queueing'), 'Opens it for you once per queue. Close it and it stays closed until the next queue.', rl.openInQueue, (on) => setRush({ openInQueue: on }, 'rushQueue'), !RL() || !rl.show);
+    rushShow.input.dataset.focus = 'rushShow';
+    rushKeep.input.dataset.focus = 'rushKeep';
+    rushQueue.input.dataset.focus = 'rushQueue';
 
     tabIn.input.dataset.focus = 'tabIn';
     trayRow.input.dataset.focus = 'closeToTray';
@@ -1814,6 +1904,7 @@
       settingsSection([tr('set.appearance', null, 'Appearance'), 'Appearance'], appearance, h('p', { class: 'set-desc muted', text: canTheme ? tr('set.themeNote', null, 'Match Windows follows the light or dark mode you picked in Windows.') : 'Themes are not available in this version.' })),
       settingsSection([tr('set.language', null, 'Language'), 'Language'], languagePick(body), h('p', { class: 'set-desc muted', text: tr('set.languageNote', null, 'Agent, map and weapon names stay as the game shows them. Some pages are still in English.') })),
       settingsSection([tr('set.tabs', null, 'Tabs'), 'Tabs'], h('div', { class: 'set-tabs' }, tabRows), h('p', { class: 'set-desc muted', text: tr('set.tabsNote', null, 'A tab that’s off leaves the sidebar, isn’t loaded and does nothing in the background. Changes apply straight away. Live match is always on.') })),
+      settingsSection([tr('set.liveMatch', null, 'Live match'), 'Live match'], rushShow.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.rushNote', null, 'Neon Rush is the game from Reaction test. It never stays open once a match loads. The last two are off by default.') })),
       settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : 'Off by default. This setting is not available in this version.' })),
       settingsSection([tr('set.agentSelect', null, 'Agent select'), 'Agent select'], dodgeSwitch.el, h('p', { class: 'set-desc muted', text: canDodge ? 'Off by default. Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.' : 'This setting is not available in this version.' })),
       settingsSection(
@@ -1824,16 +1915,16 @@
         showMatch.el,
         (fold.append(
           h('summary', { text: 'Use my own Application ID' }),
-          h('p', { class: 'set-desc muted', text: builtIn ? (ownId ? 'Your own ID is in use. Discord shows the name of your application.' : 'Not needed: Scoutboard’s own ID is used. With your own, Discord shows the name you gave your application.') : 'Discord needs an Application ID to show a status. Making one is free and takes a minute:' }),
+          h('p', { class: 'set-desc muted', text: builtIn ? (ownId ? 'Your own ID is in use. Discord shows the name of your application.' : 'Not needed: Entry’s own ID is used. With your own, Discord shows the name you gave your application.') : 'Discord needs an Application ID to show a status. Making one is free and takes a minute:' }),
           h(
             'div',
             { class: 'set-inline' },
             appIdInput,
             h('button', { class: 'btn', type: 'button', 'data-focus': 'discordSave', text: 'Save ID', disabled: !canDiscord, onclick: saveAppId }),
-            builtIn && ownId ? h('button', { class: 'btn btn-quiet', type: 'button', 'data-focus': 'discordBuiltIn', text: 'Use Scoutboard’s', onclick: () => setDiscord({ appId: '', useOwnId: false }, 'discordId') }) : null
+            builtIn && ownId ? h('button', { class: 'btn btn-quiet', type: 'button', 'data-focus': 'discordBuiltIn', text: 'Use Entry’s', onclick: () => setDiscord({ appId: '', useOwnId: false }, 'discordId') }) : null
           ),
           step('1', 'Open discord.com/developers/applications in your browser and sign in with your Discord account.'),
-          step('2', 'Press “New Application” and name it Scoutboard. Discord shows this name on your profile.'),
+          step('2', 'Press “New Application” and name it Entry. Discord shows this name on your profile.'),
           step('3', 'Copy the Application ID from the General Information page, paste it above and press Save ID.')
         ),
         fold)
@@ -1843,13 +1934,13 @@
         [tr('set.updates', null, 'Updates'), 'Updates'],
         updates.el,
         !repo ? h('p', { class: 'set-desc muted', text: 'No update source is set up yet.' }) : !canUpdates ? h('p', { class: 'set-desc muted', text: 'This setting is not available in this version.' }) : null,
-        h('p', { class: 'set-desc muted', text: version ? tr('set.version', { v: String(version).replace(/^v?/, 'v') }, `You have Scoutboard ${String(version).replace(/^v?/, 'v')}.`) : 'Scoutboard’s version is not known.' })
+        h('p', { class: 'set-desc muted', text: version ? tr('set.version', { v: String(version).replace(/^v?/, 'v') }, `You have Entry ${String(version).replace(/^v?/, 'v')}.`) : 'Entry’s version is not known.' })
       ),
       h(
         'section',
         { class: 'set-section set-legal' },
-        h('p', { class: 'set-reads', text: 'Scoutboard reads data from your game. It changes only a few things, and only when you ask: the Dodge button while you hold it and your own game settings when you press Copy settings in Settings sync. It never signs in, plays, picks, queues or chats for you.' }),
-        h('p', { class: 'legal', text: 'Scoutboard isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.' })
+        h('p', { class: 'set-reads', text: 'Entry reads data from your game. It changes only a few things, and only when you ask: the Dodge button while you hold it and your own game settings when you press Copy settings in Settings sync. It never signs in, plays, picks, queues or chats for you.' }),
+        h('p', { class: 'legal', text: 'Entry isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.' })
       ),
     ];
   }
@@ -2308,7 +2399,15 @@
     }
     const body = view === 'feedback' ? viewFeedback() : view === 'matches' ? viewMatches() : view === 'store' ? viewStore() : OWN_PAGES[view] ? viewOwn(view) : viewLive();
     const scroll = $view.scrollTop;
-    $view.replaceChildren(...[body].flat(3).filter(Boolean));
+    const kids = [body].flat(3).filter(Boolean);
+    const keep = rushPanel && rushPanel.el && rushPanel.el.parentNode === $view && kids.includes(rushPanel.el) ? rushPanel.el : null;
+    if (keep) {
+      // Neon Rush stays where it is, so a run (and its captured mouse) isn't interrupted
+      for (const c of [...$view.childNodes]) if (c !== keep) c.remove();
+      const i = kids.indexOf(keep);
+      keep.before(...kids.slice(0, i));
+      keep.after(...kids.slice(i + 1));
+    } else $view.replaceChildren(...kids);
     $view.scrollTop = scroll;
     mounted = view;
   }
@@ -2335,6 +2434,7 @@
       const source = next.status === 'connected' && next.account ? `${next.account.name || ''}#${next.account.tag || ''}` : '';
       if (lastSource !== null && source !== lastSource) sourceChanged = true;
       lastSource = source;
+      rushStep(); // Neon Rush on Live match follows the game even while another tab is open
     }
     render({ fromSnapshot: true });
   }

@@ -77,8 +77,8 @@
   const BOT_KINDS = ['stand', 'strafe', 'popup'];
   const BOTS_AT_ONCE = 3;
   const DEG = Math.PI / 180;
-  const RUSH_GAMES = ['endless', 'switch', 'flick', 'track', 'micro'];
-  const RUSH_ENDLESS = ['endless', 'switch'];
+  const RUSH_GAMES = ['endless', 'switch', 'track', 'micro'];
+  const RUSH_ENDLESS = RUSH_GAMES; // every Neon Rush mode is endless: the time survived is the result
   const BADGE_MS = 600000; // 10:00 survived in Endless or Switch: the major achievement
 
   /**
@@ -197,7 +197,7 @@
   }
 
   function emptyStore() {
-    return { v: 1, best: { reaction: null, targets: null, 'rush:endless': null, 'rush:switch': null, 'rush:flick': null, 'rush:track': null, 'rush:micro': null }, times: { endless: 0, switch: 0 }, badges: [], recent: [], sens: 1, seconds: 30, game: 'endless' };
+    return { v: 1, best: { reaction: null, targets: null, 'rush:endless': null, 'rush:switch': null, 'rush:track': null, 'rush:micro': null }, times: { endless: 0, switch: 0, track: 0, micro: 0 }, badges: [], recent: [], sens: 1, seconds: 30, game: 'endless' };
   }
 
   /** Read what localStorage held. Anything odd is dropped, never trusted. */
@@ -236,18 +236,13 @@
       return { mode, at, score: round(r.score), kills: isNum(r.kills) && r.kills >= 0 ? round(r.kills) : 0, accuracy: rate(r.accuracy), hsRate: rate(r.hsRate), perKill: isNum(r.perKill) && r.perKill >= 0 ? round(r.perKill) : null, seconds: r.seconds === 60 ? 60 : 30 };
     }
     if (mode === 'rush') {
-      // a Neon Rush run
-      if (!isNum(r.score) || r.score < 0 || !RUSH_GAMES.includes(r.game)) return null;
+      // a Neon Rush run: the time survived is the result (no score)
+      if (!RUSH_GAMES.includes(r.game)) return null;
       const rate = (v) => (isNum(v) ? Math.max(0, Math.min(1, v)) : null);
       const cnt = (v) => (isNum(v) && v >= 0 ? round(v) : 0);
-      const endless = RUSH_ENDLESS.includes(r.game);
-      return {
-        mode, at, game: r.game, score: round(r.score), pops: cnt(r.pops), bestCombo: cnt(r.bestCombo), accuracy: rate(r.accuracy), perfectRate: rate(r.perfectRate),
-        seconds: endless ? null : r.seconds === 60 ? 60 : 30,
-        survived: endless ? Math.min(864e5, cnt(r.survived)) : null,
-        switches: cnt(r.switches),
-        wasted: cnt(r.wasted),
-      };
+      const survived = Math.min(864e5, cnt(r.survived));
+      if (!survived) return null;
+      return { mode, at, game: r.game, survived, pops: cnt(r.pops), bestCombo: cnt(r.bestCombo), accuracy: rate(r.accuracy), perfectRate: rate(r.perfectRate) };
     }
     if (!isNum(r.average) || r.average < 0) return null;
     if (mode === 'reaction') return { mode, at, average: round(r.average), best: isNum(r.best) ? round(r.best) : null };
@@ -258,7 +253,12 @@
   function isBetter(a, b) {
     if (!a) return false;
     if (!b) return true;
-    if (a.mode === 'targets' || a.mode === 'rush') {
+    if (a.mode === 'rush') {
+      // the longer time survived wins; the same time goes to the better accuracy
+      if (a.survived !== b.survived) return a.survived > b.survived;
+      return (a.accuracy || 0) > (b.accuracy || 0);
+    }
+    if (a.mode === 'targets') {
       // the higher score wins; the same score goes to the better accuracy
       if (a.score !== b.score) return a.score > b.score;
       return (a.accuracy || 0) > (b.accuracy || 0);
@@ -281,7 +281,7 @@
     const key = bestKey(r);
     const newBest = isBetter(r, s.best[key]);
     if (newBest) s.best[key] = r;
-    // Endless and Switch also keep the longest time survived, and the 10:00 badge
+    // every mode keeps the longest time survived, and the 10:00 badge
     let newBestTime = false;
     let badge = false;
     if (r.mode === 'rush' && RUSH_ENDLESS.includes(r.game) && r.survived > 0) {
@@ -447,6 +447,51 @@
     return next;
   }
 
+  /**
+   * A Neon Rush stage (canvas + message layer) wired to the saved bests. The Range page
+   * uses one; Live match uses another (opts.compact: no long help text or slider).
+   */
+  function makeRush(extra) {
+    const { h } = UI();
+    const canvas = h('canvas', { class: 'rx-canvas', tabindex: '-1', 'aria-label': 'Neon Rush' });
+    const msg = h('div', { class: 'rx-arena-msg' });
+    const arena = h('div', { class: 'rx-arena rush-arena' }, canvas, msg);
+    let api = null;
+    if (window.ScoutRush) {
+      api = window.ScoutRush.mount(
+        Object.assign(
+          {
+            canvas,
+            msg,
+            arena,
+            h,
+            scoring: Scoring,
+            game: store.game,
+            getSens: () => store.sens,
+            setSens: (v) => {
+              store.sens = v;
+              save();
+            },
+            getBests: (gm) => ({ time: store.times[gm] || 0, badge: store.badges.includes('10min') }),
+            onPrefs: (p) => {
+              store.game = p.game;
+              save();
+            },
+            onResult: (sum) => {
+              const res = addResult(store, { mode: 'rush', at: Date.now(), ...sum });
+              store = keepPrefs(res.store);
+              save();
+              paintSide();
+              return res;
+            },
+          },
+          extra || {}
+        )
+      );
+    }
+    return { arena, api };
+  }
+
   // ---------- building the page ----------
   function build() {
     const { h } = UI();
@@ -494,41 +539,9 @@
     );
 
     // The range: one canvas and a message layer on top of it (the game is rush.js).
-    $.canvas = h('canvas', { class: 'rx-canvas', tabindex: '-1', 'aria-label': 'Neon Rush' });
-    $.arenaMsg = h('div', { class: 'rx-arena-msg' });
-    $.arena = h('div', { class: 'rx-arena rush-arena' }, $.canvas, $.arenaMsg);
-    if (window.ScoutRush) {
-      rush = window.ScoutRush.mount({
-        canvas: $.canvas,
-        msg: $.arenaMsg,
-        arena: $.arena,
-        h,
-        scoring: Scoring,
-        game: store.game,
-        seconds: store.seconds,
-        getSens: () => store.sens,
-        setSens: (v) => {
-          store.sens = v;
-          save();
-        },
-        getBests: (gm) => {
-          const b = store.best['rush:' + gm];
-          return { score: b ? b.score : 0, time: store.times[gm] || 0, badge: RUSH_ENDLESS.includes(gm) && store.badges.includes('10min') };
-        },
-        onPrefs: (p) => {
-          store.game = p.game;
-          store.seconds = p.seconds;
-          save();
-        },
-        onResult: (sum) => {
-          const res = addResult(store, { mode: 'rush', at: Date.now(), ...sum });
-          store = keepPrefs(res.store);
-          save();
-          paintSide();
-          return res;
-        },
-      });
-    }
+    const made = makeRush();
+    $.arena = made.arena;
+    rush = made.api;
 
     $.intro = h('p', { class: 'note rx-intro' });
     $.bestBox = h('div', { class: 'rx-best' });
@@ -573,7 +586,7 @@
     $.intro.textContent =
       mode === 'reaction'
         ? `The box is white. When it turns green, click it or press Space as fast as you can. ${TRIES} tries; clicking too soon doesn't count.`
-        : 'Neon Rush: survive the tunnel in Endless (spikes from 1:00, 10:00 is a major achievement), chain fast kills in Switch, or play a short Flick, Track or Micro round. Hold to fire (infinite ammo); every 5 pops in a row raise your multiplier, and a full hype meter starts a frenzy. Your mouse is captured while you play; Esc frees it, R restarts.';
+        : 'Neon Rush: every mode is endless, and how long you last is what counts. Pop the shapes before they reach you; each kill heals a little and Noodle dances. 10:00 is a major achievement. Hold to fire (infinite ammo). Your mouse is captured while you play; Esc frees it, R restarts.';
     $.pad.hidden = mode !== 'reaction';
     $.arena.hidden = mode !== 'targets';
     paintPad();
@@ -625,14 +638,13 @@
     if (rush) rush.paint();
   }
 
-  const RUSH_NAMES = { endless: 'Endless', switch: 'Switch', flick: 'Flick', track: 'Track', micro: 'Micro' };
+  const RUSH_NAMES = { endless: 'Endless', switch: 'Switch', track: 'Track', micro: 'Micro' };
   const fmtClock = (ms) => {
     const s = Math.max(0, Math.floor((ms || 0) / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   };
   function fmtRush(r) {
-    if (RUSH_ENDLESS.includes(r.game)) return `survived ${fmtClock(r.survived)} · ${r.pops} ${r.game === 'switch' ? 'kills' : 'popped'} · best combo ${r.bestCombo}`;
-    return `${r.pops} popped · best combo ${r.bestCombo} · ${fmtRate(r.accuracy)} accuracy · ${r.seconds} s`;
+    return `${r.pops} kills · best streak ${r.bestCombo} · ${fmtRate(r.accuracy)} accuracy`;
   }
   function fmtRun(r) {
     return `${fmtRate(r.accuracy)} accuracy · ${fmtRate(r.hsRate)} headshots · ${r.perKill == null ? '–' : (r.perKill / 1000).toFixed(2) + ' s'} per kill · ${r.seconds} s`;
@@ -653,14 +665,13 @@
       ),
       ...RUSH_GAMES.map((gm) => {
         const b = store.best['rush:' + gm];
-        const endless = RUSH_ENDLESS.includes(gm);
-        const time = endless ? store.times[gm] : 0;
+        const time = store.times[gm] || 0;
         return h(
           'div',
           { class: 'rx-stat rx-stat-' + gm + (mode === 'targets' ? ' rx-stat-on' : '') },
           h('span', { class: 'stat-label', text: `Neon Rush · ${RUSH_NAMES[gm]}` }),
-          h('strong', { class: 'rx-stat-value', text: endless ? (time ? fmtClock(time) : '–') : b ? String(b.score) : '–' }),
-          h('span', { class: 'rx-stat-sub muted', text: endless ? (b ? `Best time · best score ${b.score}${store.badges.includes('10min') ? ' · ★ 10:00 club' : ''}` : 'No result yet') : b ? fmtRush(b) : 'No result yet' })
+          h('strong', { class: 'rx-stat-value', text: time ? fmtClock(time) : '–' }),
+          h('span', { class: 'rx-stat-sub muted', text: time ? `Best time${b ? ' · ' + fmtRush(b) : ''}${store.badges.includes('10min') ? ' · ★ 10:00 club' : ''}` : 'No result yet' })
         );
       })
     );
@@ -673,7 +684,7 @@
             'div',
             { class: 'rx-row' },
             h('span', { class: 'rx-row-mode rx-mode-' + (r.mode === 'rush' ? r.game : r.mode), text: r.mode === 'reaction' ? 'Reaction' : r.mode === 'rush' ? RUSH_NAMES[r.game] : 'Range (old)' }),
-            h('strong', { class: 'rx-row-value', text: r.mode === 'reaction' ? fmtMs(r.average) : String(r.score) }),
+            h('strong', { class: 'rx-row-value', text: r.mode === 'reaction' ? fmtMs(r.average) : r.mode === 'rush' ? fmtClock(r.survived) : String(r.score) }),
             h('span', { class: 'rx-row-sub muted', text: r.mode === 'reaction' ? `best ${fmtMs(r.best)}` : r.mode === 'rush' ? fmtRush(r) : `${r.kills} down · ${fmtRun(r)}` }),
             h('span', { class: 'rx-row-when muted', text: r.at ? ago(r.at) : '' })
           )
@@ -716,5 +727,5 @@
   }
 
   resetRounds();
-  window.ScoutReaction = { view, Scoring };
+  window.ScoutReaction = { view, Scoring, makeRush };
 })();

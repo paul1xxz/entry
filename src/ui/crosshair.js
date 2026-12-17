@@ -141,7 +141,7 @@
     const warnings = [];
     const unknown = [];
     xh.version = tokens[0];
-    if (xh.version !== '0') warnings.push(`This code says it is format ${xh.version}; Scoutboard knows format 0, so some parts may look different.`);
+    if (xh.version !== '0') warnings.push(`This code says it is format ${xh.version}; Entry knows format 0, so some parts may look different.`);
     let section = null; // null = general keys before any section
     let i = 1;
     while (i < tokens.length) {

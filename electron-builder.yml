@@ -1,5 +1,5 @@
-appId: app.scoutboard.desktop
-productName: Scoutboard
+appId: app.entry.desktop
+productName: Entry
 copyright: Unofficial app. Not endorsed by Riot Games.
 directories:
   output: dist
@@ -14,4 +14,4 @@ win:
   signExecutable: false
   icon: build/icon.ico
 portable:
-  artifactName: Scoutboard.exe
+  artifactName: Entry.exe

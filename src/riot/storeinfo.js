@@ -86,29 +86,22 @@ function ownedSkins(ent) {
 }
 
 /**
- * Account worth, an estimate: { vp, skins, fromStore, fromTier, unpriced }. Each owned skin
- * counts at its store price when known, else the usual price of its tier (tierOf(id) → tier
- * uuid), else not at all (free and battle pass skins have no price).
+ * Account worth, an estimate: { vp, skins, fromStore, unpriced }. Each owned skin counts at
+ * its store price; a skin that isn't sold in the store (battle pass, agent contract, free,
+ * event) counts as 0.
  */
-function accountWorth(owned, prices, tierOf) {
+function accountWorth(owned, prices) {
   let vp = 0;
   let fromStore = 0;
-  let fromTier = 0;
   let unpriced = 0;
   for (const id of owned || []) {
     const p = prices && prices.get(lower(id));
     if (p) {
       vp += p;
       fromStore++;
-      continue;
-    }
-    const t = tierOf ? TIER_PRICE[lower(tierOf(lower(id)))] : null;
-    if (t) {
-      vp += t;
-      fromTier++;
     } else unpriced++;
   }
-  return { vp, skins: (owned || []).length, fromStore, fromTier, unpriced };
+  return { vp, skins: (owned || []).length, fromStore, unpriced };
 }
 
 module.exports = { CURRENCY, ITEM_TYPE, TIER_PRICE, parseWallet, parseAccessoryStore, offerPrices, ownedSkins, accountWorth };

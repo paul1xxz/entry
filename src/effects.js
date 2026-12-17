@@ -2,8 +2,8 @@
 // What the main process does when a new snapshot arrives, decided without
 // touching Electron so it can be tested on its own.
 //
-// One effect exists, and it only brings the Scoutboard window to the front:
-//   tabIn - a match was found (live.matchKey) and the "bring Scoutboard to the
+// One effect exists, and it only brings the Entry window to the front:
+//   tabIn - a match was found (live.matchKey) and the "bring Entry to the
 //           front when a match is found" setting is on, once per match.
 // No system notifications. (The suspicious-account popup moved to vault/suspect-alert.)
 

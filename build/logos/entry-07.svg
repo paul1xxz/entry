@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Entry: Entry Point</title>
+<circle cx="128" cy="128" r="76" fill="none" stroke="#c2185b" stroke-width="12"/>
+<g stroke="#c2185b" stroke-width="12" stroke-linecap="round"><line x1="128" y1="28" x2="128" y2="60"/><line x1="128" y1="196" x2="128" y2="228"/><line x1="28" y1="128" x2="60" y2="128"/><line x1="196" y1="128" x2="228" y2="128"/></g>
+<path d="M60 196 L170 86" stroke="#e83e8c" stroke-width="20" stroke-linecap="round"/>
+<path d="M136 80 H176 V120" fill="none" stroke="#e83e8c" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Entry: Impact</title>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6fae"/><stop offset=".5" stop-color="#e83e8c"/><stop offset="1" stop-color="#c2185b"/></linearGradient></defs>
+<rect x="8" y="8" width="240" height="240" rx="56" fill="url(#g)"/>
+<path d="M128 34 L146 92 L206 70 L170 120 L222 150 L160 156 L170 218 L128 176 L86 218 L96 156 L34 150 L86 120 L50 70 L110 92 Z" fill="#ffffff" opacity=".3"/>
+<path d="M90 128 H154" stroke="#ffffff" stroke-width="22" stroke-linecap="round"/>
+<path d="M136 100 L168 128 L136 156" fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

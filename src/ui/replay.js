@@ -146,11 +146,11 @@
     const page = more ? S.recentPage + 1 : 0;
     const [saved, recent] = await Promise.all([more ? null : call('replaysList'), call('matches', page)]);
     if (saved) {
-      S.saved = saved.ok ? saved.items || [] : S.saved || [];
+      S.saved = (saved.ok ? saved.items || [] : S.saved || []).filter((e) => !isDM(e));
       S.savedError = saved.ok ? null : msg(saved, 'Saved replays could not be read.');
     }
     if (recent.ok) {
-      const items = Array.isArray(recent.items) ? recent.items : [];
+      const items = (Array.isArray(recent.items) ? recent.items : []).filter((m) => !isDM(m));
       S.recent = more ? (S.recent || []).concat(items) : items;
       S.recentPage = page;
       S.recentMore = !!recent.hasMore;
@@ -162,6 +162,9 @@
     S.loadingHome = false;
     drawHome();
   }
+
+  // No deathmatch in Replays: those games have no rounds to replay.
+  const isDM = (m) => !!m && (R() && typeof R().isDeathmatch === 'function' ? R().isDeathmatch(m.mode, m.queue) : /deathmatch/i.test(String(m.mode || '')));
 
   const resultWord = { win: 'Win', loss: 'Loss', draw: 'Draw' };
   const scoreText = (s) => (s ? `${s.us}–${s.them}` : '');
@@ -288,7 +291,7 @@
   async function start(doc) {
     // doc: { id|null, matchId, name, source, edits }
     const [okCore] = await Promise.all([loadCore(), loadCatalog()]);
-    if (!okCore) return 'The replay player did not load. Restart Scoutboard to try again.';
+    if (!okCore) return 'The replay player did not load. Restart Entry to try again.';
     const map = mapFor(doc.source);
     const replay = R().buildReplay(doc.source, map);
     if (!replay) return 'This match has nothing to replay.';
@@ -817,7 +820,7 @@
         doc = null;
       }
       if (!doc || doc.format !== 'scoutreplay' || !doc.source) {
-        S.notice = 'That file is not a Scoutboard replay (.scoutreplay).';
+        S.notice = 'That file is not an Entry replay (.scoutreplay).';
         return drawHome();
       }
       const r = await call('replayImport', { name: doc.name, source: doc.source, edits: doc.edits });

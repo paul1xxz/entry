@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Entry: Dart</title>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6fae"/><stop offset=".5" stop-color="#e83e8c"/><stop offset="1" stop-color="#c2185b"/></linearGradient></defs>
+<rect x="8" y="8" width="240" height="240" rx="56" fill="url(#g)"/>
+<path d="M200 56 L118 168 L88 138 Z" fill="#ffffff"/>
+<path d="M118 168 L88 138 L60 196 Z" fill="#ffffff" opacity=".55"/>
+<g stroke="#ffffff" stroke-width="9" stroke-linecap="round" opacity=".6"><line x1="44" y1="150" x2="70" y2="124"/><line x1="104" y1="210" x2="130" y2="184"/></g>
+</svg>

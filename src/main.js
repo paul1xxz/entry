@@ -265,7 +265,7 @@ const DISCORD_STATUSES = ['off', 'connecting', 'connected', 'no-discord', 'bad-i
 // Test runs never talk to a real Discord: the status is made up (SCOUTBOARD_FIXTURE_DISCORD, default connected).
 const FIXTURE_DISCORD = DISCORD_STATUSES.includes(process.env.SCOUTBOARD_FIXTURE_DISCORD) ? process.env.SCOUTBOARD_FIXTURE_DISCORD : 'connected';
 
-/** The ID built into Scoutboard (package.json scoutboard.discordAppId), or ''. */
+/** The ID built into Entry (package.json scoutboard.discordAppId), or ''. */
 function builtInDiscordId() {
   if (FIXTURES) return process.env.SCOUTBOARD_FIXTURE_DISCORD_BUILTIN === '1' ? '100000000000000000' : '';
   return discordIdFromPackage(pkgInfo);
@@ -561,7 +561,7 @@ function withServer(match) {
 // Started by Windows with "Start minimised" on: the window opens minimised to the taskbar.
 const START_MINIMIZED = process.argv.includes('--minimized');
 
-/** Tell Windows whether to start Scoutboard at sign-in. Development runs never register. */
+/** Tell Windows whether to start Entry at sign-in. Development runs never register. */
 function applyLoginItem() {
   const item = loginItemFor(settings.getStartup(), {
     packaged: app.isPackaged,
@@ -816,8 +816,8 @@ function applyTabs() {
 
 
 // ---------- Close to tray ----------
-// With "Close to tray" on (the default), the window's X hides Scoutboard to the system tray.
-// The tray menu has Show Scoutboard and Quit; clicking the icon shows the window. While hidden,
+// With "Close to tray" on (the default), the window's X hides Entry to the system tray.
+// The tray menu has Show Entry and Quit; clicking the icon shows the window. While hidden,
 // nothing is sent to the window (so it has nothing to redraw); Game mode rules still apply.
 let tray = null;
 let quitting = false;
@@ -870,10 +870,10 @@ function ensureTray() {
   if (tray) return true;
   try {
     tray = new Tray(trayIcon());
-    tray.setToolTip('Scoutboard');
+    tray.setToolTip('Entry');
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: 'Show Scoutboard', click: () => showWindow() },
+        { label: 'Show Entry', click: () => showWindow() },
         { type: 'separator' },
         { label: 'Quit', click: () => quitApp() },
       ])
@@ -928,7 +928,7 @@ function createWindow({ minimized = false } = {}) {
     // The same colour as the page, so there is no white flash in the dark theme.
     backgroundColor: BG[theme],
     autoHideMenuBar: true,
-    title: 'Scoutboard',
+    title: 'Entry',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -994,10 +994,21 @@ function createWindow({ minimized = false } = {}) {
   });
 }
 
+// Scoutboard is now Entry: bring the old app folder's data across once (before anything
+// writes to the new folder). Test runs with fixtures have their own folder and skip this.
+if (!FIXTURES) {
+  try {
+    const { migrateUserData } = require('./migrate');
+    migrateUserData({ from: path.join(app.getPath('appData'), 'Scoutboard'), to: app.getPath('userData') });
+  } catch {
+    /* the app still starts; settings just begin fresh */
+  }
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  // Opening Scoutboard again shows the running one (also when it is hidden in the tray).
+  // Opening Entry again shows the running one (also when it is hidden in the tray).
   app.on('second-instance', () => showWindow());
   app.on('before-quit', () => {
     quitting = true;
@@ -1092,7 +1103,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     // Store: what your skins are worth (an estimate; read on request, kept 10 minutes in the Service).
     ipcMain.handle('store:worth', async () => {
-      if (FIXTURES) return { ok: true, worth: { vp: 48375, skins: 31, fromStore: 27, fromTier: 3, unpriced: 1, at: Date.now() } };
+      if (FIXTURES) return { ok: true, worth: { vp: 44875, skins: 31, fromStore: 27, unpriced: 4, at: Date.now() } };
       if (!tabOn('store')) return { ok: false, code: 'TAB_OFF', message: 'The Store tab is turned off in Settings.' };
       if (gameHeld) return { ok: false, code: 'GAME_MODE', message: 'Paused while you play (Game mode). It loads after the match.' };
       try {
@@ -1223,7 +1234,7 @@ if (!app.requestSingleInstanceLock()) {
       region: settings.getRegion(),
       theme: settings.getTheme(),
       themeResolved: themeResolved(),
-      // discord.appId is your own ID ('' = the one built into Scoutboard, if there is one).
+      // discord.appId is your own ID ('' = the one built into Entry, if there is one).
       discord: settings.getDiscord(),
       discordStatus: discord.status,
       discordBuiltIn: !!builtInDiscordId(),
@@ -1253,7 +1264,7 @@ if (!app.requestSingleInstanceLock()) {
       applyTray();
       return settingsView();
     });
-    // Bring Scoutboard to the front when a match is found (off unless switched on).
+    // Bring Entry to the front when a match is found (off unless switched on).
     ipcMain.handle('settings:tabIn', (_e, on) => {
       if (typeof on === 'boolean') settings.setTabIn(on);
       return settingsView();
@@ -1674,7 +1685,7 @@ if (!app.requestSingleInstanceLock()) {
     const unknownAccount = {
       ok: false,
       code: 'UNKNOWN_ACCOUNT',
-      message: 'Sign in to this account once with Scoutboard open, and its matches show here.',
+      message: 'Sign in to this account once with Entry open, and its matches show here.',
     };
     /** The account ID to read with (main process only), or null. */
     const historyIdFor = (id) => (accounts ? accounts.matchIdFor(id) : null);
@@ -1779,7 +1790,7 @@ if (!app.requestSingleInstanceLock()) {
     const friendError = (err) => {
       const code = (err && err.code) || 'ERROR';
       if (['NO_CLIENT', 'NO_GAME', 'NOT_SIGNED_IN', 'NO_REGION', 'NO_LOCKFILE'].includes(code)) return notConnected;
-      return { ok: false, code: 'ERROR', message: 'Could not read your friends list. Scoutboard tries again in a moment.' };
+      return { ok: false, code: 'ERROR', message: 'Could not read your friends list. Entry tries again in a moment.' };
     };
     readFriendsImpl = async () => {
       if (!tabOn('friends')) return friendsOff;

@@ -25,7 +25,7 @@ function feedbackUrl({ text, title, version } = {}) {
   const firstLine = body0.split('\n')[0];
   const t = clean(title, MAX_TITLE) || clean('Feedback: ' + firstLine, MAX_TITLE);
   const v = typeof version === 'string' && /^\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?$/.test(version) ? version : null;
-  const body = body0 + (v ? `\n\n---\nScoutboard ${v}` : '');
+  const body = body0 + (v ? `\n\n---\nEntry ${v}` : '');
   const url = `https://github.com/${REPO}/issues/new?` + new URLSearchParams({ title: t, body }).toString();
   // Only ever this one page on github.com.
   const u = new URL(url);

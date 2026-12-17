@@ -1,0 +1,36 @@
+/* Duo minigames (vault). Theme tokens only, so the dark theme follows. */
+.mg { padding: 22px 28px 40px; max-width: 1060px; }
+.mg-head h2 { margin-right: auto; }
+.mg-sub { margin: 10px 0 14px; }
+.mg-banner { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--t-violet-soft); color: var(--t-violet-ink); font-size: 13px; margin-bottom: 8px; }
+.mg-banner .muted { color: var(--text-2); }
+.mg-group { margin: 22px 0 10px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.mg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; }
+.mg-card { display: flex; flex-direction: column; gap: 0; padding: 0; border: 0; border-radius: var(--radius); background: var(--surface-2); text-align: left; cursor: pointer; overflow: hidden; transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.mg-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 2px var(--accent-line); }
+.mg-thumb { width: 100%; aspect-ratio: 16 / 9; display: block; background: var(--surface); }
+.mg-meta { padding: 9px 12px 12px; }
+.mg-name { font-weight: 650; font-size: 14px; }
+.mg-blurb { color: var(--muted); font-size: 12px; line-height: 1.35; margin-top: 2px; min-height: 32px; }
+.mg-tags { margin-top: 6px; }
+.mg-tag { display: inline-block; padding: 1px 8px; border-radius: var(--pill); font-size: 11px; font-weight: 600; }
+.mg-tag.rt { background: var(--t-cyan-soft); color: var(--t-cyan-ink); }
+.mg-tag.tb { background: var(--t-amber-soft); color: var(--t-amber-ink); }
+.mg-top { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.mg-title { font-size: 20px; }
+.mg-score { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.mg-chip { display: inline-flex; gap: 8px; align-items: center; padding: 4px 12px; border-radius: var(--pill); font-size: 13px; }
+.mg-chip b { font-size: 16px; font-weight: 800; }
+.mg-chip.p0 { background: var(--accent-soft); color: var(--accent-strong); }
+.mg-chip.p1 { background: var(--t-cyan-soft); color: var(--t-cyan-ink); }
+.mg-clock { min-width: 74px; text-align: center; font-weight: 700; color: var(--text-2); font-size: 13px; }
+.mg-stage { position: relative; border-radius: 20px; overflow: hidden; background: var(--surface); }
+.mg-canvas { display: block; outline: none; }
+.mg-over { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); }
+.mg-over[hidden] { display: none; }
+.mg-over-box { background: var(--surface); border-radius: var(--radius); padding: 22px 30px; text-align: center; min-width: 260px; }
+.mg-over-title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+.mg-over-title.p0 { color: var(--accent-strong); }
+.mg-over-title.p1 { color: var(--t-cyan-ink); }
+.mg-over-row { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
+.mg-controls { margin-top: 10px; font-size: 12.5px; }

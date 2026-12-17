@@ -8,7 +8,7 @@
   // Passwords never come to this page in lists: an account only says
   // `hasPassword`. Copying happens in the main process (which clears the
   // clipboard again after 30 seconds), and the eye button asks for the password
-  // once and hides it again after 10 seconds. Scoutboard never signs in for you.
+  // once and hides it again after 10 seconds. Entry never signs in for you.
   // The account you're signed in to is filled in by the app itself; others are
   // typed in by hand.
   // Helpers come from window.ScoutUI (set by app.js, which loads after this
@@ -32,8 +32,8 @@
   const PASSWORD_MAX = 128;
   const REVEAL_MS = 10 * 1000;
   const DAY = 24 * 60 * 60 * 1000;
-  const UNKNOWN_ACCOUNT = 'Sign in to this account once with Scoutboard open, and its matches show here.';
-  const NOT_LOADED = 'The account list did not load. Restart Scoutboard to try again.';
+  const UNKNOWN_ACCOUNT = 'Sign in to this account once with Entry open, and its matches show here.';
+  const NOT_LOADED = 'The account list did not load. Restart Entry to try again.';
 
   // ---------- state ----------
   const S = {
@@ -58,7 +58,7 @@
 
   // A friendly sentence for every failure the main process can answer with.
   const MESSAGES = {
-    NO_ENCRYPTION: 'Windows can’t encrypt passwords on this PC, so Scoutboard won’t keep one. Leave the password empty to save the rest.',
+    NO_ENCRYPTION: 'Windows can’t encrypt passwords on this PC, so Entry won’t keep one. Leave the password empty to save the rest.',
     NO_PASSWORD: 'No password is saved for this account. Use Edit to add one.',
     NO_USERNAME: 'No username is saved for this account. Use Edit to add one.',
     NOT_FOUND: 'That account is no longer saved.',
@@ -207,7 +207,7 @@
   // ---------- add / edit form ----------
   /**
    * A form for a new account (no argument) or for changing one. For an account
-   * Scoutboard filled in itself only the note can be changed.
+   * Entry filled in itself only the note can be changed.
    */
   function makeForm(acc) {
     const { h, tierInfo } = UI();
@@ -305,7 +305,7 @@
       });
       kids.push(h('label', { class: 'acl-check' }, f.clearPw, 'Remove the saved password'));
     }
-    kids.push(h('p', { class: 'note', text: 'Passwords are encrypted with your Windows account and never leave this PC. Scoutboard never signs in for you.' }));
+    kids.push(h('p', { class: 'note', text: 'Passwords are encrypted with your Windows account and never leave this PC. Entry never signs in for you.' }));
 
     const counter = h('span', { class: 'ac-count', 'aria-hidden': 'true' });
     f.note = h('textarea', {
@@ -532,7 +532,7 @@
       const at = list.findIndex((x) => x.id === a.id);
       if (at >= 0) list.splice(at, 1);
       if (S.editId === a.id) closeEdit();
-      say('ok', a.auto ? `Removed ${riotId(a)}. Scoutboard won't add it again by itself; add it by hand if you want it back.` : `Removed ${riotId(a)}.`);
+      say('ok', a.auto ? `Removed ${riotId(a)}. Entry won't add it again by itself; add it by hand if you want it back.` : `Removed ${riotId(a)}.`);
       refresh();
       const after = list[Math.min(at, list.length - 1)];
       focusKey(after ? `${after.id}:copy` : 'add-open');
@@ -577,7 +577,7 @@
     if (r && r.ok) {
       btn.textContent = 'Copied';
       btn.classList.add('acl-done');
-      say('ok', `Copied the ${field} of ${riotId(a)}. Scoutboard clears the clipboard again after 30 seconds.`);
+      say('ok', `Copied the ${field} of ${riotId(a)}. Entry clears the clipboard again after 30 seconds.`);
     } else {
       say('bad', r && r.code === 'MISSING' ? NOT_LOADED : failText(r, `Could not copy the ${field}. Try again.`, true));
     }
@@ -659,7 +659,7 @@
       return h('div', { class: 'acl-line' }, kids);
     }
     if (a.staySignedIn === false) return h('div', { class: 'acl-line', title: 'The Riot Client asks for your password the next time you open it.' }, k, h('span', { class: 'acl-off', text: 'off' }));
-    return h('div', { class: 'acl-line', title: 'Known once this account has been signed in on this PC while Scoutboard was open.' }, k, h('span', { class: 'acl-off', text: 'unknown' }));
+    return h('div', { class: 'acl-line', title: 'Known once this account has been signed in on this PC while Entry was open.' }, k, h('span', { class: 'acl-off', text: 'unknown' }));
   }
 
   function loginLines(a) {
@@ -845,7 +845,7 @@
       'div',
       { class: 'ac-root' },
       h('div', { class: 'section-head' }, h('h2', { text: 'Accounts' }), $.count, $.addBtn),
-      h('p', { class: 'note ac-promise', text: 'Passwords are encrypted with your Windows account and never leave this PC. Scoutboard never signs in for you. Click an account to see its match history.' }),
+      h('p', { class: 'note ac-promise', text: 'Passwords are encrypted with your Windows account and never leave this PC. Entry never signs in for you. Click an account to see its match history.' }),
       $.addBox,
       $.notice,
       $.list

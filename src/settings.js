@@ -1,6 +1,6 @@
 'use strict';
 // Small settings file in the app's own folder. Nothing secret is kept here:
-// Scoutboard uses no API keys (an old saved key is removed on start).
+// Entry uses no API keys (an old saved key is removed on start).
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 
@@ -36,7 +36,7 @@ function validAppId(id) {
 /**
  * The Discord Application ID to use: your own, if you typed one (a typed ID that
  * doesn't look right gives '', never a silent switch to another app); otherwise
- * the one built into Scoutboard (package.json scoutboard.discordAppId); else ''.
+ * the one built into Entry (package.json scoutboard.discordAppId); else ''.
  */
 function discordAppIdFor(d, builtIn) {
   const own = d && typeof d === 'object' ? cleanAppId(d.appId) : '';
@@ -45,7 +45,7 @@ function discordAppIdFor(d, builtIn) {
   return validAppId(base) ? base : '';
 }
 
-/** The Discord Application ID built into Scoutboard (package.json scoutboard.discordAppId), or ''. */
+/** The Discord Application ID built into Entry (package.json scoutboard.discordAppId), or ''. */
 function discordIdFromPackage(pkg) {
   const sb = pkg && typeof pkg === 'object' ? pkg.scoutboard : null;
   const id = sb && typeof sb === 'object' ? cleanAppId(sb.discordAppId) : '';
@@ -73,7 +73,7 @@ function splitRiotId(text) {
   return id ? { name: id.slice(0, id.lastIndexOf('#')), tag: id.slice(id.lastIndexOf('#') + 1) } : null;
 }
 
-/** The only page Scoutboard opens for a player: their tracker.gg profile. null when there is no Name#TAG. */
+/** The only page Entry opens for a player: their tracker.gg profile. null when there is no Name#TAG. */
 function trackerUrl(name, tag) {
   const id = riotIdText(name, tag);
   return id ? `https://tracker.gg/valorant/profile/riot/${encodeURIComponent(id)}/overview` : null;
@@ -292,7 +292,7 @@ class Settings {
     return this.getAlerts();
   }
 
-  /** Bring Scoutboard to the front when a match is found. Off unless you turn it on. */
+  /** Bring Entry to the front when a match is found. Off unless you turn it on. */
   getTabIn() {
     return this.data.tabInOnMatch === true;
   }
@@ -355,7 +355,7 @@ class Settings {
 
   /**
    * Discord status: { enabled (off unless turned on), appId (your own Application
-   * ID; '' = use the one built into Scoutboard), showRank, showMatch }.
+   * ID; '' = use the one built into Entry), showRank, showMatch }.
    */
   getDiscord() {
     const d = this.data.discord && typeof this.data.discord === 'object' ? this.data.discord : {};
@@ -424,7 +424,7 @@ class Settings {
     return this.getStartup();
   }
 
-  /** Look for a new version on GitHub when Scoutboard opens. Off unless turned on. */
+  /** Look for a new version on GitHub when Entry opens. Off unless turned on. */
   getCheckUpdates() {
     return this.data.checkUpdates === true;
   }
@@ -474,7 +474,7 @@ class Settings {
     return this.getSeenVersion();
   }
 
-  /** Close to tray (on by default): the window's X hides Scoutboard to the system tray instead of quitting. */
+  /** Close to tray (on by default): the window's X hides Entry to the system tray instead of quitting. */
   getCloseToTray() {
     return this.data.closeToTray !== false;
   }

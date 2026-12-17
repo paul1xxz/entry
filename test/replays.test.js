@@ -201,6 +201,34 @@ try {
     assert.deepEqual(store.list().items.map((x) => x.id), [b, a]);
     assert.throws(() => new Replays({}));
   });
+
+  test('no deathmatch in Replays: not saved, not imported, not listed', () => {
+    const core = require('../src/riot/replay');
+    assert.equal(core.isDeathmatch('Deathmatch', ''), true);
+    assert.equal(core.isDeathmatch('Team Deathmatch', ''), true);
+    assert.equal(core.isDeathmatch('', 'hurm'), true);
+    assert.equal(core.isDeathmatch('Match', 'deathmatch'), true);
+    assert.equal(core.isDeathmatch('Competitive', 'competitive'), false);
+    assert.equal(core.isDeathmatch(null, undefined), false);
+    const { store, dir } = make();
+    const dm = Object.assign({}, fx.source('match-dm'), { mode: 'Deathmatch' });
+    const r = store.save(dm);
+    assert.equal(r.ok, false);
+    assert.equal(r.code, 'DEATHMATCH');
+    const tdm = store.save({ replay: Object.assign({}, fx.source('match-tdm'), { mode: 'Team Deathmatch', matchId: null }), name: 'shared file' });
+    assert.equal(tdm.ok, false, 'an imported file of a deathmatch is refused too');
+    const ok = store.save(fx.source('match-ok'));
+    assert.equal(ok.ok, true);
+    // a deathmatch replay saved by an older version is left out of the list
+    const file = fs.readdirSync(dir).find((f) => f.endsWith('.json') && f.startsWith(ok.id));
+    const doc = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+    doc.id = 'r0123456789ab';
+    doc.source.matchId = 'old-dm';
+    doc.source.mode = 'Deathmatch';
+    fs.writeFileSync(path.join(dir, 'r0123456789ab.json'), JSON.stringify(doc));
+    const fresh = new Replays({ dir, now: () => T0 });
+    assert.deepEqual(fresh.list().items.map((x) => x.id), [ok.id]);
+  });
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
   if (failed) {

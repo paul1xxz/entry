@@ -1,0 +1,2 @@
+/* Standalone preview only: undo the app shell's grid layout. */
+body.mg-preview { display: block; overflow: auto; height: auto; min-height: 100%; }

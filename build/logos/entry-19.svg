@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Entry: Peek</title>
+<path d="M48 40 V216 H120" fill="none" stroke="#c2185b" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M96 40 V168" stroke="#c2185b" stroke-width="22" stroke-linecap="round"/>
+<path d="M120 104 H208" stroke="#e83e8c" stroke-width="22" stroke-linecap="round"/>
+<path d="M176 72 L212 104 L176 136" fill="none" stroke="#e83e8c" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

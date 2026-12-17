@@ -5,7 +5,7 @@
 // Hidden names stay hidden. Match details carry every player's name but no
 // flag saying whether they chose to hide it, so a real name is only passed on
 // for you, for players in your party in that match (the game shows those) and
-// for players Scoutboard itself saw with a visible name in that same match.
+// for players Entry itself saw with a visible name in that same match.
 // Everyone else is shown as their agent. Account IDs and party IDs never leave
 // this file.
 
@@ -196,7 +196,7 @@ function mapName(assets, mapId) {
  * @param {object} raw          match-details response
  * @param {string} selfId       your account ID
  * @param {object} assets       { agent(id), map(url) }
- * @param {Map<string,{name,tag}>} [namesInMatch] players Scoutboard saw with a visible name in this match
+ * @param {Map<string,{name,tag}>} [namesInMatch] players Entry saw with a visible name in this match
  * @param {object} [opts]
  * @param {boolean} [opts.partyNames=true] name selfId's party members (true for your own accounts;
  *   false when selfId is a friend: their party is not yours, so only names you saw yourself count)
@@ -520,7 +520,7 @@ class MatchBrowser {
    * Full scoreboard for one match, seen from your account or opts.accountId.
    * opts.friend: true when opts.accountId is a friend, not one of your
    * accounts: their party's names are not shown (only you, them, and players
-   * Scoutboard saw by name in that match).
+   * Entry saw by name in that match).
    */
   async detail(matchId, opts = {}) {
     const id = String(matchId || '');

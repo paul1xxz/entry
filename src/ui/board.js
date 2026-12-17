@@ -663,7 +663,7 @@
       } catch {
         doc = null;
       }
-      if (!doc || doc.format !== 'scoutboard' || !Array.isArray(doc.steps)) return flash('That file is not a Scoutboard board (.scoutboard).');
+      if (!doc || doc.format !== 'scoutboard' || !Array.isArray(doc.steps)) return flash('That file is not an Entry board (.scoutboard).');
       stopPlay();
       closeTimeline();
       const b = tidyBoard(Object.assign({}, doc, { id: null }));
@@ -1092,7 +1092,7 @@
   // ---------------------------------------------------------------------------
   let started = false;
   function view() {
-    if (!D) return h('div', { class: 'empty' }, h('h2', { text: 'The strategy board is not available' }), h('p', { text: 'The drawing tools did not load. Restart Scoutboard to try again.' }));
+    if (!D) return h('div', { class: 'empty' }, h('h2', { text: 'The strategy board is not available' }), h('p', { text: 'The drawing tools did not load. Restart Entry to try again.' }));
     if (!started) {
       started = true;
       if (!pending) loadDraft();
