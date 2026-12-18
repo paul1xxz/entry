@@ -39,10 +39,15 @@ const test = async (name, fn) => {
 (async () => {
   const mb = new MatchBrowser({ client, assets: null, delayMs: 0 });
 
-  await test('seen from your side, a game you did not play has no teams (why Live match needs its own route)', async () => {
+  await test('a game you did not play (player not identified): still split by team, winners first, no result', async () => {
     const sb = await mb.detail('m2');
-    assert.deepEqual(sb.teams.map((t) => t.key), ['all']);
+    assert.deepEqual(sb.teams.map((t) => [t.key, t.title, t.won]), [
+      ['ally', 'Winning team', true],
+      ['enemy', 'Losing team', false],
+    ]);
     assert.equal(sb.result, null);
+    assert.ok(sb.rounds.length > 0, 'rounds are shown');
+    assert.ok(sb.teams.every((t) => t.players.length > 0));
   });
 
   await test('seen from the Live match player: their team, the other team, rounds, their result', async () => {

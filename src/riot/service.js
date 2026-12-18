@@ -829,6 +829,7 @@ class Service extends EventEmitter {
 
   async describePlayers(list, { pregame }) {
     const c = this.client;
+    this.liveIds = list.map((p) => p.Subject).filter((x) => typeof x === 'string'); // main process only
     // players who hide their name: kept for this session so their name stays hidden on a
     // scoreboard opened from Live match too (main process only)
     if (!this.hiddenIds) this.hiddenIds = new Set();
@@ -917,8 +918,17 @@ class Service extends EventEmitter {
    * The Live match player whose recent games the window shows (main process only):
    * { id, withYou, hidden } or null. See StatsLoader.playerOf.
    */
-  livePlayerFor(matchId, recentIds) {
-    const r = this.stats && typeof this.stats.playerOf === 'function' ? this.stats.playerOf(matchId, recentIds, this.selfId || this.client.puuid) : null;
+  livePlayerFor(matchId, recentIds, raw) {
+    let r = this.stats && typeof this.stats.playerOf === 'function' ? this.stats.playerOf(matchId, recentIds, this.selfId || this.client.puuid) : null;
+    if (!r && raw && Array.isArray(raw.players) && Array.isArray(this.liveIds)) {
+      // Fallback: the one player of this live match (not you) who played that game.
+      const self = String(this.selfId || this.client.puuid || '').toLowerCase();
+      const inGame = new Set(raw.players.map((p) => p && String(p.subject || '').toLowerCase()));
+      const live = this.liveIds.map((x) => x.toLowerCase());
+      const withYou = inGame.has(self);
+      const cands = live.filter((x) => x !== self && inGame.has(x));
+      if (cands.length === 1) r = { id: cands[0], withYou };
+    }
     if (!r) return null;
     return Object.assign(r, { hidden: !!(this.hiddenIds && this.hiddenIds.has(String(r.id).toLowerCase())) });
   }

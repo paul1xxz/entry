@@ -1181,7 +1181,11 @@ if (!app.requestSingleInstanceLock()) {
       if (!validMatchId(id)) return { ok: false, code: 'BAD_INPUT', message: 'Invalid match ID' };
       try {
         if (FIXTURES) return await fixtureMatch(id);
-        const who = typeof service.livePlayerFor === 'function' ? service.livePlayerFor(id, recent) : null;
+        let who = typeof service.livePlayerFor === 'function' ? service.livePlayerFor(id, recent) : null;
+        if (!who && typeof service.livePlayerFor === 'function') {
+          const raw = await browser.details(id).catch(() => null);
+          who = service.livePlayerFor(id, recent, raw);
+        }
         const hideIds = service.hiddenIds instanceof Set ? [...service.hiddenIds] : [];
         if (!who || who.withYou) return { ok: true, match: withServer(await browser.detail(id, { hideIds })) };
         const match = await browser.detail(id, { accountId: who.id, asOther: true, hideIds });

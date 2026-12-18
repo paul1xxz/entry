@@ -2,6 +2,7 @@
 
 ## 1.2.3
 
+- A game opened from a Live match player's recent games is always split into its two teams with rounds (from that player's side when Entry can tell who they are, otherwise Winning team / Losing team), never one long list.
 - Games stay open through agent select by default ("Keep games open in agent select" is on), and they can always be played during a match (the separate switch is gone).
 
 - The update check is now on by default (one request to GitHub releases when Entry opens; turn it off in Settings → Updates).
