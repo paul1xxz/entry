@@ -2,7 +2,7 @@
 
 *Formerly Scoutboard. Named for the player who always goes in first.*
 
-**[Download for Windows](https://github.com/Paul1xxz/entry/releases/latest/download/Entry-Setup.exe)** (installer, updates itself) · [Portable version](https://github.com/Paul1xxz/entry/releases/latest/download/Entry.exe) · [All releases](https://github.com/Paul1xxz/entry/releases) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md)
+**[Download for Windows](https://github.com/Paul1xxz/entry/releases/latest/download/Entry-Setup.exe)** (installer, updates itself) · [Portable version](https://github.com/Paul1xxz/entry/releases/latest/download/Entry.exe) · [All releases](https://github.com/Paul1xxz/entry/releases) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Follow on X](https://x.com/EntryAppli)
 
 A desktop companion for VALORANT on Windows. It reads data from your game; the one thing it can do in the game is the Dodge button (see below). It shows:
 
