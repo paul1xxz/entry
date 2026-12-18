@@ -2,6 +2,7 @@
 
 ## 1.2.2
 
+- Bullet dodge, Lanes and other mouse-steered games no longer move on their own toward a resting pointer; the mouse steers only after you move it, and stops when it leaves the game.
 - Career scoreboards and Replays now fill in every player's name from Riot's name service when the match data leaves it out.
 
 ## 1.2.1
