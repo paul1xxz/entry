@@ -3,6 +3,10 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.2.2',
+    items: ['Career scoreboards and Replays now fill in every player’s name, even when the match data leaves it out.'],
+  },
+  {
     version: '1.2.1',
     items: [
       'Career and Replays now show every player’s name after the match. Names stay hidden in Live match.',
