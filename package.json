@@ -1,7 +1,7 @@
 {
   "name": "scoutboard",
   "productName": "Entry",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Entry: a desktop companion for VALORANT: live match, matches, store, accounts, settings sync, dodge log and more.",
   "main": "src/main.js",
   "private": true,

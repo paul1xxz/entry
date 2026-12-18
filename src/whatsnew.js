@@ -3,6 +3,10 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.3.1',
+    items: ['The Settings button now says “Settings” next to the gear, so it’s easier to find.'],
+  },
+  {
     version: '1.3.0',
     items: [
       'Entry now has an installer, Entry-Setup.exe (no admin needed), and the installed version updates itself: new versions download in the background and install when you restart Entry.',
