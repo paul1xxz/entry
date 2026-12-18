@@ -4,6 +4,7 @@
   else root.ScoutAimRoutinesData = data;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
   // Aim-trainer playlists that VALORANT pros are reported to use. Static data: nothing
   // here goes to the network. The page (aimroutines.js) never shows where an entry came
   // from; that is kept here, in comments, for our own reference only.

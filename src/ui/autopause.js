@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
+  const kn = (s) => (s && typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.known ? window.ScoutI18n.known(s) : s);
+  const loc = () => (typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.locale ? window.ScoutI18n.locale() : undefined);
   // The "Auto-pause" page: pause music and videos playing on this PC when a match
   // starts, through Windows' own media controls. app.js routes the 'autopause' view
   // here (window.ScoutAutoPause.view).
@@ -19,7 +22,7 @@
   const api = window.scoutboard || {};
   const UI = () => window.ScoutUI;
 
-  const NOT_LOADED = 'Auto-pause didn’t load. Restart Entry to try again.';
+  const NOT_LOADED = () => (tr('ap.autoPauseDidntLoad', null, 'Auto-pause didn’t load. Restart Entry to try again.'));
   const MAX_APPS = 40;
   const MAX_SKIP = 60;
 
@@ -47,7 +50,7 @@
       ':where(.ap-last){display:flex;align-items:baseline;gap:10px;font-size:13px}',
       ':where(.ap-apps){display:flex;flex-direction:column;gap:8px}',
       ':where(.ap-sub){display:flex;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}',
-      ':where(.ap-look){margin-left:auto;padding:5px 12px;font-size:12.5px}',
+      ':where(.ap-look){margin-inline-start:auto;padding:5px 12px;font-size:12.5px}',
       ':where(.ap-app-list){display:flex;flex-direction:column;margin:0;padding:0;list-style:none}',
       ':where(.ap-app){display:grid;grid-template-columns:9px minmax(0,1fr) auto auto;align-items:center;gap:14px;padding:10px}',
       ':where(.ap-app + .ap-app){border-top:1px solid var(--line-soft)}',
@@ -85,7 +88,7 @@
     const base = id.split(/[\\/]/).pop().replace(/\.exe$/i, '');
     const store = base.match(/^[^.!]+\.([A-Za-z][A-Za-z0-9]+)_[a-z0-9]+!/); // SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify
     const word = store ? store[1] : base;
-    return word ? word.charAt(0).toUpperCase() + word.slice(1) : 'Unknown app';
+    return word ? word.charAt(0).toUpperCase() + word.slice(1) : tr('ap.unknownApp', null, 'Unknown app');
   }
 
   function clean(r) {
@@ -112,8 +115,8 @@
   }
 
   function failText(r, fallback) {
-    if (r && r.code === 'MISSING') return NOT_LOADED;
-    return sentence(str(r && r.message)) || fallback;
+    if (r && r.code === 'MISSING') return NOT_LOADED();
+    return sentence(kn(str(r && r.message))) || fallback;
   }
 
   async function call(name, ...args) {
@@ -152,8 +155,8 @@
     S.loading = false;
     S.looking = false;
     if (!take(r)) {
-      if (S.data === null) S.error = failText(r, 'Couldn’t read the Auto-pause status. Try again.');
-      else if (again) S.notice = failText(r, 'Couldn’t look for media apps. Try again.');
+      if (S.data === null) S.error = failText(r, tr('ap.couldntReadTheAuto', null, 'Couldn’t read the Auto-pause status. Try again.'));
+      else if (again) S.notice = failText(r, tr('ap.couldntLookForMedia', null, 'Couldn’t look for media apps. Try again.'));
     } else if (again) S.notice = null;
     refresh();
   }
@@ -173,7 +176,7 @@
     S.busy = null;
     if (!take(r)) {
       S.data.settings = before;
-      S.notice = failText(r, 'Couldn’t save that. Try again.');
+      S.notice = failText(r, tr('ap.couldntSaveThatTry', null, 'Couldn’t save that. Try again.'));
     }
     refresh();
   }
@@ -202,7 +205,7 @@
   }
 
   // ---------- pieces ----------
-  const list = (names) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+  const list = (names) => (names.length <= 1 ? names.join('') : tr('ap.and', { v: names.slice(0, -1).join(', '), v2: names[names.length - 1] }, '{v} and {v2}'));
 
   function switchRow(key, title, sub, checked, onchange, disabled) {
     const { h } = UI();
@@ -237,12 +240,12 @@
     return h(
       'div',
       { class: 'ap-when' + (d.settings.enabled ? '' : ' ap-dim') },
-      h('span', { class: 'ap-label', id: 'ap-when-label', text: 'Pause when' }),
+      h('span', { class: 'ap-label', id: 'ap-when-label', text: tr('ap.pauseWhen', null, 'Pause when') }),
       h(
         'div',
         { class: 'ap-when-opts', role: 'radiogroup', 'aria-labelledby': 'ap-when-label' },
-        option('loads', 'The match loads', 'At the start of the first buy phase, so your music plays through agent select.'),
-        option('found', 'A match is found', 'As soon as agent select opens.')
+        option('loads', tr('ap.theMatchLoads', null, 'The match loads'), tr('ap.atTheStartOf', null, 'At the start of the first buy phase, so your music plays through agent select.')),
+        option('found', tr('ap.aMatchIsFound', null, 'A match is found'), tr('ap.asSoonAsAgent', null, 'As soon as agent select opens.'))
       )
     );
   }
@@ -250,8 +253,8 @@
   function appRow(a, d) {
     const { h } = UI();
     const skipped = a.alwaysSkipped || d.settings.skip.includes(a.id);
-    const state = a.missing ? 'Not open right now' : a.playing ? 'Playing now' : 'Open, not playing';
-    const input = h('input', { type: 'checkbox', class: 'switch', role: 'switch', 'data-fk': 'app-' + a.id, disabled: a.alwaysSkipped || !!S.busy, 'aria-label': a.alwaysSkipped ? `${a.name} is always left alone` : `Pause ${a.name}` });
+    const state = a.missing ? tr('ap.notOpenRightNow', null, 'Not open right now') : a.playing ? tr('ap.playingNow', null, 'Playing now') : tr('ap.openNotPlaying', null, 'Open, not playing');
+    const input = h('input', { type: 'checkbox', class: 'switch', role: 'switch', 'data-fk': 'app-' + a.id, disabled: a.alwaysSkipped || !!S.busy, 'aria-label': a.alwaysSkipped ? tr('ap.isAlwaysLeftAlone', { name: a.name }, '{name} is always left alone') : tr('ap.pause', { name: a.name }, 'Pause {name}') });
     input.checked = !skipped;
     input.addEventListener('change', () => setSkipped(a.id, !input.checked));
     return h(
@@ -259,7 +262,7 @@
       { class: 'ap-app' + (a.playing ? ' ap-app-playing' : '') + (skipped ? ' ap-app-skipped' : '') + (a.missing ? ' ap-app-missing' : '') },
       h('span', { class: 'ap-app-dot', 'aria-hidden': 'true' }),
       h('span', { class: 'ap-app-main' }, h('strong', { class: 'ap-app-name', text: a.name }), h('span', { class: 'muted ap-app-state', text: state })),
-      h('span', { class: 'ap-app-rule' + (skipped ? ' muted' : ''), text: a.alwaysSkipped ? 'Always left alone' : skipped ? 'Left alone' : 'Will be paused' }),
+      h('span', { class: 'ap-app-rule' + (skipped ? ' muted' : ''), text: a.alwaysSkipped ? tr('ap.alwaysLeftAlone', null, 'Always left alone') : skipped ? tr('ap.leftAlone', null, 'Left alone') : tr('ap.willBePaused', null, 'Will be paused') }),
       input
     );
   }
@@ -276,14 +279,14 @@
       h(
         'div',
         { class: 'ap-sub' },
-        h('h3', { text: 'Media apps' }),
+        h('h3', { text: tr('ap.mediaApps', null, 'Media apps') }),
         rows.length ? h('span', { class: 'muted', text: String(rows.length) }) : null,
-        h('button', { class: 'btn btn-quiet ap-look', type: 'button', 'data-fk': 'look', disabled: S.loading || !!S.busy, text: S.looking ? 'Looking…' : 'Look again', onclick: () => load(true) })
+        h('button', { class: 'btn btn-quiet ap-look', type: 'button', 'data-fk': 'look', disabled: S.loading || !!S.busy, text: S.looking ? tr('ap.looking', null, 'Looking…') : tr('ap.lookAgain', null, 'Look again'), onclick: () => load(true) })
       ),
       rows.length
-        ? h('ul', { class: 'ap-app-list', 'aria-label': 'Media apps Windows reports' }, rows.map((a) => appRow(a, d)))
-        : h('p', { class: 'muted ap-empty', text: 'Nothing is playing right now. Start some music or a video, then press Look again: it shows here with a switch.' }),
-      h('p', { class: 'muted ap-apps-note', text: hasDiscord ? 'Discord is always left alone, so voice chat is never touched.' : 'Discord is always left alone, so voice chat is never touched. Other apps appear here while they have something to play.' })
+        ? h('ul', { class: 'ap-app-list', 'aria-label': tr('ap.mediaAppsWindowsReports', null, 'Media apps Windows reports') }, rows.map((a) => appRow(a, d)))
+        : h('p', { class: 'muted ap-empty', text: tr('ap.nothingIsPlayingRight', null, 'Nothing is playing right now. Start some music or a video, then press Look again: it shows here with a switch.') }),
+      h('p', { class: 'muted ap-apps-note', text: hasDiscord ? tr('ap.discordIsAlwaysLeft', null, 'Discord is always left alone, so voice chat is never touched.') : tr('ap.discordIsAlwaysLeft2', null, 'Discord is always left alone, so voice chat is never touched. Other apps appear here while they have something to play.') })
     );
   }
 
@@ -291,12 +294,12 @@
     const { h, ago } = UI();
     const l = d.last;
     if (!l) return null;
-    const what = l.paused.length ? `paused ${list(l.paused)}` : 'nothing was playing';
+    const what = l.paused.length ? tr('ap.paused', { paused: list(l.paused) }, 'paused {paused}') : tr('ap.nothingWasPlaying', null, 'nothing was playing');
     return h(
       'p',
       { class: 'ap-last', role: 'status' },
-      h('span', { class: 'ap-label', text: 'Last match' }),
-      h('span', { title: new Date(l.at).toLocaleString(), text: `${what.charAt(0).toUpperCase() + what.slice(1)} · ${ago(l.at)}` + (l.paused.length && l.resumed ? ' · resumed after the match' : '') })
+      h('span', { class: 'ap-label', text: tr('ap.lastMatch', null, 'Last match') }),
+      h('span', { title: new Date(l.at).toLocaleString(loc()), text: `${what.charAt(0).toUpperCase() + what.slice(1)} · ${ago(l.at)}` + (l.paused.length && l.resumed ? tr('ap.resumedAfterTheMatch', null, ' · resumed after the match') : '') })
     );
   }
 
@@ -312,13 +315,13 @@
           h(
             'div',
             { class: 'ap-state ap-state-error', role: 'alert' },
-            h('strong', { text: 'Couldn’t load Auto-pause' }),
+            h('strong', { text: tr('ap.couldntLoadAutoPause', null, 'Couldn’t load Auto-pause') }),
             h('p', { text: S.error }),
             h('button', {
               class: 'btn btn-quiet',
               type: 'button',
               'data-fk': 'retry',
-              text: 'Try again',
+              text: tr('ac.tryAgain', null, 'Try again'),
               onclick: () => {
                 S.error = null;
                 load();
@@ -328,7 +331,7 @@
           ),
         ];
       }
-      return [h('div', { class: 'ap-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: 'Checking…' }))];
+      return [h('div', { class: 'ap-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: tr('ap.checking', null, 'Checking…') }))];
     }
     const d = S.data;
     if (!d.available) {
@@ -336,20 +339,20 @@
         h(
           'div',
           { class: 'ap-unavailable', role: 'status' },
-          h('strong', { class: 'ap-unavailable-title', text: 'Auto-pause can’t be used on this PC' }),
-          h('p', { class: 'ap-reason', text: d.reason || 'It needs Windows’ media controls, which this PC doesn’t offer.' })
+          h('strong', { class: 'ap-unavailable-title', text: tr('ap.autoPauseCantBe', null, 'Auto-pause can’t be used on this PC') }),
+          h('p', { class: 'ap-reason', text: d.reason || tr('ap.itNeedsWindowsMedia', null, 'It needs Windows’ media controls, which this PC doesn’t offer.') })
         ),
       ];
     }
     const s = d.settings;
     return [
-      switchRow('enabled', 'Pause music and videos when a match starts', 'Off unless you switch it on.', s.enabled, (on) => change('enabled', { enabled: on }), !!S.busy),
+      switchRow('enabled', tr('ap.pauseMusicAndVideos', null, 'Pause music and videos when a match starts'), tr('ap.offUnlessYouSwitch', null, 'Off unless you switch it on.'), s.enabled, (on) => change('enabled', { enabled: on }), !!S.busy),
       S.notice ? h('p', { class: 'ap-notice', role: 'alert', text: S.notice }) : null,
       whenChoice(d),
-      switchRow('resume', 'Resume what was paused when the match ends', 'Only what Entry paused itself is started again.', s.resume, (on) => change('resume', { resume: on }), !s.enabled || !!S.busy),
+      switchRow('resume', tr('ap.resumeWhatWasPaused', null, 'Resume what was paused when the match ends'), tr('ap.onlyWhatEntryPaused', null, 'Only what Entry paused itself is started again.'), s.resume, (on) => change('resume', { resume: on }), !s.enabled || !!S.busy),
       lastLine(d),
       appsBlock(d),
-      h('p', { class: 'note ap-how', text: 'Entry uses Windows’ own media controls, the ones behind the volume pop-up, to pause each app. It never presses a media key, and it only reads what is playing and pauses or resumes it.' }),
+      h('p', { class: 'note ap-how', text: tr('ap.entryUsesWindowsOwn', null, 'Entry uses Windows’ own media controls, the ones behind the volume pop-up, to pause each app. It never presses a media key, and it only reads what is playing and pauses or resumes it.') }),
     ];
   }
 
@@ -359,8 +362,8 @@
     root = h(
       'div',
       { class: 'ap-root' },
-      h('div', { class: 'section-head ap-head' }, h('h2', { text: 'Auto-pause' })),
-      h('p', { class: 'note ap-intro', text: 'Spotify, YouTube, Twitch and anything else playing on this PC goes quiet when your match starts, so you hear the game.' }),
+      h('div', { class: 'section-head ap-head' }, h('h2', { text: tr('nav.autopause', null, 'Auto-pause') })),
+      h('p', { class: 'note ap-intro', text: tr('ap.spotifyYoutubeTwitchAnd', null, 'Spotify, YouTube, Twitch and anything else playing on this PC goes quiet when your match starts, so you hear the game.') }),
       body
     );
   }
@@ -393,5 +396,9 @@
     return root;
   }
 
+  // A new language: the page is built again (app.js draws it a tick later).
+  window.addEventListener('scout:lang', () => {
+    root = null;
+  });
   window.ScoutAutoPause = { view };
 })();

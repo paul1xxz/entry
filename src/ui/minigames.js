@@ -94,7 +94,7 @@
       layer.replaceChildren();
       layer.hidden = false;
       const word = kind === 'result' ? tr('lg.again', null, 'Again') : kind === 'pause' ? tr('lg.resume', null, 'Resume') : tr('lg.play', null, 'Play');
-      const go = h('button', { class: 'btn mg-go', type: 'button', text: word + ' · Space', onclick: onGo });
+      const go = h('button', { class: 'btn mg-go', type: 'button', text: word + tr('mg.space', null, ' · Space'), onclick: onGo });
       const box = h('div', { class: 'mg-card mg-card-' + kind });
       if (kind === 'result') {
         // (append() would write "null" for a missing line, so the optional ones are filtered out)
@@ -513,7 +513,7 @@
   function snake(h) {
     return arcade(h, 'snake', {
       title: tr('lg.snake', null, 'Snake'),
-      hint: hint('lg.snakeHint', 'Arrow keys or WASD. Eat, grow, don’t crash. It speeds up as you grow.'),
+      hint: hint('lg.snakeHint', tr('lg.snakeHint', null, 'Arrow keys or WASD. Eat, grow, don’t crash. It speeds up as you grow.')),
       make(W, H) {
         const cell = Math.max(14, Math.floor(Math.min(W / 28, H / 16)));
         return Object.assign(C.snakeNew(Math.floor(W / cell), Math.floor(H / cell)), { acc: 0, queue: [], t: 0 });
@@ -583,7 +583,7 @@
     const lives = (s) => '●'.repeat(Math.max(0, s.lives)) + '○'.repeat(Math.max(0, B.lives - s.lives));
     return arcade(h, 'breaker', {
       title: tr('lg.breaker', null, 'Block breaker'),
-      hint: hint('lg.breakerHint', 'Mouse or ←/→ moves the paddle; Space or click serves. New rows keep coming: don’t let them reach the line.'),
+      hint: hint('lg.breakerHint', tr('lg.breakerHint', null, 'Mouse or ←/→ moves the paddle; Space or click serves. New rows keep coming: don’t let them reach the line.')),
       make: () => C.breakerNew(),
       view: (W, H) => centred(W, H, B.w, 1, 6),
       step(s, dt, io) {
@@ -697,7 +697,7 @@
     }
     return arcade(h, 'blockfall', {
       title: tr('lg.blockfall', null, 'Blockfall'),
-      hint: hint('lg.blockfallHint', '←/→ move, ↑ or X turns, Z turns back, ↓ drops faster, Space drops, C holds. Clear lines; it speeds up.'),
+      hint: hint('lg.blockfallHint', tr('lg.blockfallHint', null, '←/→ move, ↑ or X turns, Z turns back, ↓ drops faster, Space drops, C holds. Clear lines; it speeds up.')),
       keys: ['x', 'z', 'c', 'shift'],
       make: () => C.bfNew(),
       view(W, H) {
@@ -793,7 +793,7 @@
     const D = C.DODGE;
     return arcade(h, 'dodge', {
       title: tr('lg.dodge', null, 'Bullet dodge'),
-      hint: hint('lg.dodgeHint', 'Move with the mouse or WASD. Don’t get hit. The patterns get nastier the longer you last.'),
+      hint: hint('lg.dodgeHint', tr('lg.dodgeHint', null, 'Move with the mouse or WASD. Don’t get hit. The patterns get nastier the longer you last.')),
       make: (W, H) => C.dodgeNew(W / H),
       view: (W, H, s) => ({ k: H, ox: (W - s.w * H) / 2, oy: 0 }),
       step(s, dt, io) {
@@ -876,7 +876,7 @@
     const wave = (s) => tr('lg.wave', { n: s.wave }, `Wave ${s.wave}`);
     return arcade(h, 'drift', {
       title: tr('lg.drift', null, 'Drifter'),
-      hint: hint('lg.driftHint', '←/→ turn, ↑ thrusts, Space (or click) shoots. Rocks split when hit. Clear a wave and a bigger one comes.'),
+      hint: hint('lg.driftHint', tr('lg.driftHint', null, '←/→ turn, ↑ thrusts, Space (or click) shoots. Rocks split when hit. Clear a wave and a bigger one comes.')),
       make: (W, H) => C.driftNew(W / H),
       view: (W, H, s) => ({ k: H, ox: (W - s.w * H) / 2, oy: 0 }),
       step(s, dt, io) {
@@ -965,7 +965,7 @@
     let lastFast = 0;
     return arcade(h, 'runner', {
       title: tr('lg.runner', null, 'Runner'),
-      hint: hint('lg.runnerHint', 'Space, ↑ or click jumps; hold ↓ to duck (or to drop faster). It keeps getting faster.'),
+      hint: hint('lg.runnerHint', tr('lg.runnerHint', null, 'Space, ↑ or click jumps; hold ↓ to duck (or to drop faster). It keeps getting faster.')),
       make(W, H) {
         lastFast = 0;
         return C.runnerNew(W / H);
@@ -1090,7 +1090,7 @@
     }
     return arcade(h, 'lanes', {
       title: tr('lg.lanes', null, 'Lanes'),
-      hint: hint('lg.lanesHint', '←/→ or the mouse switch lanes. The traffic gets faster and denser; a lane is always open.'),
+      hint: hint('lg.lanesHint', tr('lg.lanesHint', null, '←/→ or the mouse switch lanes. The traffic gets faster and denser; a lane is always open.')),
       make: () => C.lanesNew(),
       view: (W, H) => ({ k: H, ox: (W - H) / 2, oy: 0 }),
       step(s, dt, io) {
@@ -1146,7 +1146,7 @@
     const O = C.ORB;
     return arcade(h, 'orbit', {
       title: tr('lg.orbit', null, 'Orbit'),
-      hint: hint('lg.orbitHint', 'Space or click swaps rings; ←/→ reverses. Slip past the debris and the comets.'),
+      hint: hint('lg.orbitHint', tr('lg.orbitHint', null, 'Space or click swaps rings; ←/→ reverses. Slip past the debris and the comets.')),
       make: () => {
         const s = C.orbitNew();
         s.trail = [];

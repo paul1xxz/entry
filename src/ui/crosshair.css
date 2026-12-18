@@ -6,7 +6,7 @@
 
 .xc-root { display: flex; flex-direction: column; gap: 12px; max-width: 1180px; container-type: inline-size; container-name: xc; }
 .xc-root [hidden] { display: none !important; }
-.xc-head .xc-zoom { margin-left: auto; }
+.xc-head .xc-zoom { margin-inline-start: auto; }
 
 /* ---------- two columns: the preview stays in view while the controls scroll ---------- */
 .xc-head { min-height: 0; }

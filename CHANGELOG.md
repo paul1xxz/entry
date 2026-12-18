@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.3
+
+- **Every page translated, in all 17 languages.** Live match (every state, badges, tooltips, the Game mode bar, the Dodge button, the games panel and every game's text including Neon Rush), Career (filters, tabs, scoreboard headers, results, rounds, empty, loading and error states), Dodge log, Store (offers, Night Market, Kingdom Credits store, wallet, account worth), Accounts, Friends, Reaction test, Crosshair, Aim routines, Replays and the 2D replay player, Strategy board, Settings sync, Auto-pause, the update card, the What's new card, the not-connected screens, confirmations and notes. About 1,100 new texts.
+- Ranks (Gold → ゴールド, Oro, Золото…), roles, game modes, round endings, team names, penalty names and hidden players ("Player 3") follow the language; dates and numbers use its format (Arabic keeps Western digits). Countries in Aim routines use Windows' own names for them.
+- Changing the language redraws every page at once, including pages that were already built (an open replay stays at the same moment).
+- Agent, map, weapon and skin names (and map callouts) stay in English, as Riot's data gives them; Settings now says so instead of "Some pages are still in English".
+- Under the hood: `src/ui/i18n.js` is one table with a row per key and every language in each row, and `test/i18n.test.js` checks that every key used anywhere in the UI exists in all 17 languages with the same placeholders, and that no language keeps English sentences (brand names and Riot terms like RR, ACS, VP excepted).
+
 ## 1.3.2
 
 - Account worth works again. When Riot doesn't return the store's price list, skins are priced at the usual price for their content tier; skins with no tier (battle pass, contracts, free) still count as 0, and Radianite upgrade levels aren't counted.

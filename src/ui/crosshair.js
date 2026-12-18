@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
   // The "Crosshair" page: pick a starting point, change a few simple things, see it
   // at real size over real scenes, and copy the VALORANT profile code.
   // app.js routes the 'crosshair' view here (window.ScoutCrosshair.view).
@@ -17,14 +18,14 @@
 
   /** Preset colours, in the game's index order (key "c"). Index 8 = custom (key "u"). */
   const COLORS = [
-    { name: 'White', hex: 'FFFFFF' },
-    { name: 'Green', hex: '00FF00' },
-    { name: 'Yellow green', hex: '7FFF00' },
-    { name: 'Green yellow', hex: 'DFFF00' },
-    { name: 'Yellow', hex: 'FFFF00' },
-    { name: 'Cyan', hex: '00FFFF' },
-    { name: 'Pink', hex: 'FF00FF' },
-    { name: 'Red', hex: 'FF0000' },
+    { get name() { return tr('xh.white', null, 'White'); }, hex: 'FFFFFF' },
+    { get name() { return tr('xh.green', null, 'Green'); }, hex: '00FF00' },
+    { get name() { return tr('xh.yellowGreen', null, 'Yellow green'); }, hex: '7FFF00' },
+    { get name() { return tr('xh.greenYellow', null, 'Green yellow'); }, hex: 'DFFF00' },
+    { get name() { return tr('xh.yellow', null, 'Yellow'); }, hex: 'FFFF00' },
+    { get name() { return tr('xh.cyan', null, 'Cyan'); }, hex: '00FFFF' },
+    { get name() { return tr('xh.pink', null, 'Pink'); }, hex: 'FF00FF' },
+    { get name() { return tr('xh.red', null, 'Red'); }, hex: 'FF0000' },
   ];
   const CUSTOM = 8;
 
@@ -34,23 +35,23 @@
    */
   const EXTRA_COLORS = [
     // pastels
-    { name: 'Pastel pink', hex: 'FFB3D1', group: 'pastel' },
-    { name: 'Peach', hex: 'FFC9A3', group: 'pastel' },
-    { name: 'Butter', hex: 'FFF2A6', group: 'pastel' },
-    { name: 'Mint', hex: 'B4F7CB', group: 'pastel' },
-    { name: 'Aqua', hex: 'A6F2EF', group: 'pastel' },
-    { name: 'Baby blue', hex: 'A8D4FF', group: 'pastel' },
-    { name: 'Lavender', hex: 'CDB9FF', group: 'pastel' },
-    { name: 'Lilac', hex: 'F1B6F5', group: 'pastel' },
+    { get name() { return tr('xh.pastelPink', null, 'Pastel pink'); }, hex: 'FFB3D1', group: 'pastel' },
+    { get name() { return tr('xh.peach', null, 'Peach'); }, hex: 'FFC9A3', group: 'pastel' },
+    { get name() { return tr('xh.butter', null, 'Butter'); }, hex: 'FFF2A6', group: 'pastel' },
+    { get name() { return tr('xh.mint', null, 'Mint'); }, hex: 'B4F7CB', group: 'pastel' },
+    { get name() { return tr('xh.aqua', null, 'Aqua'); }, hex: 'A6F2EF', group: 'pastel' },
+    { get name() { return tr('xh.babyBlue', null, 'Baby blue'); }, hex: 'A8D4FF', group: 'pastel' },
+    { get name() { return tr('xh.lavender', null, 'Lavender'); }, hex: 'CDB9FF', group: 'pastel' },
+    { get name() { return tr('xh.lilac', null, 'Lilac'); }, hex: 'F1B6F5', group: 'pastel' },
     // deeper shades
-    { name: 'Orange', hex: 'FF7A00', group: 'deep' },
-    { name: 'Crimson', hex: 'B3122E', group: 'deep' },
-    { name: 'Purple', hex: '8E24AA', group: 'deep' },
-    { name: 'Violet', hex: '5B3DE8', group: 'deep' },
-    { name: 'Royal blue', hex: '1F5FFF', group: 'deep' },
-    { name: 'Teal', hex: '00897B', group: 'deep' },
-    { name: 'Forest green', hex: '1B8A3A', group: 'deep' },
-    { name: 'Black', hex: '000000', group: 'deep' },
+    { get name() { return tr('xh.orange', null, 'Orange'); }, hex: 'FF7A00', group: 'deep' },
+    { get name() { return tr('xh.crimson', null, 'Crimson'); }, hex: 'B3122E', group: 'deep' },
+    { get name() { return tr('xh.purple', null, 'Purple'); }, hex: '8E24AA', group: 'deep' },
+    { get name() { return tr('xh.violet', null, 'Violet'); }, hex: '5B3DE8', group: 'deep' },
+    { get name() { return tr('xh.royalBlue', null, 'Royal blue'); }, hex: '1F5FFF', group: 'deep' },
+    { get name() { return tr('xh.teal', null, 'Teal'); }, hex: '00897B', group: 'deep' },
+    { get name() { return tr('xh.forestGreen', null, 'Forest green'); }, hex: '1B8A3A', group: 'deep' },
+    { get name() { return tr('xh.black', null, 'Black'); }, hex: '000000', group: 'deep' },
   ];
   const SWATCHES = [
     ...COLORS.map((c, i) => ({ name: c.name, hex: c.hex, group: 'game', index: i })),
@@ -130,18 +131,18 @@
    * Unknown keys and other sections are kept so the copied code gives them back unchanged.
    */
   function parseCode(input) {
-    if (typeof input !== 'string') return fail('Paste a crosshair code first.');
+    if (typeof input !== 'string') return fail(tr('xh.pasteACrosshairCode', null, 'Paste a crosshair code first.'));
     const s = input.trim().replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, '');
-    if (!s) return fail('Paste a crosshair code first.');
-    if (s.length > 2000) return fail('That is too long to be a crosshair code.');
+    if (!s) return fail(tr('xh.pasteACrosshairCode', null, 'Paste a crosshair code first.'));
+    if (s.length > 2000) return fail(tr('xh.thatIsTooLong', null, 'That is too long to be a crosshair code.'));
     const tokens = s.split(';');
     while (tokens.length > 1 && tokens[tokens.length - 1] === '') tokens.pop();
-    if (!/^\d+$/.test(tokens[0])) return fail("That doesn't look like a VALORANT crosshair code. Codes start with 0;P;…");
+    if (!/^\d+$/.test(tokens[0])) return fail(tr('xh.thatDoesntLookLike', null, 'That doesn\'t look like a VALORANT crosshair code. Codes start with 0;P;…'));
     const xh = defaults();
     const warnings = [];
     const unknown = [];
     xh.version = tokens[0];
-    if (xh.version !== '0') warnings.push(`This code says it is format ${xh.version}; Entry knows format 0, so some parts may look different.`);
+    if (xh.version !== '0') warnings.push(tr('xh.thisCodeSaysIt', { version: xh.version }, 'This code says it is format {version}; Entry knows format 0, so some parts may look different.'));
     let section = null; // null = general keys before any section
     let i = 1;
     while (i < tokens.length) {
@@ -152,10 +153,10 @@
         i++;
         continue;
       }
-      if (!/^[a-z0-9]{1,4}$/i.test(tok)) return fail(`The code has an unexpected part: "${tok.slice(0, 20)}".`);
+      if (!/^[a-z0-9]{1,4}$/i.test(tok)) return fail(tr('xh.theCodeHasAn', { v: tok.slice(0, 20) }, 'The code has an unexpected part: "{v}".'));
       const val = tokens[i + 1];
       if (val === undefined || val === '') {
-        warnings.push(`"${tok}" has no value and was skipped.`);
+        warnings.push(tr('xh.hasNoValueAnd', { tok: tok }, '"{tok}" has no value and was skipped.'));
         i += 2;
         continue;
       }
@@ -181,7 +182,7 @@
   }
 
   function applyPrimary(xh, key, val, warnings, unknown) {
-    const bad = () => warnings.push(`"${key}" has an odd value (${val.slice(0, 12)}) and was skipped.`);
+    const bad = () => warnings.push(tr('xh.hasAnOddValue', { key: key, v: val.slice(0, 12) }, '"{key}" has an odd value ({v}) and was skipped.'));
     if (key.length === 2 && (key[0] === '0' || key[0] === '1')) {
       const line = key[0] === '0' ? xh.inner : xh.outer;
       const k = key[1];
@@ -451,20 +452,20 @@
    * prosettings.net/blog/best-valorant-crosshair-codes and dotesports.com (Sinatraa), checked Dec 2026.
    * Each parses with no warnings; a few carry keys the game ignores, so toCode may write them shorter. */
   const PRESETS = [
-    { id: 'tenz', name: 'Tenz', note: 'The 1-4-2-2 cyan cross', code: '0;P;c;5;h;0;0l;4;0o;2;0a;1;1b;0' },
-    { id: 'sinatraa', name: 'Sinatraa', note: 'Cyan cross with full outlines and short outer lines', code: '0;s;1;P;c;5;o;1;0t;1;0l;3;0a;1;0f;0;1t;0;1l;1;1o;1;1a;1;1m;0;1f;0' },
-    { id: 'scream', name: 'ScreaM', note: 'Big outlined cyan dot', code: '0;s;1;P;c;5;o;1;d;1;z;3;f;0;0t;6;0l;0;0a;1;0f;0;1b;0;S;c;6;s;0.949;o;1' },
-    { id: 'aspas', name: 'aspas', note: 'Cyan cross, no gap, outlined', code: '0;s;1;P;c;5;o;1;0l;4;0v;3;0g;1;0o;0;0a;1;0f;0;1b;0;S;c;0;s;1.2;o;1' },
-    { id: 'demon1', name: 'Demon1', note: 'Plain white dot', code: '0;s;1;P;o;1;d;1;m;1;0b;0;1b;0' },
-    { id: 'chronicle', name: 'Chronicle', note: 'Small outlined cross', code: '0;P;c;7;o;1;f;0;0t;1;0l;3;0v;3;0g;1;0o;2;0a;1;0f;0;1b;0' },
-    { id: 'jinggg', name: 'Jinggg', note: 'Cyan no-gap cross', code: '0;s;1;P;c;5;u;000000FF;h;0;0l;4;0v;4;0o;0;0a;1;0f;0;1b;0;S;c;5;t;000000FF;s;0;o;1' },
-    { id: 'derke', name: 'Derke', note: 'Dot with long inner lines and dynamic outer lines', code: '0;P;c;8;b;1;t;1;o;1;z;2;a;1;0t;2;0l;6;0v;6;0o;3;0a;0.8;0s;1;0e;1;1t;2;1l;2;1v;2;1o;10;1a;0.35;1s;1;1e;1;u;FFFFFF;d;1;h;1;0g;0;1g;0;0f;0;1f;1;0m;0;1m;1;0b;0;1b;0;m;0' },
+    { id: 'tenz', name: 'Tenz', get note() { return tr('xh.theCyanCross', null, 'The 1-4-2-2 cyan cross'); }, code: '0;P;c;5;h;0;0l;4;0o;2;0a;1;1b;0' },
+    { id: 'sinatraa', name: 'Sinatraa', get note() { return tr('xh.cyanCrossWithFull', null, 'Cyan cross with full outlines and short outer lines'); }, code: '0;s;1;P;c;5;o;1;0t;1;0l;3;0a;1;0f;0;1t;0;1l;1;1o;1;1a;1;1m;0;1f;0' },
+    { id: 'scream', name: 'ScreaM', get note() { return tr('xh.bigOutlinedCyanDot', null, 'Big outlined cyan dot'); }, code: '0;s;1;P;c;5;o;1;d;1;z;3;f;0;0t;6;0l;0;0a;1;0f;0;1b;0;S;c;6;s;0.949;o;1' },
+    { id: 'aspas', name: 'aspas', get note() { return tr('xh.cyanCrossNoGap', null, 'Cyan cross, no gap, outlined'); }, code: '0;s;1;P;c;5;o;1;0l;4;0v;3;0g;1;0o;0;0a;1;0f;0;1b;0;S;c;0;s;1.2;o;1' },
+    { id: 'demon1', name: 'Demon1', get note() { return tr('xh.plainWhiteDot', null, 'Plain white dot'); }, code: '0;s;1;P;o;1;d;1;m;1;0b;0;1b;0' },
+    { id: 'chronicle', name: 'Chronicle', get note() { return tr('xh.smallOutlinedCross', null, 'Small outlined cross'); }, code: '0;P;c;7;o;1;f;0;0t;1;0l;3;0v;3;0g;1;0o;2;0a;1;0f;0;1b;0' },
+    { id: 'jinggg', name: 'Jinggg', get note() { return tr('xh.cyanNoGapCross', null, 'Cyan no-gap cross'); }, code: '0;s;1;P;c;5;u;000000FF;h;0;0l;4;0v;4;0o;0;0a;1;0f;0;1b;0;S;c;5;t;000000FF;s;0;o;1' },
+    { id: 'derke', name: 'Derke', get note() { return tr('xh.dotWithLongInner', null, 'Dot with long inner lines and dynamic outer lines'); }, code: '0;P;c;8;b;1;t;1;o;1;z;2;a;1;0t;2;0l;6;0v;6;0o;3;0a;0.8;0s;1;0e;1;1t;2;1l;2;1v;2;1o;10;1a;0.35;1s;1;1e;1;u;FFFFFF;d;1;h;1;0g;0;1g;0;0f;0;1f;1;0m;0;1m;1;0b;0;1b;0;m;0' },
   ];
 
   /** Saved list (pure): newest first, unique names (case-insensitive), at most 40. */
   function upsertSaved(list, name, code, now) {
     const clean = String(name || '').trim().slice(0, 40);
-    if (!clean) return { ok: false, error: 'Give the crosshair a name first.' };
+    if (!clean) return { ok: false, error: tr('xh.giveTheCrosshairA', null, 'Give the crosshair a name first.') };
     const rest = (Array.isArray(list) ? list : []).filter((x) => x && x.name && x.name.toLowerCase() !== clean.toLowerCase());
     const replaced = rest.length !== (Array.isArray(list) ? list.length : 0);
     return { ok: true, replaced, list: [{ name: clean, code, at: now }, ...rest].slice(0, 40) };
@@ -504,7 +505,7 @@
     { id: 'haven', name: 'Haven', img: MAP_BASE + '2bee0dc9-4ffe-519b-1cbd-7fbe763a6047/splash.png' },
   ];
   /** Shown only when no map picture loads: no drawn art, just a flat neutral grey. */
-  const PLAIN = { id: 'plain', name: 'Plain background', plain: true };
+  const PLAIN = { id: 'plain', get name() { return tr('xh.plainBackground', null, 'Plain background'); }, plain: true };
 
   const Logic = {
     COLORS,
@@ -639,7 +640,7 @@
       }
       g.append(svg('rect', { x: s.x, y: s.y, width: s.w, height: s.h, fill: '#' + col.hex, 'fill-opacity': fmt(s.opacity * col.alpha) }));
     }
-    const el = svg('svg', { class: 'xc-xh', width: size, height: size, viewBox: `0 0 ${size} ${size}`, 'shape-rendering': 'crispEdges', role: 'img', 'aria-label': label || 'Crosshair' }, g);
+    const el = svg('svg', { class: 'xc-xh', width: size, height: size, viewBox: `0 0 ${size} ${size}`, 'shape-rendering': 'crispEdges', role: 'img', 'aria-label': label || tr('nav.crosshair', null, 'Crosshair') }, g);
     el.style.setProperty('--half', c + 'px');
     return el;
   }
@@ -695,8 +696,8 @@
       h('button', {
         class: 'seg-btn',
         type: 'button',
-        text: z === 1 ? 'Real size' : `Zoom ${z}×`,
-        title: z === 1 ? 'How big it looks in the game on a 1080p screen' : `${z} times bigger, to check the pixels`,
+        text: z === 1 ? tr('xh.realSize', null, 'Real size') : tr('xh.zoom', { z: z }, 'Zoom {z}×'),
+        title: z === 1 ? tr('xh.howBigItLooks', null, 'How big it looks in the game on a 1080p screen') : tr('xh.timesBiggerToCheck', { z: z }, '{z} times bigger, to check the pixels'),
         onclick: () => {
           zoom = z;
           persistSoon();
@@ -713,17 +714,17 @@
     $.stageLabel = h('span', { class: 'xc-stage-label' });
     $.stage.append($.stageScene, $.stageXh, $.stageLabel);
     centre($.stage);
-    $.strip = h('div', { class: 'xc-strip', role: 'group', 'aria-label': 'Scenes' });
+    $.strip = h('div', { class: 'xc-strip', role: 'group', 'aria-label': tr('xh.scenes', null, 'Scenes') });
 
     // presets
     $.presets = h(
       'div',
-      { class: 'xc-presets', role: 'group', 'aria-label': 'Pro crosshairs' },
+      { class: 'xc-presets', role: 'group', 'aria-label': tr('xh.proCrosshairs', null, 'Pro crosshairs') },
       PRESETS.map((p) => {
         const px = parseCode(p.code).crosshair;
         const b = h(
           'button',
-          { class: 'xc-preset', type: 'button', 'data-preset': p.id, title: `${p.name}’s crosshair${p.note ? ' — ' + p.note : ''}`, onclick: () => usePreset(p) },
+          { class: 'xc-preset', type: 'button', 'data-preset': p.id, title: tr('xh.sCrosshair', { name: p.name, v: p.note ? ' — ' + p.note : '' }, '{name}’s crosshair{v}'), onclick: () => usePreset(p) },
           h('span', { class: 'xc-thumb' }, thumbSvg(px, p.name)),
           h('span', { class: 'xc-preset-name', text: p.name })
         );
@@ -735,11 +736,11 @@
     // simple controls
     const styleSeg = h(
       'div',
-      { class: 'seg xc-style', role: 'group', 'aria-label': 'Style' },
+      { class: 'seg xc-style', role: 'group', 'aria-label': tr('xh.style', null, 'Style') },
       [
-        ['dot', 'Dot'],
-        ['cross', 'Cross'],
-        ['crossdot', 'Cross with dot'],
+        ['dot', tr('xh.dot', null, 'Dot')],
+        ['cross', tr('xh.cross', null, 'Cross')],
+        ['crossdot', tr('xh.crossWithDot', null, 'Cross with dot')],
       ].map(([v, label]) => {
         const b = h('button', { class: 'seg-btn', type: 'button', text: label, onclick: () => change(setStyle(xh, v)) });
         syncs.push(() => {
@@ -757,21 +758,21 @@
         { class: 'xc-swatch-row', role: 'group', 'aria-label': label },
         SWATCHES.map((c, i) => {
           if (c.group !== group) return null;
-          const title = c.group === 'game' ? c.name : `${c.name} (custom colour #${c.hex})`;
+          const title = c.group === 'game' ? c.name : tr('xh.customColour', { name: c.name, hex: c.hex }, '{name} (custom colour #{hex})');
           const b = h('button', { class: 'xc-swatch', type: 'button', title, 'aria-label': c.name, vars: { '--sw': '#' + c.hex }, onclick: () => change(setSwatch(xh, i)) });
           syncs.push(() => b.setAttribute('aria-pressed', String(swatchOf(xh) === i)));
           return b;
         })
       );
-    const picker = h('input', { type: 'color', class: 'xc-picker', 'aria-label': 'Pick your own colour', title: 'Pick your own colour' });
+    const picker = h('input', { type: 'color', class: 'xc-picker', 'aria-label': tr('xh.pickYourOwnColour', null, 'Pick your own colour'), title: tr('xh.pickYourOwnColour', null, 'Pick your own colour') });
     picker.addEventListener('input', () => {
       const hex = normalHex(picker.value);
       if (!hex) return;
       const alpha = (normalHex(xh.custom) || 'FFFFFFFF').slice(6);
       change(Object.assign(clone(xh), { color: CUSTOM, custom: hex.slice(0, 6) + alpha }));
     });
-    const customWrap = h('label', { class: 'xc-swatch xc-swatch-custom', title: 'Pick your own colour' }, picker);
-    const hexIn = h('input', { type: 'text', class: 'xc-hex', maxlength: 9, spellcheck: 'false', 'aria-label': 'Colour as a hex code', placeholder: '#FF4FA3' });
+    const customWrap = h('label', { class: 'xc-swatch xc-swatch-custom', title: tr('xh.pickYourOwnColour', null, 'Pick your own colour') }, picker);
+    const hexIn = h('input', { type: 'text', class: 'xc-hex', maxlength: 9, spellcheck: 'false', 'aria-label': tr('xh.colourAsAHex', null, 'Colour as a hex code'), placeholder: '#FF4FA3' });
     hexIn.addEventListener('input', () => {
       const hex = normalHex(hexIn.value);
       if (!hex || hexIn.value.replace('#', '').length < 6) {
@@ -793,37 +794,37 @@
       if (document.activeElement !== picker) picker.value = '#' + shown.toLowerCase();
     });
 
-    const sizeCtl = simpleSlider('Size', 'size', 'How long each line is', SIMPLE.size);
-    const thickCtl = simpleSlider('Thickness', 'thickness', 'How wide the lines are', SIMPLE.thickness);
-    const gapCtl = simpleSlider('Gap', 'gap', 'Space between the centre and the lines', SIMPLE.gap);
+    const sizeCtl = simpleSlider(tr('xh.size', null, 'Size'), 'size', tr('xh.howLongEachLine', null, 'How long each line is'), SIMPLE.size);
+    const thickCtl = simpleSlider(tr('xh.thickness', null, 'Thickness'), 'thickness', tr('xh.howWideTheLines', null, 'How wide the lines are'), SIMPLE.thickness);
+    const gapCtl = simpleSlider(tr('xh.gap', null, 'Gap'), 'gap', tr('xh.spaceBetweenTheCentre', null, 'Space between the centre and the lines'), SIMPLE.gap);
     syncs.push(() => {
       const st = styleOf(xh);
       const dotOnly = st === 'dot';
-      sizeCtl.label.title = dotOnly ? 'How big the dot is' : 'How long each line is';
+      sizeCtl.label.title = dotOnly ? tr('xh.howBigTheDot', null, 'How big the dot is') : tr('xh.howLongEachLine', null, 'How long each line is');
       thickCtl.row.hidden = dotOnly;
       gapCtl.row.hidden = dotOnly;
     });
     const outlineSw = h('input', { type: 'checkbox', class: 'switch', id: 'xc-outline' });
     outlineSw.addEventListener('change', () => change(setSimple(xh, 'outline', outlineSw.checked)));
-    const outlineState = h('span', { class: 'muted', text: 'On' });
+    const outlineState = h('span', { class: 'muted', text: tr('xh.on', null, 'On') });
     syncs.push(() => {
       outlineSw.checked = !!xh.outlines;
-      outlineState.textContent = xh.outlines ? 'On' : 'Off';
+      outlineState.textContent = xh.outlines ? tr('xh.on', null, 'On') : tr('xh.off', null, 'Off');
     });
-    const olThickCtl = simpleSlider('Thickness', 'outlineThickness', 'How wide the black edge is', SIMPLE.outlineThickness, { sub: true, enabled: () => xh.outlines });
-    const olOpacityCtl = simpleSlider('Opacity', 'outlineOpacity', 'How dark the black edge is', SIMPLE.outlineOpacity, { sub: true, enabled: () => xh.outlines, show: (v) => Math.round(v * 100) + '%' });
+    const olThickCtl = simpleSlider(tr('xh.thickness', null, 'Thickness'), 'outlineThickness', tr('xh.howWideTheBlack', null, 'How wide the black edge is'), SIMPLE.outlineThickness, { sub: true, enabled: () => xh.outlines });
+    const olOpacityCtl = simpleSlider(tr('xh.opacity', null, 'Opacity'), 'outlineOpacity', tr('xh.howDarkTheBlack', null, 'How dark the black edge is'), SIMPLE.outlineOpacity, { sub: true, enabled: () => xh.outlines, show: (v) => Math.round(v * 100) + '%' });
 
     $.simple = h(
       'div',
       { class: 'xc-simple' },
-      ctlRow('Style', null, styleSeg),
+      ctlRow(tr('xh.style', null, 'Style'), null, styleSeg),
       ctlRow(
-        'Colour',
+        tr('xh.colour', null, 'Colour'),
         null,
         h(
           'div',
           { class: 'xc-colours' },
-          h('div', { class: 'xc-swatches' }, swatchRow('game', 'Game colours'), swatchRow('pastel', 'Pastels'), swatchRow('deep', 'Deeper shades')),
+          h('div', { class: 'xc-swatches' }, swatchRow('game', tr('xh.gameColours', null, 'Game colours')), swatchRow('pastel', tr('xh.pastels', null, 'Pastels')), swatchRow('deep', tr('xh.deeperShades', null, 'Deeper shades'))),
           h('div', { class: 'xc-custom' }, customWrap, hexIn)
         ),
         'xc-ctl-top'
@@ -831,7 +832,7 @@
       sizeCtl.row,
       thickCtl.row,
       gapCtl.row,
-      ctlRow('Outline', 'A black edge that helps on bright walls', h('label', { class: 'xc-switch', for: 'xc-outline' }, outlineSw, outlineState)),
+      ctlRow(tr('xh.outline', null, 'Outline'), tr('xh.aBlackEdgeThat', null, 'A black edge that helps on bright walls'), h('label', { class: 'xc-switch', for: 'xc-outline' }, outlineSw, outlineState)),
       olThickCtl.row,
       olOpacityCtl.row
     );
@@ -840,29 +841,29 @@
     $.advanced = h(
       'details',
       { class: 'xc-adv' },
-      h('summary', null, h('span', { text: 'Advanced' }), h('span', { class: 'muted xc-adv-sub', text: 'Centre dot and line settings from the game' })),
+      h('summary', null, h('span', { text: tr('xh.advanced', null, 'Advanced') }), h('span', { class: 'muted xc-adv-sub', text: tr('xh.centreDotAndLine', null, 'Centre dot and line settings from the game') })),
       h(
         'div',
         { class: 'xc-adv-cols' },
         h(
           'div',
           { class: 'xc-adv-col' },
-          h('h4', { text: 'Centre dot' }),
-          advToggle('Show dot', () => xh.dot, (x, v) => (x.dot = v)),
-          advSlider('Opacity', () => xh.dotOpacity, (x, v) => (x.dotOpacity = v), RANGES.dotOpacity, () => xh.dot),
-          advSlider('Size', () => xh.dotThickness, (x, v) => (x.dotThickness = v), RANGES.dotThickness, () => xh.dot)
+          h('h4', { text: tr('xh.centreDot', null, 'Centre dot') }),
+          advToggle(tr('xh.showDot', null, 'Show dot'), () => xh.dot, (x, v) => (x.dot = v)),
+          advSlider(tr('xh.opacity', null, 'Opacity'), () => xh.dotOpacity, (x, v) => (x.dotOpacity = v), RANGES.dotOpacity, () => xh.dot),
+          advSlider(tr('xh.size', null, 'Size'), () => xh.dotThickness, (x, v) => (x.dotThickness = v), RANGES.dotThickness, () => xh.dot)
         ),
-        lineCol('Inner lines', 'inner'),
-        lineCol('Outer lines', 'outer')
+        lineCol(tr('xh.innerLines', null, 'Inner lines'), 'inner'),
+        lineCol(tr('xh.outerLines', null, 'Outer lines'), 'outer')
       ),
-      h('p', { class: 'note', text: 'Anything else in a pasted code (fade, firing and movement error, ADS and sniper crosshairs) is kept exactly as it was and copied back with the rest. The preview shows the crosshair standing still.' })
+      h('p', { class: 'note', text: tr('xh.anythingElseInA', null, 'Anything else in a pasted code (fade, firing and movement error, ADS and sniper crosshairs) is kept exactly as it was and copied back with the rest. The preview shows the crosshair standing still.') })
     );
 
     // code
-    $.codeOut = h('input', { class: 'xc-code-out', type: 'text', readonly: true, spellcheck: 'false', 'aria-label': 'Your crosshair code' });
+    $.codeOut = h('input', { class: 'xc-code-out', type: 'text', readonly: true, spellcheck: 'false', 'aria-label': tr('xh.yourCrosshairCode', null, 'Your crosshair code') });
     $.copyStatus = h('p', { class: 'xc-status', role: 'status', 'aria-live': 'polite' });
-    const copyBtn = h('button', { class: 'btn xc-copy', type: 'button', text: 'Copy code', onclick: copyCode });
-    $.pasteIn = h('input', { class: 'xc-paste-in', type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: 'Press Ctrl+V to paste a code', 'aria-label': 'Crosshair code to load' });
+    const copyBtn = h('button', { class: 'btn xc-copy', type: 'button', text: tr('xh.copyCode', null, 'Copy code'), onclick: copyCode });
+    $.pasteIn = h('input', { class: 'xc-paste-in', type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: tr('xh.pressCtrlVTo', null, 'Press Ctrl+V to paste a code'), 'aria-label': tr('xh.crosshairCodeToLoad', null, 'Crosshair code to load') });
     $.pasteIn.addEventListener('paste', () => setTimeout(() => loadPasted(), 0));
     $.pasteIn.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -874,11 +875,11 @@
     });
     $.pasteIn.addEventListener('input', () => $.pasteIn.removeAttribute('aria-invalid'));
     $.pasteStatus = h('p', { class: 'xc-status', role: 'status', 'aria-live': 'polite' });
-    $.pasteBox = h('div', { class: 'xc-paste', hidden: true }, $.pasteIn, h('button', { class: 'btn btn-quiet', type: 'button', text: 'Load', onclick: loadPasted }));
+    $.pasteBox = h('div', { class: 'xc-paste', hidden: true }, $.pasteIn, h('button', { class: 'btn btn-quiet', type: 'button', text: tr('xh.load', null, 'Load'), onclick: loadPasted }));
     const pasteBtn = h('button', {
       class: 'btn btn-quiet',
       type: 'button',
-      text: 'Paste a code',
+      text: tr('xh.pasteACode', null, 'Paste a code'),
       onclick: () => {
         $.pasteBox.hidden = false;
         $.pasteIn.focus();
@@ -886,7 +887,7 @@
     });
 
     // saved
-    $.nameIn = h('input', { class: 'xc-name', type: 'text', maxlength: 40, placeholder: 'Name it, e.g. Main', 'aria-label': 'Name for this crosshair' });
+    $.nameIn = h('input', { class: 'xc-name', type: 'text', maxlength: 40, placeholder: tr('xh.nameItEG', null, 'Name it, e.g. Main'), 'aria-label': tr('xh.nameForThisCrosshair', null, 'Name for this crosshair') });
     $.nameIn.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -900,7 +901,7 @@
     root = h(
       'div',
       { class: 'xc-root' },
-      h('div', { class: 'section-head xc-head' }, h('h2', { text: 'Crosshair' }), h('div', { class: 'seg xc-zoom', role: 'group', 'aria-label': 'Preview size' }, $.zoomBtns)),
+      h('div', { class: 'section-head xc-head' }, h('h2', { text: tr('nav.crosshair', null, 'Crosshair') }), h('div', { class: 'seg xc-zoom', role: 'group', 'aria-label': tr('xh.previewSize', null, 'Preview size') }, $.zoomBtns)),
       h(
         'div',
         { class: 'xc-body' },
@@ -910,9 +911,9 @@
           h('div', { class: 'xc-preview' }, $.stage, $.strip),
           h(
             'section',
-            { class: 'xc-code', 'aria-label': 'Crosshair code' },
+            { class: 'xc-code', 'aria-label': tr('xh.crosshairCode', null, 'Crosshair code') },
             h('div', { class: 'xc-code-row' }, $.codeOut, copyBtn, pasteBtn),
-            h('p', { class: 'xc-how' }, h('strong', { text: 'In VALORANT: ' }), 'Settings → Crosshair → Import profile code, paste, then Import.'),
+            h('p', { class: 'xc-how' }, h('strong', { text: tr('xh.inValorant', null, 'In VALORANT: ') }), tr('xh.settingsCrosshairImportProfile', null, 'Settings → Crosshair → Import profile code, paste, then Import.')),
             $.copyStatus,
             $.pasteBox,
             $.pasteStatus
@@ -921,13 +922,13 @@
         h(
           'div',
           { class: 'xc-right' },
-          h('section', { class: 'xc-section' }, h('div', { class: 'xc-sub-head' }, h('h3', { text: 'Pro crosshairs' })), $.presets),
-          h('section', { class: 'xc-section' }, h('div', { class: 'xc-sub-head' }, h('h3', { text: 'Adjust' })), $.simple, $.advanced),
+          h('section', { class: 'xc-section' }, h('div', { class: 'xc-sub-head' }, h('h3', { text: tr('xh.proCrosshairs', null, 'Pro crosshairs') })), $.presets),
+          h('section', { class: 'xc-section' }, h('div', { class: 'xc-sub-head' }, h('h3', { text: tr('xh.adjust', null, 'Adjust') })), $.simple, $.advanced),
           h(
             'section',
             { class: 'xc-section' },
-            h('div', { class: 'xc-sub-head' }, h('h3', { text: 'Saved crosshairs' })),
-            h('div', { class: 'xc-save-row' }, $.nameIn, h('button', { class: 'btn btn-quiet', type: 'button', text: 'Save this one', onclick: saveCurrent })),
+            h('div', { class: 'xc-sub-head' }, h('h3', { text: tr('xh.savedCrosshairs', null, 'Saved crosshairs') })),
+            h('div', { class: 'xc-save-row' }, $.nameIn, h('button', { class: 'btn btn-quiet', type: 'button', text: tr('xh.saveThisOne', null, 'Save this one'), onclick: saveCurrent })),
             $.saveStatus,
             $.saved
           )
@@ -1010,16 +1011,16 @@
         'div',
         { class: 'xc-adv-col' },
         h('h4', { text: title }),
-        advToggle('Show', () => L().show, (x, v) => (x[key].show = v)),
-        advSlider('Opacity', () => L().opacity, (x, v) => (x[key].opacity = v), RANGES.opacity, on),
-        advSlider('Length', () => L().length, (x, v) => (x[key].length = v), RANGES.length, on),
-        advToggle('Own vertical length', () => L().splitVertical, (x, v) => {
+        advToggle(tr('xh.show', null, 'Show'), () => L().show, (x, v) => (x[key].show = v)),
+        advSlider(tr('xh.opacity', null, 'Opacity'), () => L().opacity, (x, v) => (x[key].opacity = v), RANGES.opacity, on),
+        advSlider(tr('xh.length', null, 'Length'), () => L().length, (x, v) => (x[key].length = v), RANGES.length, on),
+        advToggle(tr('xh.ownVerticalLength', null, 'Own vertical length'), () => L().splitVertical, (x, v) => {
           x[key].splitVertical = v;
           if (v) x[key].vertical = x[key].length;
         }),
-        advSlider('Vertical', () => L().vertical, (x, v) => (x[key].vertical = v), RANGES.vertical, () => on() && L().splitVertical),
-        advSlider('Thickness', () => L().thickness, (x, v) => (x[key].thickness = v), RANGES.thickness, on),
-        advSlider('Gap', () => L().offset, (x, v) => (x[key].offset = v), RANGES.offset, on)
+        advSlider(tr('xh.vertical', null, 'Vertical'), () => L().vertical, (x, v) => (x[key].vertical = v), RANGES.vertical, () => on() && L().splitVertical),
+        advSlider(tr('xh.thickness', null, 'Thickness'), () => L().thickness, (x, v) => (x[key].thickness = v), RANGES.thickness, on),
+        advSlider(tr('xh.gap', null, 'Gap'), () => L().offset, (x, v) => (x[key].offset = v), RANGES.offset, on)
       );
     }
   }
@@ -1067,8 +1068,8 @@
       $.stageScene.replaceChildren(sceneLayer(scene));
       $.stageScene.dataset.scene = scene.id + ':' + (mapFailed.has(scene.id) ? 'x' : '');
     }
-    $.stageXh.replaceChildren(crosshairSvg(xh, zoom, `Crosshair over ${scene.name}`));
-    $.stageLabel.textContent = `${scene.name} · ${zoom === 1 ? 'real size' : zoom + '× zoom'}`;
+    $.stageXh.replaceChildren(crosshairSvg(xh, zoom, tr('xh.crosshairOver', { name: scene.name }, 'Crosshair over {name}')));
+    $.stageLabel.textContent = `${scene.name} · ${zoom === 1 ? tr('xh.realSize2', null, 'real size') : zoom + tr('xh.zoom2', null, '× zoom')}`;
   }
 
   /** The strip of scenes: rebuilt only when the list of scenes changes. */
@@ -1085,7 +1086,7 @@
             type: 'button',
             'data-scene': s.id,
             'aria-pressed': String(s.id === currentScene().id),
-            title: `Show the crosshair over ${s.name}`,
+            title: tr('xh.showTheCrosshairOver', { name: s.name }, 'Show the crosshair over {name}'),
             onclick: () => {
               sceneId = s.id;
               persistSoon();
@@ -1105,7 +1106,7 @@
     drawStage();
   }
   function drawStripCrosshairs() {
-    $.strip.querySelectorAll('.xc-tile-xh').forEach((el) => el.replaceChildren(crosshairSvg(xh, 1, 'Crosshair')));
+    $.strip.querySelectorAll('.xc-tile-xh').forEach((el) => el.replaceChildren(crosshairSvg(xh, 1, tr('nav.crosshair', null, 'Crosshair'))));
   }
 
   // ---------- code in and out ----------
@@ -1148,7 +1149,7 @@
 
   async function copyCode() {
     const ok = await copyText($.codeOut.value, $.codeOut);
-    flash($.copyStatus, ok ? 'Copied. Now paste it in VALORANT.' : "Couldn't copy by itself. The code is selected: press Ctrl+C.", ok ? 'good' : 'bad');
+    flash($.copyStatus, ok ? tr('xh.copiedNowPasteIt', null, 'Copied. Now paste it in VALORANT.') : tr('xh.couldntCopyByItself', null, 'Couldn\'t copy by itself. The code is selected: press Ctrl+C.'), ok ? 'good' : 'bad');
     if (!ok) {
       $.codeOut.focus();
       $.codeOut.select();
@@ -1166,8 +1167,8 @@
     $.pasteIn.value = '';
     $.pasteBox.hidden = true;
     change(r.crosshair);
-    const notes = ['Loaded.'];
-    if (r.unknown.length || r.crosshair.tail.length || r.crosshair.head.length) notes.push('Settings this page doesn’t show are kept and copied back as they were.');
+    const notes = [tr('xh.loaded', null, 'Loaded.')];
+    if (r.unknown.length || r.crosshair.tail.length || r.crosshair.head.length) notes.push(tr('xh.settingsThisPageDoesnt', null, 'Settings this page doesn’t show are kept and copied back as they were.'));
     notes.push(...r.warnings);
     flash($.pasteStatus, notes.join(' '), r.warnings.length ? 'warn' : 'good', r.warnings.length ? 0 : 5000);
   }
@@ -1182,7 +1183,7 @@
     }
     state.saved = r.list;
     persist();
-    flash($.saveStatus, r.replaced ? `Updated “${r.list[0].name}”.` : `Saved “${r.list[0].name}”.`, 'good');
+    flash($.saveStatus, r.replaced ? tr('xh.updated', { name: r.list[0].name }, 'Updated “{name}”.') : tr('xh.saved', { name: r.list[0].name }, 'Saved “{name}”.'), 'good');
     $.nameIn.value = '';
     drawSaved();
   }
@@ -1190,30 +1191,30 @@
   function drawSaved() {
     const { h } = UI();
     if (!state.saved.length) {
-      $.saved.replaceChildren(h('p', { class: 'muted xc-none', text: 'Nothing saved yet. Name the crosshair and press Save; it stays on this PC.' }));
+      $.saved.replaceChildren(h('p', { class: 'muted xc-none', text: tr('xh.nothingSavedYetName', null, 'Nothing saved yet. Name the crosshair and press Save; it stays on this PC.') }));
       return;
     }
     $.saved.replaceChildren(
       ...state.saved.map((item) => {
         const r = parseCode(item.code);
-        const codeEl = h('input', { type: 'text', class: 'xc-row-code', readonly: true, value: item.code, tabindex: '-1', 'aria-label': `${item.name} code` });
+        const codeEl = h('input', { type: 'text', class: 'xc-row-code', readonly: true, value: item.code, tabindex: '-1', 'aria-label': tr('xh.code', { name: item.name }, '{name} code') });
         let armed = false;
-        const del = h('button', { class: 'btn btn-quiet xc-small xc-del', type: 'button', text: 'Delete', 'aria-label': `Delete ${item.name}` });
+        const del = h('button', { class: 'btn btn-quiet xc-small xc-del', type: 'button', text: tr('bd.delete', null, 'Delete'), 'aria-label': tr('xh.delete', { name: item.name }, 'Delete {name}') });
         del.addEventListener('click', () => {
           if (!armed) {
             armed = true;
-            del.textContent = 'Sure?';
+            del.textContent = tr('xh.sure', null, 'Sure?');
             del.classList.add('xc-armed');
             return;
           }
           state.saved = state.saved.filter((x) => x.name !== item.name);
           persist();
-          flash($.saveStatus, `Deleted “${item.name}”.`, 'good');
+          flash($.saveStatus, tr('xh.deleted', { name: item.name }, 'Deleted “{name}”.'), 'good');
           drawSaved();
         });
         del.addEventListener('blur', () => {
           armed = false;
-          del.textContent = 'Delete';
+          del.textContent = tr('bd.delete', null, 'Delete');
           del.classList.remove('xc-armed');
         });
         return h(
@@ -1227,22 +1228,22 @@
             h('button', {
               class: 'btn btn-quiet xc-small',
               type: 'button',
-              text: 'Use',
-              'aria-label': `Use ${item.name}`,
+              text: tr('xh.use', null, 'Use'),
+              'aria-label': tr('xh.use2', { name: item.name }, 'Use {name}'),
               onclick: () => {
-                if (!r.ok) return flash($.saveStatus, `“${item.name}” could not be read.`, 'bad');
+                if (!r.ok) return flash($.saveStatus, tr('xh.couldNotBeRead', { name: item.name }, '“{name}” could not be read.'), 'bad');
                 change(r.crosshair);
-                flash($.saveStatus, `Now showing “${item.name}”.`, 'good');
+                flash($.saveStatus, tr('xh.nowShowing', { name: item.name }, 'Now showing “{name}”.'), 'good');
               },
             }),
             h('button', {
               class: 'btn btn-quiet xc-small',
               type: 'button',
-              text: 'Copy',
-              'aria-label': `Copy the code for ${item.name}`,
+              text: tr('ar.copy', null, 'Copy'),
+              'aria-label': tr('xh.copyTheCodeFor', { name: item.name }, 'Copy the code for {name}'),
               onclick: async () => {
                 const ok = await copyText(item.code, codeEl);
-                flash($.saveStatus, ok ? `Copied “${item.name}”.` : "Couldn't copy by itself. Select the code and press Ctrl+C.", ok ? 'good' : 'bad');
+                flash($.saveStatus, ok ? tr('xh.copied', { name: item.name }, 'Copied “{name}”.') : tr('xh.couldntCopyByItself2', null, 'Couldn\'t copy by itself. Select the code and press Ctrl+C.'), ok ? 'good' : 'bad');
               },
             }),
             del
@@ -1265,5 +1266,9 @@
     return root;
   }
 
+  // A new language: the page is built again (app.js draws it a tick later).
+  window.addEventListener('scout:lang', () => {
+    root = null;
+  });
   window.ScoutCrosshair = { view, Logic };
 })();

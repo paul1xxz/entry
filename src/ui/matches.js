@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
+  const loc = () => (typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.locale ? window.ScoutI18n.locale() : undefined);
+  const kn = (s) => (s && typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.known ? window.ScoutI18n.known(s) : s);
   // The "Matches" page: your recent matches in every queue, and a full
   // scoreboard for any one of them. app.js routes the 'games' view here.
   // The same list and scoreboards are used by the Accounts page for one saved
@@ -13,9 +16,9 @@
   const two = (n) => (n == null || !Number.isFinite(n) ? '–' : (Math.round(n * 100) / 100).toFixed(2));
   const whole = (n) => (n == null || !Number.isFinite(n) ? '–' : String(Math.round(n)));
   const pct = (n) => (n == null || !Number.isFinite(n) ? '–' : `${Math.round(n * 100)}%`);
-  const scoreText = (s) => (s ? `${s.us} – ${s.them}` : '–');
-  const RESULT_WORD = { win: 'Victory', loss: 'Defeat', draw: 'Draw' };
-  const RESULT_SHORT = { win: 'Win', loss: 'Loss', draw: 'Draw' };
+  const scoreText = (s) => (s ? `\u2066${s.us} – ${s.them}\u2069` : '–'); // isolated left to right, so 13–9 stays 13–9 in Arabic
+  const RESULT_WORD = { get win() { return tr('mt.victory', null, 'Victory'); }, get loss() { return tr('mt.defeat', null, 'Defeat'); }, get draw() { return tr('mt.draw', null, 'Draw'); } };
+  const RESULT_SHORT = { get win() { return tr('app.win', null, 'Win'); }, get loss() { return tr('app.loss', null, 'Loss'); }, get draw() { return tr('mt.draw', null, 'Draw'); } };
   // Stat colours (grades.js, loaded with the window); no colour if it is missing.
   const gc = (kind, v) => (window.ScoutGrades ? window.ScoutGrades.gradeClass(kind, v) : '');
   // Game-mode tabs, in this order; any other mode the list has goes after them.
@@ -32,14 +35,14 @@
   }
 
   function fullDate(ts) {
-    return ts ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    return ts ? new Date(ts).toLocaleString(loc(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
   }
 
   function duration(ms) {
     if (!ms || ms < 0) return null;
     const mins = Math.round(ms / 60000);
-    if (mins < 60) return `${mins} min`;
-    return `${Math.floor(mins / 60)} h ${mins % 60} min`;
+    if (mins < 60) return tr('mt.min', { mins: mins }, '{mins} min');
+    return tr('fr.hMin', { v: Math.floor(mins / 60), v2: mins % 60 }, '{v} h {v2} min');
   }
 
   function ordinal(n) {
@@ -48,33 +51,33 @@
     return n + suffix;
   }
 
-  const IPC_FAIL = 'Entry could not reach its own background process. Try again.';
+  const IPC_FAIL = () => (tr('fr.entryCouldNotReach', null, 'Entry could not reach its own background process. Try again.'));
 
   // ---------- achievements ----------
   // achievements: { multi: { k3, k4, k5, k6, k7 }, matchMvp, teamMvp } on your match rows
   // (and on a scoreboard player, when the match data gives it). Shown: the best
   // multi-kill round (with a count if it happened more than once), Match MVP, Team MVP.
-  const MULTI = [
-    ['k7', '7K', 'Seven kills in one round'],
-    ['k6', '6K', 'Six kills in one round'],
-    ['k5', 'Ace', 'Five kills in one round'],
-    ['k4', '4K', 'Four kills in one round'],
-    ['k3', '3K', 'Three kills in one round'],
-  ];
+  const MULTI = () => ([
+    ['k7', '7K', tr('mt.sevenKillsInOne', null, 'Seven kills in one round')],
+    ['k6', '6K', tr('mt.sixKillsInOne', null, 'Six kills in one round')],
+    ['k5', tr('mt.ace', null, 'Ace'), tr('mt.fiveKillsInOne', null, 'Five kills in one round')],
+    ['k4', '4K', tr('mt.fourKillsInOne', null, 'Four kills in one round')],
+    ['k3', '3K', tr('mt.threeKillsInOne', null, 'Three kills in one round')],
+  ]);
   /** [{ key, text, title }] for the badges, best first; empty when there is nothing to show. */
   function achievementList(a) {
     if (!a || typeof a !== 'object') return [];
     const out = [];
     const multi = a.multi && typeof a.multi === 'object' ? a.multi : {};
-    for (const [key, label, what] of MULTI) {
+    for (const [key, label, what] of MULTI()) {
       const n = Number.isInteger(multi[key]) ? multi[key] : multi[key] === true ? 1 : 0;
       if (n > 0) {
-        out.push({ key, text: n > 1 ? `${label} ×${n}` : label, title: n > 1 ? `${what}, ${n} times` : what });
+        out.push({ key, text: n > 1 ? `${label} ×${n}` : label, title: n > 1 ? tr('mt.times', { what: what, n: n }, '{what}, {n} times') : what });
         break; // only the best one
       }
     }
-    if (a.matchMvp === true) out.push({ key: 'match-mvp', text: 'Match MVP', title: 'Highest combat score in the match' });
-    else if (a.teamMvp === true) out.push({ key: 'team-mvp', text: 'Team MVP', title: 'Highest combat score on the team' });
+    if (a.matchMvp === true) out.push({ key: 'match-mvp', text: tr('mt.matchMvp', null, 'Match MVP'), title: tr('mt.highestCombatScoreIn', null, 'Highest combat score in the match') });
+    else if (a.teamMvp === true) out.push({ key: 'team-mvp', text: tr('mt.teamMvp', null, 'Team MVP'), title: tr('mt.highestCombatScoreOn', null, 'Highest combat score on the team') });
     return out;
   }
   function achievementBadges(a) {
@@ -88,13 +91,13 @@
   try {
     const sheet = [...document.styleSheets].find((x) => /matches\.css$/.test(x.href || '')) || document.styleSheets[0];
     [
-      ':where(.gm-achs){display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;margin-left:8px;vertical-align:middle}',
+      ':where(.gm-achs){display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;margin-inline-start:8px;vertical-align:middle}',
       ':where(.gm-ach){display:inline-block;padding:1px 7px;border-radius:var(--pill);background:var(--accent-soft);color:var(--accent-strong);font-size:10.5px;font-weight:700;line-height:1.5;white-space:nowrap}',
       ':where(.gm-ach-k3,.gm-ach-k4,.gm-ach-team-mvp,.gm-ach-remake){background:var(--surface-2);color:var(--muted)}',
-      ':where(.gm-ach-remake){margin-left:8px}',
-      ':where(.gm-header .gm-achs){margin-left:auto;margin-right:16px}',
+      ':where(.gm-ach-remake){margin-inline-start:8px}',
+      ':where(.gm-header .gm-achs){margin-inline-start:auto;margin-inline-end:16px}',
       ':where(.gm-lb){display:block;margin-top:2px;font-size:11.5px;white-space:nowrap}',
-      ':where(.gm-pline .id-icons){margin-right:4px}',
+      ':where(.gm-pline .id-icons){margin-inline-end:4px}',
     ].forEach((rule) => sheet.insertRule(rule, 0));
   } catch {
     /* unstyled badges still read fine */
@@ -145,7 +148,7 @@
       btn.classList.add(ok ? 'id-icon-done' : 'id-icon-failed');
       setTimeout(() => btn.classList.remove('id-icon-done', 'id-icon-failed'), 1500);
     };
-    const copy = h('button', { class: 'id-icon id-icon-copy', type: 'button', title: `Copy ${riotId}`, 'aria-label': `Copy ${riotId}` }, lineIcon(ICON_COPY));
+    const copy = h('button', { class: 'id-icon id-icon-copy', type: 'button', title: tr('mt.copy', { riotId: riotId }, 'Copy {riotId}'), 'aria-label': tr('mt.copy', { riotId: riotId }, 'Copy {riotId}') }, lineIcon(ICON_COPY));
     copy.addEventListener('click', async (e) => {
       e.stopPropagation();
       let ok = false;
@@ -161,7 +164,7 @@
       }
       flash(copy, ok);
     });
-    const link = h('button', { class: 'id-icon id-icon-tracker', type: 'button', title: `Open ${riotId} on tracker.gg in your browser`, 'aria-label': `Open ${riotId} on tracker.gg` }, lineIcon(ICON_LINK));
+    const link = h('button', { class: 'id-icon id-icon-tracker', type: 'button', title: tr('mt.openOnTrackerGg', { riotId: riotId }, 'Open {riotId} on tracker.gg in your browser'), 'aria-label': tr('mt.openOnTrackerGg2', { riotId: riotId }, 'Open {riotId} on tracker.gg') }, lineIcon(ICON_LINK));
     link.addEventListener('click', async (e) => {
       e.stopPropagation();
       let r = ref ? await askMain('openTracker', ref) : null;
@@ -180,7 +183,7 @@
     const pos = [p.leaderboardRank, p.leaderboardPosition, typeof p.leaderboard === 'number' ? p.leaderboard : null, lb.rank, lb.position].find((v) => Number.isInteger(v) && v > 0);
     if (!pos) return null;
     const rr = [p.rr, lb.rr].find((v) => Number.isInteger(v) && v >= 0);
-    return `#${pos.toLocaleString('en-US')}` + (rr != null ? ` · ${rr} RR` : '');
+    return `#${pos.toLocaleString(loc())}` + (rr != null ? tr('app.rr', { rr: rr }, ' · {rr} RR') : '');
   }
 
   /**
@@ -229,7 +232,7 @@
     try {
       r = await o.fetchPage(page);
     } catch (err) {
-      r = { ok: false, code: 'IPC', message: IPC_FAIL };
+      r = { ok: false, code: 'IPC', message: IPC_FAIL() };
     }
     if (myGen !== gen) return; // data was reset while this was on its way
     list.loading = false;
@@ -241,7 +244,7 @@
       list.hasMore = !!r.hasMore;
       list.loaded = true;
     } else {
-      list.error = { code: (r && r.code) || 'ERROR', message: (r && r.message) || 'Something went wrong while loading the matches.' };
+      list.error = { code: (r && r.code) || 'ERROR', message: kn(r && r.message) || tr('mt.somethingWentWrongWhile', null, 'Something went wrong while loading the matches.') };
     }
     UI().render();
     // Keyboard users pressed "Load more", which is gone now: move them to the first new row.
@@ -266,7 +269,7 @@
     try {
       r = await fetch(id);
     } catch (err) {
-      r = { ok: false, code: 'IPC', message: IPC_FAIL };
+      r = { ok: false, code: 'IPC', message: IPC_FAIL() };
     }
     if (myGen !== gen || detailLoad.id !== k) return;
     detailLoad.loading = false;
@@ -274,7 +277,7 @@
       details.set(k, r.match);
       while (details.size > DETAIL_CACHE) details.delete(details.keys().next().value);
     } else {
-      detailLoad.error = { code: (r && r.code) || 'ERROR', message: (r && r.message) || 'Something went wrong while loading this match.' };
+      detailLoad.error = { code: (r && r.code) || 'ERROR', message: kn(r && r.message) || tr('mt.somethingWentWrongWhile2', null, 'Something went wrong while loading this match.') };
     }
     UI().render();
   }
@@ -325,7 +328,7 @@
       { class: 'gm-error', role: 'alert' },
       h('strong', { text: title }),
       h('p', { text: err.message }),
-      h('button', { class: 'btn btn-quiet', type: 'button', text: 'Try again', onclick: retry })
+      h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.tryAgain', null, 'Try again'), onclick: retry })
     );
   }
 
@@ -337,8 +340,8 @@
   function placeBadge(n) {
     const { h } = UI();
     if (!n) return h('span', { class: 'muted', text: '–' });
-    if (n === 1) return h('span', { class: 'gm-place gm-mvp', title: 'Highest combat score in the match', text: 'MVP' });
-    return h('span', { class: 'gm-place', title: `${ordinal(n)} highest combat score in the match`, text: `#${n}` });
+    if (n === 1) return h('span', { class: 'gm-place gm-mvp', title: tr('mt.highestCombatScoreIn', null, 'Highest combat score in the match'), text: 'MVP' });
+    return h('span', { class: 'gm-place', title: tr('mt.placeByCombat', { n: n }, 'Number {n} by combat score in the match'), text: `#${n}` });
   }
 
   // ---------- list ----------
@@ -346,16 +349,16 @@
     const { h, agentChip, ago } = UI();
     const res = m.result || 'none';
     const label = [
-      RESULT_SHORT[m.result] || 'Match',
-      `on ${m.map || 'unknown map'}`,
-      m.mode,
-      m.agent ? `as ${m.agent.name}` : null,
-      m.score ? `score ${m.score.us} to ${m.score.them}` : null,
+      RESULT_SHORT[m.result] || tr('mt.match', null, 'Match'),
+      tr('mt.on', { v: m.map || tr('mt.unknownMap', null, 'unknown map') }, 'on {v}'),
+      kn(m.mode),
+      m.agent ? tr('mt.as', { name: m.agent.name }, 'as {name}') : null,
+      m.score ? tr('mt.scoreTo', { us: m.score.us, them: m.score.them }, 'score {us} to {them}') : null,
       `K/D ${two(m.kd)}`,
-      `ACS ${whole(m.acs)}`,
-      m.placement === 1 ? 'MVP' : m.placement ? `placed ${ordinal(m.placement)}` : null,
+      tr('mt.acs', { acs: whole(m.acs) }, 'ACS {acs}'),
+      m.placement === 1 ? 'MVP' : m.placement ? tr('mt.placed', { placement: '#' + m.placement }, 'placed {placement}') : null,
       ...achievementList(m.achievements).map((x) => x.text),
-      m.remake === true ? 'remake' : null,
+      m.remake === true ? tr('dl.remake', null, 'Remake') : null,
       m.at ? ago(m.at) : null,
     ]
       .filter(Boolean)
@@ -367,7 +370,7 @@
         type: 'button',
         'data-id': m.id,
         'aria-label': label,
-        title: 'Open scoreboard',
+        title: tr('mt.openScoreboard', null, 'Open scoreboard'),
         onclick: () => open(m.id),
       },
       h('span', { class: 'gm-cell gm-agent' }, agentChip(m.agent, m.agent ? m.agent.name : '?')),
@@ -378,14 +381,14 @@
         h(
           'span',
           { class: 'gm-map-text' },
-          h('strong', { text: m.map || 'Unknown map' }),
-          h('span', { class: 'muted gm-mode', text: m.mode || '' }),
-          m.remake === true ? h('span', { class: 'gm-ach gm-ach-remake', title: 'This match ended early by a remake vote', text: 'Remake' }) : null,
+          h('strong', { text: m.map || tr('page.unknownMap', null, 'Unknown map') }),
+          h('span', { class: 'muted gm-mode', text: kn(m.mode) || '' }),
+          m.remake === true ? h('span', { class: 'gm-ach gm-ach-remake', title: tr('mt.thisMatchEndedEarly', null, 'This match ended early by a remake vote'), text: tr('dl.remake', null, 'Remake') }) : null,
           achievementBadges(m.achievements)
         )
       ),
       h('span', { class: 'gm-cell gm-score' }, h('span', { class: 'gm-res', text: RESULT_SHORT[m.result] || '' }), h('span', { class: 'gm-score-num', text: scoreText(m.score) })),
-      h('span', { class: 'gm-cell gm-num', title: `${whole(m.k)} kills, ${whole(m.d)} deaths` }, h('span', { class: gc('kd', m.kd), text: two(m.kd) })),
+      h('span', { class: 'gm-cell gm-num', title: tr('mt.killsDeaths', { k: whole(m.k), d: whole(m.d) }, '{k} kills, {d} deaths') }, h('span', { class: gc('kd', m.kd), text: two(m.kd) })),
       h('span', { class: 'gm-cell gm-num' }, h('span', { class: gc('acs', m.acs), text: whole(m.acs) })),
       h('span', { class: 'gm-cell gm-num' }, h('span', { class: gc('adr', m.adr), text: whole(m.adr) })),
       h('span', { class: 'gm-cell gm-num' }, h('span', { class: gc('hs', m.hs), text: pct(m.hs) })),
@@ -401,14 +404,14 @@
       'div',
       { class: 'gm-row gm-head', 'aria-hidden': 'true' },
       c(''),
-      c('Map'),
-      c('Result'),
-      c('K/D', 'gm-num', 'Kills per death'),
-      c('ACS', 'gm-num', 'Average combat score'),
-      c('ADR', 'gm-num', 'Average damage per round'),
-      c('HS%', 'gm-num', 'Headshot %'),
-      c('Place', 'gm-center', 'Your place in the match by combat score'),
-      c('Played', 'gm-when')
+      c(tr('bd.map', null, 'Map')),
+      c(tr('mt.result', null, 'Result')),
+      c('K/D', 'gm-num', tr('mt.killsPerDeath', null, 'Kills per death')),
+      c('ACS', 'gm-num', tr('mt.averageCombatScore', null, 'Average combat score')),
+      c('ADR', 'gm-num', tr('mt.averageDamagePerRound', null, 'Average damage per round')),
+      c('HS%', 'gm-num', tr('app.headshot2', null, 'Headshot %')),
+      c(tr('mt.place', null, 'Place'), 'gm-center', tr('mt.yourPlaceInThe', null, 'Your place in the match by combat score')),
+      c(tr('mt.played', null, 'Played'), 'gm-when')
     );
   }
 
@@ -442,26 +445,26 @@
       tools.push(
         h(
           'div',
-          { class: 'gm-modes', role: 'tablist', 'aria-label': 'Game mode' },
+          { class: 'gm-modes', role: 'tablist', 'aria-label': tr('top.gameMode', null, 'Game mode') },
           modes.map((x) =>
-            h('button', { class: 'gm-mode-tab', type: 'button', role: 'tab', 'aria-selected': String(x.mode === filter.mode), 'data-mode': x.mode, onclick: () => ((filter.mode = x.mode), UI().render()) }, x.mode, h('span', { class: 'gm-mode-n', text: String(x.count) }))
+            h('button', { class: 'gm-mode-tab', type: 'button', role: 'tab', 'aria-selected': String(x.mode === filter.mode), 'data-mode': x.mode, onclick: () => ((filter.mode = x.mode), UI().render()) }, kn(x.mode), h('span', { class: 'gm-mode-n', text: String(x.count) }))
           )
         )
       );
-      const pick = (label, value, options, set) => {
-        const sel = h('select', { 'aria-label': label }, h('option', { value: '', text: `Every ${label.toLowerCase()}` }), options.map((v) => h('option', { value: v, text: v, selected: v === value })));
+      const pick = (label, every, value, options, set) => {
+        const sel = h('select', { 'aria-label': label }, h('option', { value: '', text: every }), options.map((v) => h('option', { value: v, text: v, selected: v === value })));
         sel.addEventListener('change', () => {
           set(sel.value);
           UI().render();
         });
         return sel;
       };
-      tools.push(h('div', { class: 'gm-filters' }, pick('Agent', filter.agent, agents, (v) => (filter.agent = v)), pick('Map', filter.map, maps, (v) => (filter.map = v)), filter.agent || filter.map ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Clear filters', onclick: () => ((filter.agent = ''), (filter.map = ''), UI().render()) }) : null));
+      tools.push(h('div', { class: 'gm-filters' }, pick(tr('bd.agent', null, 'Agent'), tr('mt.allAgents', null, 'All agents'), filter.agent, agents, (v) => (filter.agent = v)), pick(tr('bd.map', null, 'Map'), tr('mt.allMaps', null, 'All maps'), filter.map, maps, (v) => (filter.map = v)), filter.agent || filter.map ? h('button', { class: 'btn btn-quiet', type: 'button', text: tr('mt.clearFilters', null, 'Clear filters'), onclick: () => ((filter.agent = ''), (filter.map = ''), UI().render()) }) : null));
     }
-    const out = [head, tools, rows.length ? h('div', { class: 'gm-list' }, listHead(), rows.map(listRow)) : emptyBox('No matches here', 'Nothing loaded matches these filters. Load more or clear the filters.')];
-    if (list.error) out.push(errorBox('Couldn’t load more matches', list.error, more));
-    else if (list.loading) out.push(spinnerBox('Loading more…'));
-    else if (list.hasMore) out.push(h('button', { class: 'btn btn-quiet gm-more', type: 'button', text: 'Load more', onclick: more }));
+    const out = [head, tools, rows.length ? h('div', { class: 'gm-list' }, listHead(), rows.map(listRow)) : emptyBox(tr('mt.noMatchesHere', null, 'No matches here'), tr('mt.nothingLoadedMatchesThese', null, 'Nothing loaded matches these filters. Load more or clear the filters.'))];
+    if (list.error) out.push(errorBox(tr('mt.couldntLoadMoreMatches', null, 'Couldn’t load more matches'), list.error, more));
+    else if (list.loading) out.push(spinnerBox(tr('mt.loadingMore', null, 'Loading more…')));
+    else if (list.hasMore) out.push(h('button', { class: 'btn btn-quiet gm-more', type: 'button', text: tr('mt.loadMore', null, 'Load more'), onclick: more }));
     return out;
   }
 
@@ -473,22 +476,22 @@
       // A standard match swaps sides after round 12, and each overtime pair after 24.
       if (rounds.length > 12 && (r.n === 13 || (r.n > 24 && r.n % 2 === 1))) kids.push(h('span', { class: 'gm-half', 'aria-hidden': 'true' }));
       const state = r.winner === 'ally' ? 'won' : r.winner === 'enemy' ? 'lost' : 'none';
-      const word = state === 'won' ? 'won' : state === 'lost' ? 'lost' : 'no result';
-      const text = `Round ${r.n}: ${word}${r.how ? ' · ' + r.how : ''}`;
+      const word = state === 'won' ? tr('mt.wonLower', null, 'won') : state === 'lost' ? tr('mt.lostLower', null, 'lost') : tr('mt.noResult', null, 'no result');
+      const text = tr('mt.round', { n: r.n, word: word, v: r.how ? ' · ' + kn(r.how) : '' }, 'Round {n}: {word}{v}');
       kids.push(h('span', { class: 'gm-round gm-round-' + state, role: 'listitem', title: text, 'aria-label': text, text: String(r.n) }));
     }
-    return h('div', { class: 'gm-rounds', role: 'list', 'aria-label': 'Rounds, oldest first' }, kids);
+    return h('div', { class: 'gm-rounds', role: 'list', 'aria-label': tr('mt.roundsOldestFirst', null, 'Rounds, oldest first') }, kids);
   }
 
   function scoreRow(p) {
     const { h, agentChip, rankPill } = UI();
     const badges = [];
-    if (p.isSelf) badges.push(h('span', { class: 'badge badge-you', text: 'You' }));
-    else if (p.inParty) badges.push(h('span', { class: 'badge', title: 'In your party in this match', text: 'Party' }));
+    if (p.isSelf) badges.push(h('span', { class: 'badge badge-you', text: tr('app.you', null, 'You') }));
+    else if (p.inParty) badges.push(h('span', { class: 'badge', title: tr('mt.inYourPartyIn', null, 'In your party in this match'), text: tr('mt.party', null, 'Party') }));
     let name;
     if (!p.shownName) {
       // No name in the match data: the agent, with no link or profile.
-      name = [h('span', { class: 'pname pname-hidden', title: 'Name not shown', text: p.agent ? p.agent.name : p.name || 'Player' })];
+      name = [h('span', { class: 'pname pname-hidden', title: tr('mt.nameNotShown', null, 'Name not shown'), text: p.agent ? p.agent.name : p.name || tr('app.player', null, 'Player') })];
     } else {
       name = [h('span', { class: 'pname', text: p.name }), p.tag ? h('span', { class: 'ptag', text: '#' + p.tag }) : null];
     }
@@ -499,7 +502,7 @@
       { class: 'gm-srow' + (p.isSelf || p.focus ? ' gm-self' : ''), role: 'row' },
       cell(agentChip(p.agent, p.name), 'gm-agent', p.agent ? p.agent.name : null),
       cell(h('span', { class: 'gm-pline' }, name, idIcons(p), badges, achievementBadges(p.achievements)), 'gm-player'),
-      cell([rankPill(p.tier ? { tier: p.tier } : null), lb ? h('span', { class: 'lb-pos gm-lb', title: 'Leaderboard position and rating this act', text: lb }) : null], 'gm-rank'),
+      cell([rankPill(p.tier ? { tier: p.tier } : null), lb ? h('span', { class: 'lb-pos gm-lb', title: tr('mt.leaderboardPositionAndRating', null, 'Leaderboard position and rating this act'), text: lb }) : null], 'gm-rank'),
       cell(h('span', { class: gc('acs', p.acs), text: whole(p.acs) }), 'gm-num gm-strong'),
       cell(whole(p.k), 'gm-num'),
       cell(whole(p.d), 'gm-num'),
@@ -513,34 +516,34 @@
   function scoreTable(team) {
     const { h } = UI();
     const col = (text, cls, title) => h('span', { class: 'gm-cell ' + (cls || ''), role: 'columnheader', title, text });
-    const outcome = team.won === true ? 'Won' : team.won === false ? 'Lost' : null;
+    const outcome = team.won === true ? tr('app.won', null, 'Won') : team.won === false ? tr('mt.lost', null, 'Lost') : null;
     return h(
       'div',
       { class: 'team gm-team team-' + team.key },
       h(
         'div',
         { class: 'team-head' },
-        h('h3', { text: team.title }),
+        h('h3', { text: kn(team.title) }),
         team.roundsWon != null
           ? h('span', { class: 'gm-team-score' + (team.won === true ? ' up' : team.won === false ? ' down' : '') }, outcome ? h('span', { class: 'gm-team-word', text: outcome }) : null, h('strong', { text: String(team.roundsWon) }))
-          : h('span', { class: 'muted', text: `${team.players.length} players` })
+          : h('span', { class: 'muted', text: tr('mt.players', { length: team.players.length }, '{length} players') })
       ),
       h(
         'div',
-        { class: 'gm-table', role: 'table', 'aria-label': team.title },
+        { class: 'gm-table', role: 'table', 'aria-label': kn(team.title) },
         h(
           'div',
           { class: 'gm-srow gm-shead', role: 'row' },
           col('', 'gm-agent'),
-          col('Player'),
-          col('Rank', null, 'Rank at the time of the match'),
-          col('ACS', 'gm-num', 'Average combat score'),
-          col('K', 'gm-num', 'Kills'),
-          col('D', 'gm-num', 'Deaths'),
-          col('K/D', 'gm-num', 'Kills per death'),
-          col('ADR', 'gm-num', 'Average damage per round'),
-          col('HS%', 'gm-num', 'Headshot %'),
-          col('FB', 'gm-num', 'First bloods: first kill of a round')
+          col(tr('app.player', null, 'Player')),
+          col(tr('ac.rank', null, 'Rank'), null, tr('mt.rankAtTheTime', null, 'Rank at the time of the match')),
+          col('ACS', 'gm-num', tr('mt.averageCombatScore', null, 'Average combat score')),
+          col('K', 'gm-num', tr('app.kills', null, 'Kills')),
+          col('D', 'gm-num', tr('mt.deaths', null, 'Deaths')),
+          col('K/D', 'gm-num', tr('mt.killsPerDeath', null, 'Kills per death')),
+          col('ADR', 'gm-num', tr('mt.averageDamagePerRound', null, 'Average damage per round')),
+          col('HS%', 'gm-num', tr('app.headshot2', null, 'Headshot %')),
+          col('FB', 'gm-num', tr('mt.firstBloodsFirstKill', null, 'First bloods: first kill of a round'))
         ),
         (team.players || []).map(scoreRow)
       )
@@ -549,7 +552,7 @@
 
   function matchHeader(d, mine) {
     const { h } = UI();
-    const meta = [d.mode, duration(d.durationMs), fullDate(d.at)].filter(Boolean).join(' · ');
+    const meta = [kn(d.mode), duration(d.durationMs), fullDate(d.at)].filter(Boolean).join(' · ');
     // The game server the match was played on, when the match data names it.
     const server = typeof d.server === 'string' && d.server.trim() ? d.server.trim() : null;
     return h(
@@ -558,9 +561,9 @@
       h(
         'div',
         { class: 'gm-header-main' },
-        h('h2', { text: d.map || (window.ScoutI18n ? window.ScoutI18n.t('page.unknownMap', null, 'Unknown map') : 'Unknown map') }),
+        h('h2', { text: d.map || tr('page.unknownMap', null, 'Unknown map') }),
         h('span', { class: 'muted', text: meta }),
-        server ? h('span', { class: 'muted gm-server', title: 'The game server this match was played on', text: `Server · ${server}` }) : null
+        server ? h('span', { class: 'muted gm-server', title: tr('mt.theGameServerThis', null, 'The game server this match was played on'), text: tr('app.server', { server: server }, 'Server · {server}') }) : null
       ),
       achievementBadges(d.achievements || mine),
       h('div', { class: 'gm-header-result' }, d.result ? h('span', { class: 'gm-res', text: RESULT_WORD[d.result] }) : null, d.score ? h('strong', { class: 'gm-big-score', text: scoreText(d.score) }) : null)
@@ -586,10 +589,10 @@
     try {
       r = await o.saveReplay(id);
     } catch {
-      r = { ok: false, message: IPC_FAIL };
+      r = { ok: false, message: IPC_FAIL() };
     }
     if (r && (r.ok || r.code === 'EXISTS')) replayState.set(id, { saved: true, savedId: (r && (r.id || r.replayId)) || null, already: !r.ok });
-    else replayState.set(id, { error: (r && typeof r.message === 'string' && r.message.trim()) || 'Couldn’t save this replay. Try again.' });
+    else replayState.set(id, { error: kn(r && typeof r.message === 'string' && r.message.trim()) || tr('mt.couldntSaveThisReplay', null, 'Couldn’t save this replay. Try again.') });
     UI().render();
     if (r && (r.ok || r.code === 'EXISTS')) focusAfterRender('.gm-replay-open');
   }
@@ -608,8 +611,8 @@
       return h(
         'span',
         { class: 'gm-replay gm-replay-saved', role: 'status' },
-        h('span', { text: st.already ? 'Already in Replays' : 'Saved to Replays' }),
-        h('button', { class: 'linklike gm-replay-open', type: 'button', text: 'Open', onclick: () => openReplays(st.savedId) })
+        h('span', { text: st.already ? tr('mt.alreadyInReplays', null, 'Already in Replays') : tr('mt.savedToReplays', null, 'Saved to Replays') }),
+        h('button', { class: 'linklike gm-replay-open', type: 'button', text: tr('mt.open', null, 'Open'), onclick: () => openReplays(st.savedId) })
       );
     }
     return h(
@@ -620,8 +623,8 @@
         class: 'btn btn-quiet gm-save-replay',
         type: 'button',
         disabled: !!st.busy,
-        title: 'Keep this match in Replays, with a 2D replay of every round, even after Riot’s match history drops it',
-        text: st.busy ? 'Saving…' : 'Save replay',
+        title: tr('mt.keepThisMatchIn', null, 'Keep this match in Replays, with a 2D replay of every round, even after Riot’s match history drops it'),
+        text: st.busy ? tr('mt.saving', null, 'Saving…') : tr('mt.saveReplay', null, 'Save replay'),
         onclick: () => saveReplay(id),
       })
     );
@@ -637,14 +640,14 @@
       if (detailLoad.id === k && detailLoad.error) {
         return [
           backButton(),
-          errorBox('Couldn’t load this match', detailLoad.error, () => {
+          errorBox(tr('mt.couldntLoadThisMatch', null, 'Couldn’t load this match'), detailLoad.error, () => {
             detailLoad.error = null;
             loadDetail(id);
             UI().render();
           }),
         ];
       }
-      return [backButton(), spinnerBox('Loading the scoreboard…')];
+      return [backButton(), spinnerBox(tr('mt.loadingTheScoreboard', null, 'Loading the scoreboard…'))];
     }
     const dm = /deathmatch/i.test(String(d.mode || '')); // no deathmatch in Replays
     // Save replay is for games you played (seen from another player's side there's nothing of yours to keep)
@@ -728,16 +731,16 @@
       return h(
         'div',
         { class: 'section-head' },
-        h('h2', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.matches', null, 'Career') : 'Career') }),
-        info.loaded ? h('span', { class: 'muted', text: `${info.count} loaded` }) : null,
-        info.loaded ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', disabled: info.loading, onclick: info.refresh }) : null
+        h('h2', { text: tr('page.matches', null, 'Career') }),
+        info.loaded ? h('span', { class: 'muted', text: tr('mt.loaded', { count: info.count }, '{count} loaded') }) : null,
+        info.loaded ? h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.refresh', null, 'Refresh'), disabled: info.loading, onclick: info.refresh }) : null
       );
     },
-    backLabel: '← All matches',
-    loadingText: 'Loading your matches…',
-    errorTitle: 'Couldn’t load your matches',
-    emptyTitle: 'No matches yet',
-    emptyBody: 'Play a match in any queue and it will be listed here with its full scoreboard.',
+    get backLabel() { return tr('mt.allMatches', null, '← All matches'); },
+    get loadingText() { return tr('mt.loadingYourMatches', null, 'Loading your matches…'); },
+    get errorTitle() { return tr('mt.couldntLoadYourMatches', null, 'Couldn’t load your matches'); },
+    get emptyTitle() { return tr('ac.noMatchesYet', null, 'No matches yet'); },
+    get emptyBody() { return tr('mt.playAMatchIn', null, 'Play a match in any queue and it will be listed here with its full scoreboard.'); },
   });
 
   // When another account is signed in, the loaded matches belong to someone else, so start over.
