@@ -454,8 +454,12 @@ class MatchBrowser {
     try {
       return await this.client.remote('pd', suffix, opts);
     } catch (e) {
+      // A short rate-limit wait is waited out once; a long one is reported (with
+      // e.retryAt) so the page can say when it retries, instead of hanging.
       if (e instanceof RiotError && e.code === 'RATE_LIMITED') {
-        await wait(Math.max(this.delayMs * 40, 0));
+        const left = e.retryAt ? e.retryAt - Date.now() : this.delayMs * 40;
+        if (left > 5000) throw e;
+        await wait(Math.max(left, 0));
         return this.client.remote('pd', suffix, opts);
       }
       throw e;

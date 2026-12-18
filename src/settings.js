@@ -341,6 +341,28 @@ class Settings {
     return this.getRegion();
   }
 
+  /** The region remembered for one account (key: a salted hash of its ID, never the ID), or null. */
+  getRegionFor(tag) {
+    const map = this.data.regionByAccount;
+    const r = map && typeof tag === 'string' ? map[tag] : null;
+    return typeof r === 'string' && /^[a-z]{2,5}$/.test(r) ? r : null;
+  }
+
+  /** Remember an account's region (at most 20 accounts kept). Writes only on a change. */
+  setRegionFor(tag, region) {
+    const r = typeof region === 'string' ? region.trim().toLowerCase() : '';
+    if (typeof tag !== 'string' || !/^[0-9a-f]{8,128}$/i.test(tag) || !/^[a-z]{2,5}$/.test(r)) return null;
+    const map = this.data.regionByAccount && typeof this.data.regionByAccount === 'object' ? this.data.regionByAccount : {};
+    if (map[tag] === r) return r;
+    delete map[tag];
+    map[tag] = r;
+    const keys = Object.keys(map);
+    while (keys.length > 20) delete map[keys.shift()];
+    this.data.regionByAccount = map;
+    this.write();
+    return r;
+  }
+
   /** Colour theme: 'light' (the default white and pink), 'dark' or 'system' (match Windows). */
   getTheme() {
     return THEMES.includes(this.data.theme) ? this.data.theme : 'light';

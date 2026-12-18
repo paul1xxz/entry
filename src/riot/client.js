@@ -51,6 +51,11 @@ const ID = '[0-9a-fA-F-]{36}';
 const LOCAL_READS = new Set([
   '/product-session/v1/external-sessions',
   '/entitlements/v1/token',
+  // 1.3.4 fallbacks, only read when the usual reads above are not enough:
+  // the signed-in access token (when the entitlements read fails) and the
+  // account's region (when the game's launch arguments name none).
+  '/rso-auth/v1/authorization/access-token',
+  '/riotclient/region-locale',
   '/chat/v4/presences',
   '/chat/v4/friends',
   '/chat/v4/friendrequests',
@@ -107,9 +112,158 @@ class RiotError extends Error {
   }
 }
 
+// Riot's entitlements service: turns an access token into an entitlements token.
+// Only used when the local client's own entitlements read fails (1.3.4 fallback).
+const ENTITLEMENTS_URL = 'https://entitlements.auth.riotgames.com/api/token/v1';
+
+// The version the game itself reports, e.g. release-11.10-shipping-14-3456789.
+const VERSION_RE = /^release-\d{2}\.\d{2}-shipping-[0-9a-z.-]+$/i;
+const UUID_RE = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g;
+
+// Rate limiting: wait at least Retry-After; without one, 30 s, doubling per repeat, at most 10 min.
+const COOL_BASE_MS = 30 * 1000;
+const COOL_MAX_MS = 10 * 60 * 1000;
+// Tokens last about an hour; read them again well before that.
+const AUTH_MAX_AGE_MS = 30 * 60 * 1000;
+// The game's version is read again this often (and whenever Riot refuses a request).
+const VERSION_MAX_AGE_MS = 15 * 60 * 1000;
+
+/**
+ * The VALORANT session among the Riot Client's sessions, or null. Matches the
+ * product id case-insensitively, the session's key, the launch arguments
+ * (-ares-deployment, -product=valorant) or the executable path.
+ */
+function findGameSession(sessions) {
+  if (!sessions || typeof sessions !== 'object') return null;
+  const list = Array.isArray(sessions) ? sessions.map((v, i) => [String(i), v]) : Object.entries(sessions);
+  const isGame = ([key, s]) => {
+    if (!s || typeof s !== 'object') return false;
+    const pid = String(s.productId || s.product || '').toLowerCase();
+    if (pid === 'valorant') return true;
+    if (pid && pid !== 'valorant' && pid !== '') return false; // another product (riot_client, league_of_legends, ...)
+    if (/valorant/i.test(key)) return true;
+    const lc = s.launchConfiguration || {};
+    const args = Array.isArray(lc.arguments) ? lc.arguments : [];
+    if (args.some((a) => typeof a === 'string' && (/^-ares-deployment=/i.test(a) || /^-product=valorant$/i.test(a)))) return true;
+    return typeof lc.executable === 'string' && /valorant/i.test(lc.executable) && !/riotclient/i.test(lc.executable);
+  };
+  const hit = list.find(isGame);
+  return hit ? hit[1] : null;
+}
+
+/** A region from launch arguments (-ares-deployment=eu, or the same as two arguments). */
+function regionFromArgs(args) {
+  if (!Array.isArray(args)) return null;
+  for (let i = 0; i < args.length; i++) {
+    const a = typeof args[i] === 'string' ? args[i].trim() : '';
+    let m = /^-ares-deployment=(.+)$/i.exec(a);
+    if (m) {
+      const r = knownRegion(m[1]);
+      if (r) return r;
+    }
+    if (/^-ares-deployment$/i.test(a) && knownRegion(args[i + 1])) return knownRegion(args[i + 1]);
+  }
+  return null;
+}
+
+/**
+ * What the game's own log says: { version, region, shard }, any of them null.
+ * The log has "CI server version: release-11.10-14-3456789" (no "shipping") and
+ * request URLs such as https://glz-eu-1.eu.a.pvp.net. The last mention wins.
+ */
+function parseShooterLog(text) {
+  const out = { version: null, region: null, shard: null };
+  if (typeof text !== 'string' || !text) return out;
+  let m;
+  const vre = /CI server version:\s*(release-[0-9A-Za-z.\-]+)/g;
+  while ((m = vre.exec(text))) out.version = m[1];
+  if (out.version && !/-shipping-/i.test(out.version)) {
+    const parts = out.version.split('-');
+    parts.splice(2, 0, 'shipping');
+    out.version = parts.join('-');
+  }
+  if (out.version && !VERSION_RE.test(out.version)) out.version = null;
+  const gre = /https:\/\/glz-([a-z]+)-1\.([a-z]+)\.a\.pvp\.net/g;
+  while ((m = gre.exec(text))) {
+    if (knownRegion(m[1])) {
+      out.region = m[1];
+      out.shard = m[2];
+    }
+  }
+  if (!out.shard) {
+    const pre = /https:\/\/pd\.([a-z]+)\.a\.pvp\.net/g;
+    while ((m = pre.exec(text))) out.shard = m[1];
+  }
+  return out;
+}
+
+/** The Riot Client's account region (/riotclient/region-locale) as a VALORANT region, or null. */
+function regionFromLocale(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  const raw = String(obj.region || obj.webRegion || '').trim().toLowerCase();
+  if (!raw) return null;
+  if (knownRegion(raw)) return raw;
+  const MAP = {
+    euw: 'eu', eune: 'eu', tr: 'eu', ru: 'eu', me: 'eu', me1: 'eu', eu1: 'eu',
+    na1: 'na', oc: 'ap', oc1: 'ap', oce: 'ap', jp: 'ap', jp1: 'ap', sg: 'ap', sg2: 'ap', ph: 'ap', ph2: 'ap', th: 'ap', th2: 'ap', tw: 'ap', tw2: 'ap', vn: 'ap', vn2: 'ap',
+    kr1: 'kr', br1: 'br', la1: 'latam', la2: 'latam', lan: 'latam', las: 'latam',
+  };
+  return MAP[raw] || null;
+}
+
+/** Retry-After (seconds or an HTTP date) in ms from now, or null. */
+function parseRetryAfter(value, now = Date.now()) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  if (Number.isFinite(n) && n >= 0) return Math.min(n * 1000, 60 * 60 * 1000);
+  const at = Date.parse(String(value));
+  if (Number.isFinite(at)) return Math.max(0, Math.min(at - now, 60 * 60 * 1000));
+  return null;
+}
+
+/** The account ID ("sub") inside an access token, or null. The token is never kept for this. */
+function jwtSubject(token) {
+  try {
+    const part = String(token).split('.')[1];
+    if (!part) return null;
+    const claims = JSON.parse(Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    return claims && typeof claims.sub === 'string' ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A request path with IDs and query values taken out, for the log: mmr/v1/players/{id}?queue=… */
+function pathTemplate(suffix) {
+  const [p, q] = String(suffix || '').split('?');
+  const bare = p.replace(UUID_RE, '{id}');
+  if (!q) return bare;
+  const keys = q.split('&').map((kv) => kv.split('=')[0]).filter(Boolean);
+  return bare + '?' + keys.map((k) => k + '=…').join('&');
+}
+
+/** Riot's error code from a response body (errorCode, or the httpStatus/message pair), or null. */
+function riotErrorCode(text) {
+  if (!text) return null;
+  try {
+    const j = JSON.parse(text);
+    const c = j && (j.errorCode || j.error || j.code);
+    return typeof c === 'string' && /^[A-Za-z0-9_.-]{1,60}$/.test(c) ? c : null;
+  } catch {
+    const m = /\b([A-Z][A-Z0-9_]{3,40})\b/.exec(String(text));
+    return m ? m[1] : null;
+  }
+}
+
 function defaultLockfilePath() {
   const base = process.env.LOCALAPPDATA || '';
   return path.join(base, 'Riot Games', 'Riot Client', 'Config', 'lockfile');
+}
+
+/** Where VALORANT writes its log (Windows), or null when there is no LOCALAPPDATA. */
+function defaultShooterLogPath() {
+  const base = process.env.LOCALAPPDATA;
+  return base ? path.join(base, 'VALORANT', 'Saved', 'Logs', 'ShooterGame.log') : null;
 }
 
 function isAllowed(kind, method, suffix) {
@@ -129,23 +283,122 @@ class RiotClient {
    */
   constructor(opts = {}) {
     this.lockfilePath = opts.lockfilePath || defaultLockfilePath();
+    this.shooterLogPath = opts.shooterLogPath !== undefined ? opts.shooterLogPath : defaultShooterLogPath();
     this.urls = opts.urls || null;
     this.fetch = opts.fetch || globalThis.fetch.bind(globalThis);
     this.getClientVersion = opts.getClientVersion || (async () => null);
     this.getSavedRegion = typeof opts.getSavedRegion === 'function' ? opts.getSavedRegion : () => null;
     this.onRegion = typeof opts.onRegion === 'function' ? opts.onRegion : () => {};
+    // Tests replace the loopback request: (pathname, lock, timeoutMs) => Promise<json>.
+    this.localRequest = typeof opts.localRequest === 'function' ? opts.localRequest : null;
+    // Diagnostics: told about every step and request, never tokens or IDs (see logEvent).
+    this.logger = typeof opts.log === 'function' ? opts.log : null;
+    this.now = typeof opts.now === 'function' ? opts.now : Date.now;
+    this.wait = typeof opts.wait === 'function' ? opts.wait : (ms) => new Promise((r) => setTimeout(r, ms));
     this.reportedRegion = null; // last region handed to onRegion, so it is told once per change
+    this.cool = {}; // kind -> { until, strikes }: Riot said "too many requests"
+    this.lastFailure = null; // { step, code, message, at }: why the last connect() failed
     this.reset();
   }
 
   reset() {
     this.lock = null;
     this.auth = null; // { accessToken, entitlement, puuid }
+    this.authAt = 0;
+    this.authSource = null; // 'entitlements' | 'access-token'
     this.region = null;
+    this.regionSource = null; // 'launch-args' | 'game-log' | 'riot-client' | 'saved'
     this.shard = null;
     this.clientVersion = null;
+    this.versionSource = null; // 'session' | 'game-log' | 'valorant-api' | 'session-raw'
+    this.versionAt = 0;
     this.clientOnly = false; // true while running from the Riot Client without the game
     this.prefsAuth = null; // tokens for Settings sync, read fresh before each use
+    this.gameSession = null;
+    this.logCache = null; // { at, info } from ShooterGame.log
+  }
+
+  /** Hand a diagnostics event to the logger. Never includes tokens, passwords or account IDs. */
+  logEvent(ev) {
+    if (!this.logger) return;
+    try {
+      this.logger(ev);
+    } catch {
+      /* logging never breaks the app */
+    }
+  }
+
+  /** Remember why connect() failed, log it, and throw the error. */
+  fail(step, code, message) {
+    const e = new RiotError(code, message);
+    e.step = step;
+    this.lastFailure = { step, code, message, at: this.now() };
+    this.logEvent({ area: 'connect', step, code, message });
+    throw e;
+  }
+
+  /** ms until requests to this service may go out again (Riot rate limit), 0 if now. */
+  cooldownLeft(kind) {
+    const c = this.cool[kind];
+    return c ? Math.max(0, c.until - this.now()) : 0;
+  }
+
+  /** The longest rate-limit wait across services: { kind, until } or null. */
+  rateLimit() {
+    let best = null;
+    for (const [kind, c] of Object.entries(this.cool)) {
+      if (c.until > this.now() && (!best || c.until > best.until)) best = { kind, until: c.until };
+    }
+    return best;
+  }
+
+  rateError(kind) {
+    const until = this.cool[kind] ? this.cool[kind].until : this.now();
+    const secs = Math.max(1, Math.ceil((until - this.now()) / 1000));
+    const e = new RiotError('RATE_LIMITED', `Riot is limiting requests. Retrying in ${secs}s.`, 429);
+    e.retryAt = until;
+    return e;
+  }
+
+  /** Riot answered 429: wait Retry-After, or back off 30 s, 60 s, 120 s … up to 10 min. */
+  noteRateLimit(kind, retryAfter) {
+    const c = this.cool[kind] || { until: 0, strikes: 0 };
+    c.strikes = Math.min(c.strikes + 1, 8);
+    const backoff = Math.min(COOL_BASE_MS * 2 ** (c.strikes - 1), COOL_MAX_MS);
+    const told = parseRetryAfter(retryAfter, this.now());
+    c.until = this.now() + Math.max(told != null ? told : backoff, told != null ? 1000 : 0);
+    this.cool[kind] = c;
+    this.logEvent({ area: 'rate-limit', kind, waitMs: c.until - this.now(), strikes: c.strikes });
+  }
+
+  /** What the Troubleshooting section shows. No tokens, no IDs. */
+  info() {
+    const rl = this.rateLimit();
+    return {
+      lockfile: !!this.readLockfile(),
+      signedIn: !!this.auth,
+      tokenSource: this.authSource,
+      tokenAgeMs: this.authAt ? this.now() - this.authAt : null,
+      clientOnly: this.clientOnly,
+      region: this.region,
+      regionSource: this.regionSource,
+      shard: this.shard,
+      clientVersion: this.clientVersion || null,
+      versionSource: this.versionSource,
+      rateLimitedUntil: rl ? rl.until : null,
+      lastFailure: this.lastFailure,
+    };
+  }
+
+  /**
+   * Start over: forget the lockfile, tokens, region and version and read them all
+   * again. Rate-limit waits are kept (Riot decides those), but their back-off resets.
+   */
+  async reconnect() {
+    this.reset();
+    for (const c of Object.values(this.cool)) c.strikes = 0;
+    this.logEvent({ area: 'connect', step: 'reconnect' });
+    await this.connect();
   }
 
   /** The remembered region, if it is one we know. Never throws. */
@@ -188,12 +441,13 @@ class RiotClient {
   }
 
   /** GET a path from the local Riot Client. Only ever connects to 127.0.0.1, only for LOCAL_READS. */
-  local(pathname, lockOverride) {
+  local(pathname, lockOverride, timeoutMs = 4000) {
     if (typeof pathname !== 'string' || !LOCAL_READS.has(pathname)) {
       return Promise.reject(new RiotError('BLOCKED', 'Local read not on the allowlist'));
     }
     const lock = lockOverride || this.lock;
     if (!lock) return Promise.reject(new RiotError('NO_CLIENT', 'Riot Client is not running'));
+    if (this.localRequest) return this.localRequest(pathname, lock, timeoutMs);
     return new Promise((resolve, reject) => {
       const req = https.request(
         {
@@ -208,7 +462,7 @@ class RiotClient {
           // The local client uses a self-signed certificate. This relaxed check
           // applies to this one loopback connection and nothing else.
           rejectUnauthorized: false,
-          timeout: 4000,
+          timeout: timeoutMs,
         },
         (res) => {
           const chunks = [];
@@ -251,90 +505,284 @@ class RiotClient {
     }
   }
 
+  /**
+   * A local read that tolerates a busy Riot Client: on a timeout or a refused
+   * connection the lockfile is read again (the client may have restarted on a
+   * new port and password) and the read is tried once more with a longer wait.
+   */
+  async localRetry(pathname) {
+    try {
+      return await this.local(pathname);
+    } catch (e) {
+      if (!(e instanceof RiotError) || !(e.code === 'LOCAL_DOWN' || e.status === 401 || e.status === 403)) throw e;
+      const lock = this.readLockfile();
+      if (!lock) throw e;
+      this.lock = lock;
+      return this.local(pathname, lock, 8000);
+    }
+  }
+
   /** Make sure we know the lockfile, the region and have fresh-enough tokens. */
   async connect() {
     const lock = this.readLockfile();
     if (!lock) {
       this.reset();
-      throw new RiotError('NO_CLIENT', 'Riot Client is not running');
+      this.fail('lockfile', 'NO_CLIENT', 'Riot Client is not running');
     }
-    if (this.lock && (this.lock.port !== lock.port || this.lock.password !== lock.password)) this.reset();
+    if (this.lock && (this.lock.port !== lock.port || this.lock.password !== lock.password)) {
+      this.logEvent({ area: 'connect', step: 'lockfile', note: 'lockfile changed' });
+      this.reset();
+    }
     this.lock = lock;
 
     let sessions;
     try {
-      sessions = await this.local('/product-session/v1/external-sessions');
+      sessions = await this.localRetry('/product-session/v1/external-sessions');
     } catch (e) {
       this.reset(); // stale lockfile, or the client is still starting
-      throw new RiotError('NO_CLIENT', 'Riot Client is not running');
+      this.fail('sessions', 'NO_CLIENT', 'Riot Client is not running' + (e && e.message ? ` (${e.message})` : ''));
     }
-    const game = Object.values(sessions || {}).find((s) => s && s.productId === 'valorant');
+    const game = findGameSession(sessions);
+    this.gameSession = game;
     const wasClientOnly = this.clientOnly;
-    let region;
-    if (game) {
-      const args = (game.launchConfiguration && game.launchConfiguration.arguments) || [];
-      const dep = args.find((a) => typeof a === 'string' && a.startsWith('-ares-deployment='));
-      region = dep ? dep.split('=')[1].toLowerCase() : null;
-      if (!region || !/^[a-z]{2,5}$/.test(region)) {
-        this.clientOnly = false;
-        throw new RiotError('NO_REGION', 'Could not work out your VALORANT region');
-      }
-      this.reportRegion(region);
-    } else {
+
+    if (!game) {
       // Game closed: carry on only if we remember which region this PC plays in.
-      region = this.savedRegion();
+      const region = this.savedRegion();
       if (!region) {
         this.auth = null;
         this.clientOnly = false;
-        throw new RiotError('NO_GAME', 'VALORANT is not running');
+        const e = new RiotError('NO_GAME', 'VALORANT is not running');
+        e.reason = 'no-valorant';
+        e.step = 'sessions';
+        this.lastFailure = { step: 'sessions', code: 'NO_GAME', reason: 'no-valorant', message: e.message, at: this.now() };
+        throw e;
       }
-    }
-    this.region = region;
-    this.shard = SHARDS[region] || region;
-
-    if (game) {
-      // Coming back from client-only mode, read the tokens again: the game's
-      // session is the one that counts from here on.
-      if (!this.auth || wasClientOnly) await this.refreshAuth();
-      this.clientOnly = false;
-    } else {
       // Without the game, someone can sign out and in as another account while
       // this app keeps running, so the tokens are read again on every pass
       // (one loopback request). No tokens means not signed in: NO_GAME.
       try {
-        await this.refreshAuth();
+        await this.refreshAuth({ fallback: false });
       } catch (e) {
         this.clientOnly = false;
+        e.reason = 'no-valorant';
         throw e;
       }
+      this.region = region;
+      this.regionSource = 'saved';
+      this.shard = SHARDS[region] || region;
       this.clientOnly = true;
+    } else {
+      // Coming back from client-only mode, read the tokens again: the game's
+      // session is the one that counts from here on. Tokens are also read again
+      // every 30 minutes, before Riot's one-hour expiry.
+      if (!this.auth || wasClientOnly || this.now() - this.authAt > AUTH_MAX_AGE_MS) {
+        try {
+          await this.refreshAuth({ fallback: true });
+        } catch (e) {
+          e.reason = 'no-tokens';
+          if (this.lastFailure) this.lastFailure.reason = 'no-tokens';
+          throw e;
+        }
+      }
+      this.clientOnly = false;
+      if (!this.region || wasClientOnly || this.regionSource === 'saved') await this.detectRegion(game);
     }
 
-    if (!this.clientVersion) {
-      let v = null;
+    if (!this.clientVersion || this.now() - this.versionAt > VERSION_MAX_AGE_MS) await this.detectVersion(game);
+    this.lastFailure = null;
+  }
+
+  /** The game's log, read at most every 30 s. { version, region, shard }. Never throws. */
+  readShooterLog() {
+    const now = this.now();
+    if (this.logCache && now - this.logCache.at < 30 * 1000) return this.logCache.info;
+    let info = { version: null, region: null, shard: null };
+    if (this.shooterLogPath) {
+      try {
+        const st = fs.statSync(this.shooterLogPath);
+        const max = 32 * 1024 * 1024;
+        let text;
+        if (st.size <= max) text = fs.readFileSync(this.shooterLogPath, 'utf8');
+        else {
+          // A huge log: its start (the version line) and its end (recent request URLs).
+          const fd = fs.openSync(this.shooterLogPath, 'r');
+          try {
+            const head = Buffer.alloc(4 * 1024 * 1024);
+            const tail = Buffer.alloc(8 * 1024 * 1024);
+            fs.readSync(fd, head, 0, head.length, 0);
+            fs.readSync(fd, tail, 0, tail.length, st.size - tail.length);
+            text = head.toString('utf8') + '\n' + tail.toString('utf8');
+          } finally {
+            fs.closeSync(fd);
+          }
+        }
+        info = parseShooterLog(text);
+      } catch {
+        /* no log (yet), or it is being rotated */
+      }
+    }
+    this.logCache = { at: now, info };
+    return info;
+  }
+
+  /**
+   * Work out the region of the running game: its launch arguments, then the
+   * game's log, then the Riot Client's account region, then the region
+   * remembered for this account. NO_REGION if none of them says.
+   */
+  async detectRegion(game) {
+    const args = (game && game.launchConfiguration && game.launchConfiguration.arguments) || [];
+    let region = regionFromArgs(args);
+    let source = region ? 'launch-args' : null;
+    let shard = null;
+    if (!region) {
+      const log = this.readShooterLog();
+      if (log.region) {
+        region = log.region;
+        shard = log.shard;
+        source = 'game-log';
+      }
+    }
+    if (!region) {
+      try {
+        region = regionFromLocale(await this.local('/riotclient/region-locale'));
+        if (region) source = 'riot-client';
+      } catch {
+        region = null;
+      }
+    }
+    if (!region) {
+      region = this.savedRegion();
+      if (region) source = 'saved';
+    }
+    if (!region) {
+      const e = new RiotError('NO_REGION', 'Could not work out your VALORANT region');
+      e.reason = 'no-region';
+      e.step = 'region';
+      this.lastFailure = { step: 'region', code: 'NO_REGION', reason: 'no-region', message: e.message, at: this.now() };
+      this.logEvent({ area: 'connect', step: 'region', code: 'NO_REGION' });
+      throw e;
+    }
+    if (source !== this.regionSource || region !== this.region) this.logEvent({ area: 'connect', step: 'region', region, source });
+    this.region = region;
+    this.regionSource = source;
+    this.shard = shard && /^[a-z]{2,5}$/.test(shard) ? shard : SHARDS[region] || region;
+    if (source !== 'saved') this.reportRegion(region);
+  }
+
+  /**
+   * The version to send as X-Riot-ClientVersion: the running game's own (its
+   * session, then its log), then valorant-api.com, then whatever the session says.
+   */
+  async detectVersion(game) {
+    let v = null;
+    let source = null;
+    const sv = game && typeof game.version === 'string' ? game.version.trim() : '';
+    if (VERSION_RE.test(sv)) {
+      v = sv;
+      source = 'session';
+    }
+    if (!v) {
+      const log = this.readShooterLog();
+      if (log.version) {
+        v = log.version;
+        source = 'game-log';
+      }
+    }
+    if (!v) {
       try {
         v = await this.getClientVersion();
       } catch {
         v = null;
       }
-      this.clientVersion = v || (game && game.version) || '';
+      if (v) source = 'valorant-api';
     }
+    if (!v && sv) {
+      v = sv;
+      source = 'session-raw';
+    }
+    if (v !== this.clientVersion) this.logEvent({ area: 'connect', step: 'version', version: v || null, source });
+    this.clientVersion = v || '';
+    this.versionSource = source;
+    this.versionAt = this.now();
   }
 
-  async refreshAuth() {
-    let t;
+  /**
+   * Read the signed-in session's tokens. The usual way is the local
+   * entitlements read; when it fails (or the answer is incomplete) and
+   * `fallback` is on, it is tried again with a fresh lockfile, then the local
+   * access token is turned into an entitlements token by Riot's entitlements
+   * service (the same exchange the game does).
+   */
+  async refreshAuth({ fallback = true } = {}) {
+    const take = (t) => {
+      if (!t || typeof t !== 'object') return null;
+      const accessToken = t.accessToken || t.access_token;
+      const entitlement = t.token || t.entitlements_token || t.entitlementsToken;
+      const puuid = t.subject || t.sub || (accessToken ? jwtSubject(accessToken) : null);
+      return accessToken && entitlement && puuid ? { accessToken, entitlement, puuid } : null;
+    };
+    let why = 'no answer';
     try {
-      t = await this.local('/entitlements/v1/token');
+      const got = take(fallback ? await this.localRetry('/entitlements/v1/token') : await this.local('/entitlements/v1/token'));
+      if (got) return this.setAuth(got, 'entitlements');
+      why = 'incomplete answer';
     } catch (e) {
-      this.auth = null;
-      throw new RiotError('NO_GAME', 'Not signed in to VALORANT yet');
+      why = e && e.status ? `local ${e.status}` : (e && e.code) || 'error';
     }
-    if (!t || !t.accessToken || !t.token || !t.subject) {
-      this.auth = null;
-      throw new RiotError('NO_GAME', 'Not signed in to VALORANT yet');
+    this.logEvent({ area: 'connect', step: 'tokens', note: 'entitlements read failed', why });
+    if (fallback) {
+      try {
+        const got = await this.tokensFromAccessToken();
+        if (got) return this.setAuth(got, 'access-token');
+      } catch (e) {
+        why += `; fallback: ${(e && e.code) || 'error'}${e && e.status ? ' ' + e.status : ''}`;
+      }
     }
+    this.auth = null;
+    this.authAt = 0;
+    const e = new RiotError('NO_GAME', 'Not signed in to VALORANT yet');
+    e.step = 'tokens';
+    e.detail = why;
+    this.lastFailure = { step: 'tokens', code: 'NO_GAME', message: 'Sign-in tokens unavailable (' + why + ')', at: this.now() };
+    this.logEvent({ area: 'connect', step: 'tokens', code: 'NO_GAME', why });
+    throw e;
+  }
+
+  setAuth(got, source) {
     // Held in memory only. Never written to disk or logged.
-    this.auth = { accessToken: t.accessToken, entitlement: t.token, puuid: t.subject };
+    this.auth = got;
+    this.authAt = this.now();
+    if (source !== this.authSource) this.logEvent({ area: 'connect', step: 'tokens', source });
+    this.authSource = source;
+  }
+
+  /** Fallback: the local access token, exchanged for an entitlements token. */
+  async tokensFromAccessToken() {
+    const t = await this.localRetry('/rso-auth/v1/authorization/access-token');
+    const accessToken = t && (t.token || t.accessToken || t.access_token);
+    if (!accessToken) throw new RiotError('NO_GAME', 'No access token');
+    const puuid = jwtSubject(accessToken);
+    if (!puuid) throw new RiotError('NO_GAME', 'Access token without an account');
+    const url = (this.urls && this.urls.entitlements) || ENTITLEMENTS_URL;
+    let res;
+    try {
+      res = await this.fetch(url, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+        body: '{}',
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch {
+      throw new RiotError('NETWORK', "Couldn't reach Riot's entitlements service");
+    }
+    this.logEvent({ area: 'request', kind: 'entitlements', method: 'POST', path: 'api/token/v1', status: res.status });
+    if (!res.ok) throw new RiotError('HTTP', `Entitlements service answered ${res.status}`, res.status);
+    const j = await res.json().catch(() => null);
+    const entitlement = j && (j.entitlements_token || j.token);
+    if (!entitlement) throw new RiotError('NO_GAME', 'No entitlements token');
+    return { accessToken, entitlement, puuid };
   }
 
   base(kind, shard) {
@@ -383,7 +831,7 @@ class RiotClient {
     } catch {
       return false;
     }
-    return Object.values(sessions || {}).some((x) => x && x.productId === 'valorant');
+    return !!findGameSession(sessions);
   }
 
   /**
@@ -510,9 +958,23 @@ class RiotClient {
     return true;
   }
 
+  /**
+   * Riot refused the tokens or the version: read the lockfile, the tokens and
+   * the game's version again before the one retry.
+   */
+  async recover(status, riotCode) {
+    this.logEvent({ area: 'recover', status, code: riotCode || null });
+    const lock = this.readLockfile();
+    if (lock) this.lock = lock;
+    await this.refreshAuth({ fallback: !this.clientOnly });
+    this.logCache = null;
+    await this.detectVersion(this.gameSession);
+  }
+
   async send(kind, suffix, opts = {}, retried = false) {
     const method = opts.method || 'GET';
     if (!this.auth) throw new RiotError('NO_GAME', 'Not signed in to VALORANT yet');
+    if (this.cooldownLeft(kind) > 0) throw this.rateError(kind);
 
     const headers = {
       Authorization: 'Bearer ' + this.auth.accessToken,
@@ -527,6 +989,8 @@ class RiotClient {
       body = JSON.stringify(opts.body);
     }
 
+    const started = this.now();
+    const where = { area: 'request', kind, method, path: pathTemplate(suffix) };
     let res;
     try {
       const shard = opts.shard && /^[a-z]{2,5}$/.test(opts.shard) ? opts.shard : undefined;
@@ -537,25 +1001,67 @@ class RiotClient {
         signal: AbortSignal.timeout(8000),
       });
     } catch (e) {
-      throw new RiotError('NETWORK', 'Network problem reaching Riot: ' + (e && e.message ? e.message : e));
+      const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+      this.logEvent(Object.assign({}, where, { status: 0, code: timeout ? 'TIMEOUT' : 'NETWORK', ms: this.now() - started }));
+      throw new RiotError('NETWORK', timeout ? 'Riot did not answer in time' : 'Network problem reaching Riot: ' + (e && e.message ? e.message : e));
     }
+    const ms = this.now() - started;
 
-    if (res.status === 404) return null;
-    if ((res.status === 401 || res.status === 400) && !retried) {
+    if (res.status === 404) {
+      this.logEvent(Object.assign({}, where, { status: 404, ms }));
+      return null;
+    }
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
       const text = await res.text().catch(() => '');
-      if (res.status === 401 || /BAD_CLAIMS/.test(text)) {
-        await this.refreshAuth(); // tokens last about an hour
+      const riotCode = riotErrorCode(text);
+      this.logEvent(Object.assign({}, where, { status: res.status, code: riotCode, ms }));
+      if (!retried) {
+        // Expired or refused tokens (401, 403, 400 BAD_CLAIMS) or a version Riot no
+        // longer accepts: read everything again and try once more.
+        await this.recover(res.status, riotCode);
         return this.send(kind, suffix, opts, true);
       }
-      throw new RiotError('HTTP', `Riot answered 400 for ${kind}`, 400);
+      const code = res.status === 400 ? 'HTTP' : 'AUTH';
+      const err = new RiotError(code, `Riot answered ${res.status}${riotCode ? ' ' + riotCode : ''} for ${kind}`, res.status);
+      err.riotCode = riotCode;
+      throw err;
+    }
+    if (res.status === 429) {
+      const ra = res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : null;
+      this.noteRateLimit(kind, ra);
+      this.logEvent(Object.assign({}, where, { status: 429, ms }));
+      throw this.rateError(kind);
     }
     if (!res.ok) {
-      const code = res.status === 429 ? 'RATE_LIMITED' : 'HTTP';
-      throw new RiotError(code, `Riot answered ${res.status} for ${kind}`, res.status);
+      this.logEvent(Object.assign({}, where, { status: res.status, ms }));
+      throw new RiotError('HTTP', `Riot answered ${res.status} for ${kind}`, res.status);
     }
+    if (this.cool[kind]) this.cool[kind].strikes = 0;
     if (opts.empty) return true;
-    return res.json();
+    try {
+      return await res.json();
+    } catch {
+      this.logEvent(Object.assign({}, where, { status: res.status, code: 'BAD_JSON', ms }));
+      throw new RiotError('BAD_DATA', 'Riot sent something Entry could not read');
+    }
   }
 }
 
-module.exports = { RiotClient, RiotError, isAllowed, defaultLockfilePath, REGIONS, prefsHostsFor, PREFS_HOSTS, LOCAL_READS };
+module.exports = {
+  RiotClient,
+  RiotError,
+  isAllowed,
+  defaultLockfilePath,
+  REGIONS,
+  prefsHostsFor,
+  PREFS_HOSTS,
+  LOCAL_READS,
+  findGameSession,
+  regionFromArgs,
+  regionFromLocale,
+  parseShooterLog,
+  parseRetryAfter,
+  pathTemplate,
+  riotErrorCode,
+  jwtSubject,
+};

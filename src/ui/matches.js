@@ -244,7 +244,7 @@
       list.hasMore = !!r.hasMore;
       list.loaded = true;
     } else {
-      list.error = { code: (r && r.code) || 'ERROR', message: kn(r && r.message) || tr('mt.somethingWentWrongWhile', null, 'Something went wrong while loading the matches.') };
+      list.error = { code: (r && r.code) || 'ERROR', status: (r && r.status) || null, retryAt: (r && r.retryAt) || null, riotCode: (r && r.riotCode) || null, message: kn(r && r.message) || tr('mt.somethingWentWrongWhile', null, 'Something went wrong while loading the matches.') };
     }
     UI().render();
     // Keyboard users pressed "Load more", which is gone now: move them to the first new row.
@@ -277,7 +277,7 @@
       details.set(k, r.match);
       while (details.size > DETAIL_CACHE) details.delete(details.keys().next().value);
     } else {
-      detailLoad.error = { code: (r && r.code) || 'ERROR', message: kn(r && r.message) || tr('mt.somethingWentWrongWhile2', null, 'Something went wrong while loading this match.') };
+      detailLoad.error = { code: (r && r.code) || 'ERROR', status: (r && r.status) || null, retryAt: (r && r.retryAt) || null, riotCode: (r && r.riotCode) || null, message: kn(r && r.message) || tr('mt.somethingWentWrongWhile2', null, 'Something went wrong while loading this match.') };
     }
     UI().render();
   }
@@ -323,12 +323,22 @@
 
   function errorBox(title, err, retry) {
     const { h } = UI();
+    // 1.3.4: the reason in plain words, the technical code, and Reconnect (reads the sign-in, region and version again).
+    const conn = window.EntryConn;
+    const technical = ['RATE_LIMITED', 'AUTH', 'HTTP', 'NETWORK', 'NO_GAME', 'NO_CLIENT'].includes(err.code);
+    const reason = conn && technical ? conn.errorReason(err) : err.message;
     return h(
       'div',
       { class: 'gm-error', role: 'alert' },
       h('strong', { text: title }),
-      h('p', { text: err.message }),
-      h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.tryAgain', null, 'Try again'), onclick: retry })
+      h('p', { 'data-retry-at': err.code === 'RATE_LIMITED' && err.retryAt ? String(err.retryAt) : null, text: reason }),
+      conn && technical ? h('p', { class: 'muted conn-code', text: conn.errorCodeLine(err) }) : null,
+      h(
+        'div',
+        { class: 'conn-actions' },
+        h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.tryAgain', null, 'Try again'), onclick: retry }),
+        conn && technical && api && typeof api.reconnect === 'function' ? conn.reconnectButton(() => retry()) : null
+      )
     );
   }
 

@@ -67,6 +67,89 @@ function optional(rel) {
   }
 }
 
+// Troubleshooting log; a do-nothing stand-in until the app is ready.
+let logger = { log() {}, tail: () => [] };
+// Test runs only: SCOUTBOARD_FIXTURE_FAIL=rate|auth|no-tokens|no-region|no-valorant shows that failure.
+let fixtureFail = FIXTURES ? process.env.SCOUTBOARD_FIXTURE_FAIL || null : null;
+
+/** The fixture snapshot with a simulated failure laid over it (test runs only). */
+function withFixtureFail(base) {
+  if (!fixtureFail) return base;
+  if (['no-tokens', 'no-region', 'no-valorant'].includes(fixtureFail)) {
+    const msg = { 'no-tokens': 'Not signed in to VALORANT yet', 'no-region': 'Could not work out your VALORANT region', 'no-valorant': 'VALORANT is not running' }[fixtureFail];
+    return Object.assign({}, base, { status: 'no-game', reason: fixtureFail, message: msg, account: null, live: { phase: 'menus' }, matches: null, store: null, errors: {} });
+  }
+  const retryAt = Date.now() + 45 * 1000;
+  const err =
+    fixtureFail === 'rate'
+      ? { code: 'RATE_LIMITED', message: 'Riot is limiting requests.', status: 429, retryAt }
+      : { code: 'AUTH', message: 'Riot answered 403 for pd', status: 403, riotCode: 'BAD_CLAIMS' };
+  return Object.assign({}, base, {
+    status: 'connected',
+    message: fixtureFail === 'rate' ? 'Riot is limiting requests. Retrying in 45s.' : 'Store: Riot answered 403 for pd',
+    live: { phase: 'menus' },
+    store: null,
+    matches: null,
+    errors: { live: err, career: err, store: err },
+    rateLimitedUntil: fixtureFail === 'rate' ? retryAt : null,
+  });
+}
+
+/** Troubleshooting data for test runs. */
+function fixtureDiagnostics() {
+  const snap = current();
+  const now = Date.now();
+  return {
+    status: snap.status,
+    reason: snap.reason || null,
+    message: snap.message || null,
+    clientOnly: !!snap.clientOnly,
+    phase: (snap.live && snap.live.phase) || null,
+    errors: snap.errors || {},
+    client: {
+      lockfile: true,
+      signedIn: fixtureFail !== 'no-tokens',
+      tokenSource: fixtureFail === 'no-tokens' ? null : 'entitlements',
+      tokenAgeMs: 12 * 60 * 1000,
+      clientOnly: false,
+      region: fixtureFail === 'no-region' ? null : 'eu',
+      regionSource: fixtureFail === 'no-region' ? null : 'launch-args',
+      shard: fixtureFail === 'no-region' ? null : 'eu',
+      clientVersion: 'release-11.10-shipping-14-3456789',
+      versionSource: 'session',
+      rateLimitedUntil: snap.rateLimitedUntil || null,
+      lastFailure: fixtureFail && fixtureFail.startsWith('no-') ? { step: fixtureFail === 'no-tokens' ? 'tokens' : fixtureFail === 'no-region' ? 'region' : 'sessions', code: 'NO_GAME', message: snap.message, at: now - 4000 } : null,
+    },
+    updatedAt: now,
+    appVersion: app.getVersion(),
+    logFolder: path.join(app.getPath('userData'), 'logs'),
+  };
+}
+
+/** "Copy diagnostics": plain text, no tokens or IDs (the log lines are redacted already). */
+function diagnosticsText(d, lines) {
+  const { redact } = require('./logger');
+  const c = d.client || {};
+  const when = (ms) => (ms ? new Date(ms).toISOString() : '-');
+  const out = [
+    `Entry ${d.appVersion || ''} diagnostics (${new Date().toISOString()})`,
+    `Status: ${d.status}${d.reason ? ' (' + d.reason + ')' : ''}${d.clientOnly ? ', Riot Client only' : ''}`,
+    `Message: ${d.message || '-'}`,
+    `Riot Client lockfile: ${c.lockfile ? 'found' : 'not found'}`,
+    `Signed in: ${c.signedIn ? 'yes' : 'no'}${c.tokenSource ? ' (via ' + c.tokenSource + ')' : ''}${c.tokenAgeMs != null ? ', tokens ' + Math.round(c.tokenAgeMs / 60000) + ' min old' : ''}`,
+    `Region / shard: ${c.region || '-'} / ${c.shard || '-'}${c.regionSource ? ' (from ' + c.regionSource + ')' : ''}`,
+    `Client version: ${c.clientVersion || '-'}${c.versionSource ? ' (from ' + c.versionSource + ')' : ''}`,
+    `Rate limited until: ${when(c.rateLimitedUntil)}`,
+    `Last connect failure: ${c.lastFailure ? `${c.lastFailure.step} ${c.lastFailure.code} ${c.lastFailure.message || ''}` : '-'}`,
+  ];
+  for (const area of ['live', 'career', 'store']) {
+    const e = d.errors && d.errors[area];
+    out.push(`Last error, ${area}: ${e ? `${e.code}${e.status ? ' ' + e.status : ''}${e.riotCode ? ' ' + e.riotCode : ''} ${e.message || ''}` : '-'}`);
+  }
+  if (lines && lines.length) out.push('', 'Recent log lines:', ...lines);
+  return redact(out.join('\n'));
+}
+
 const BG = { light: '#ffffff', dark: '#121014' };
 const MIN = 60 * 1000;
 const SESSION_EVERY_MS = 10 * MIN; // saved sign-in and penalties: read at most this often
@@ -157,7 +240,7 @@ function current() {
     const sample = fixture('sample');
     // eslint-disable-next-line no-unused-vars
     const { demo, demoPhase, ...rest } = sample ? sample.snapshot(fixtureState.phase) : {};
-    base = rest;
+    base = withFixtureFail(rest);
   } else {
     // eslint-disable-next-line no-unused-vars
     const { demo, ...rest } = service.snapshot || {};
@@ -1106,17 +1189,34 @@ if (!app.requestSingleInstanceLock()) {
     const userData = app.getPath('userData');
     assets = new Assets({ cacheFile: path.join(userData, 'assets-cache.json') });
     settings = new Settings(path.join(userData, 'settings.json'));
+    // Troubleshooting log (1.3.4): %AppData%\Entry\logs\entry.log, redacted, rotated at ~1 MB × 3.
+    const { Logger } = require('./logger');
+    logger = new Logger({ dir: path.join(userData, 'logs') });
+    logger.log({ area: 'app', event: 'start', version: app.getVersion(), platform: process.platform, fixtures: FIXTURES || null });
+    // The region is remembered per account (by a salted hash, never the ID) and for this PC.
+    let regionAccount = null;
     const client = new RiotClient({
       getClientVersion: async () => {
         await assets.load();
         return assets.version;
       },
       // With the game closed, the Riot Client alone is enough once the region is known.
-      getSavedRegion: () => settings.getRegion(),
+      getSavedRegion: () => (regionAccount && settings.getRegionFor(regionAccount)) || settings.getRegion(),
       onRegion: (region) => {
         settings.setRegion(region);
+        if (client.puuid) settings.setRegionFor(accountTag(settings.friendSalt(), client.puuid), region);
       },
+      log: (ev) => logger.log(ev),
     });
+    const connectRaw = client.connect.bind(client);
+    client.connect = async () => {
+      // After a pass, the account seen is the one whose region is looked up next time.
+      try {
+        return await connectRaw();
+      } finally {
+        regionAccount = client.puuid ? accountTag(settings.friendSalt(), client.puuid) : regionAccount;
+      }
+    };
     riot = client;
     const browser = new MatchBrowser({ client, assets });
     // Friends are named by a keyed hash of their account ID: the same ref after a restart, never the ID.
@@ -1148,6 +1248,16 @@ if (!app.requestSingleInstanceLock()) {
     service.on('update', () => {
       if (!FIXTURES) push();
     });
+    // The log notes each change of connection state and each new per-page error.
+    let lastLogged = '';
+    service.on('update', (snap) => {
+      const key = [snap.status, snap.reason, snap.clientOnly, snap.live && snap.live.phase].join('|');
+      if (key !== lastLogged) {
+        lastLogged = key;
+        logger.log({ area: 'status', status: snap.status, reason: snap.reason, clientOnly: snap.clientOnly, phase: snap.live && snap.live.phase, message: snap.message });
+      }
+    });
+    service.on('areaError', (ev) => logger.log(Object.assign({ area: 'page-error' }, ev, { area: 'page-error', page: ev.area })));
     // Dodge log: agent select ended without the match starting, and rating reads to settle it.
     service.on('agentSelectEnded', (ev) => {
       try {
@@ -1200,6 +1310,41 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, code: (err && err.code) || 'ERROR', message: 'Couldn’t read your skins right now. Try again in a moment.' };
       }
     });
+    // Settings → Troubleshooting (1.3.4).
+    const diagnostics = () => {
+      if (FIXTURES) return fixtureDiagnostics();
+      const d = service.diagnostics();
+      d.appVersion = app.getVersion();
+      d.logFolder = path.join(app.getPath('userData'), 'logs');
+      return d;
+    };
+    ipcMain.handle('diag:get', () => diagnostics());
+    ipcMain.handle('diag:reconnect', async () => {
+      logger.log({ area: 'app', event: 'reconnect pressed' });
+      if (FIXTURES) {
+        fixtureFail = null;
+        push(true);
+        return diagnostics();
+      }
+      await service.reconnect();
+      push(true);
+      return diagnostics();
+    });
+    ipcMain.handle('diag:openLogs', async () => {
+      const dir = path.join(app.getPath('userData'), 'logs');
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        const err = await shell.openPath(dir);
+        return { ok: !err, message: err || null };
+      } catch (e) {
+        return { ok: false, message: 'Could not open the log folder.' };
+      }
+    });
+    ipcMain.handle('diag:copy', () => {
+      const text = diagnosticsText(diagnostics(), logger.tail(40));
+      clipboard.writeText(text);
+      return { ok: true, text };
+    });
     ipcMain.handle('refresh', async (_e, what) => {
       if (FIXTURES) return current();
       const allowed = ['store', 'matches', 'all'];
@@ -1207,11 +1352,17 @@ if (!app.requestSingleInstanceLock()) {
       return current();
     });
     // Past matches: your list (page by page) and one match's scoreboard.
-    const failed = (err) => ({
-      ok: false,
-      code: (err && err.code) || 'ERROR',
-      message: (err && err.message) || String(err),
-    });
+    const failed = (err) => {
+      logger.log({ area: 'page-error', page: 'career', code: (err && err.code) || 'ERROR', status: (err && err.status) || null, riotCode: (err && err.riotCode) || null });
+      return {
+        ok: false,
+        code: (err && err.code) || 'ERROR',
+        message: (err && err.message) || String(err),
+        status: (err && err.status) || null,
+        retryAt: (err && err.retryAt) || null,
+        riotCode: (err && err.riotCode) || null,
+      };
+    };
     const noFixture = { ok: false, code: 'NOT_FOUND', message: 'No matches' };
     const validPage = (page) => Number.isInteger(page) && page >= 0 && page <= 200;
     const validMatchId = (id) => typeof id === 'string' && /^[0-9a-zA-Z-]{1,64}$/.test(id);
@@ -1241,6 +1392,10 @@ if (!app.requestSingleInstanceLock()) {
     const matchesRead = async (page) => {
       if (!validPage(page)) return { ok: false, code: 'BAD_INPUT', message: 'Invalid page' };
       try {
+        if (FIXTURES && (fixtureFail === 'rate' || fixtureFail === 'auth')) {
+          const e = withFixtureFail({}).errors.career;
+          return { ok: false, code: e.code, message: e.message, status: e.status, retryAt: e.retryAt || null, riotCode: e.riotCode || null };
+        }
         if (FIXTURES) return await fixtureList(page);
         const r = await browser.list(page);
         if (page === 0) noteRecentGames(r.items);
@@ -2221,6 +2376,11 @@ if (!app.requestSingleInstanceLock()) {
     if (FIXTURES) {
       ipcMain.handle('fixtures:phase', (_e, phase) => {
         if (PHASES.includes(phase)) fixtureState.phase = phase;
+        push(true);
+        return current();
+      });
+      ipcMain.handle('fixtures:fail', (_e, kind) => {
+        fixtureFail = ['rate', 'auth', 'no-tokens', 'no-region', 'no-valorant'].includes(kind) ? kind : null;
         push(true);
         return current();
       });
