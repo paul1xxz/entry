@@ -422,8 +422,8 @@ class MatchBrowser {
   }
 
   /** One request, with a single retry after a pause if Riot asks us to slow down. */
-  async call(suffix, shard) {
-    const opts = shard ? { shard } : {};
+  async call(suffix, shard, extra) {
+    const opts = Object.assign(shard ? { shard } : {}, extra || {});
     try {
       return await this.client.remote('pd', suffix, opts);
     } catch (e) {
@@ -479,9 +479,30 @@ class MatchBrowser {
     return raw;
   }
 
-  /** Names other than yours and your party's are not kept (remembered players were removed in 0.7.0). */
-  namesFor() {
-    return new Map();
+  /**
+   * Riot IDs for players a finished match's data gives no name for, looked up from
+   * Riot's name service (what the game's own Career uses). Kept in memory only, per match.
+   */
+  async namesFor(id, raw, shard) {
+    const out = new Map();
+    const players = raw && Array.isArray(raw.players) ? raw.players : [];
+    const need = players.filter((p) => p && typeof p.subject === 'string' && !p.gameName).map((p) => p.subject);
+    if (!need.length) return out;
+    if (!this.nameCache) this.nameCache = new Map();
+    const missing = need.filter((s) => !this.nameCache.has(s));
+    if (missing.length) {
+      try {
+        const got = await this.call('name-service/v2/players', shard, { method: 'PUT', body: missing.slice(0, 20) });
+        for (const n of Array.isArray(got) ? got : []) {
+          if (n && typeof n.Subject === 'string' && n.GameName) this.nameCache.set(n.Subject, { name: String(n.GameName), tag: String(n.TagLine || '') });
+        }
+        while (this.nameCache.size > 500) this.nameCache.delete(this.nameCache.keys().next().value);
+      } catch {
+        /* no names: those players show as their agent */
+      }
+    }
+    for (const s of need) if (this.nameCache.has(s)) out.set(s, this.nameCache.get(s));
+    return out;
   }
 
   /**
@@ -530,7 +551,7 @@ class MatchBrowser {
     const raw = await this.details(id, { shard: MatchBrowser.shardOf(o) });
     if (!raw) throw new RiotError('NOT_FOUND', 'That match could not be found');
     const view = o.friend === true ? { partyNames: false, alsoNamed: this.client.puuid || null } : {};
-    return summarizeScoreboard(raw, selfId, this.assets, this.namesFor(id), view);
+    return summarizeScoreboard(raw, selfId, this.assets, await this.namesFor(id, raw, MatchBrowser.shardOf(o)), view);
   }
 
   /**
@@ -551,7 +572,7 @@ class MatchBrowser {
     const selfId = await this.self(o);
     const raw = await this.rawDetails(id, { shard: MatchBrowser.shardOf(o) });
     if (!raw) throw new RiotError('NOT_FOUND', 'That match could not be found');
-    return { raw, selfId, names: this.namesFor(id) };
+    return { raw, selfId, names: await this.namesFor(id, raw, MatchBrowser.shardOf(o)) };
   }
 }
 

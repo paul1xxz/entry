@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- Career scoreboards and Replays now fill in every player's name from Riot's name service when the match data leaves it out.
+
 ## 1.2.1
 
 - **Career and Replays show every player's name** after the match (gameName#tag from Riot's match data, as the game's own Career and trackers do). Names stay hidden in Live match, exactly as before. Your own row is found whatever the letter case of your account ID, so you always show by name.
