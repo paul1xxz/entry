@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- The Settings button at the bottom of the sidebar now shows the word "Settings" next to the gear.
+
 ## 1.3.0
 
 - **Installer and automatic updates.** New `Entry-Setup.exe`: a one-click, per-user install (no admin prompt) with Desktop and Start menu shortcuts. The installed version updates itself with electron-updater: it checks GitHub releases (Paul1xxz/entry) when Entry opens and every 6 hours, downloads a new version in the background (its sha512 is checked against `latest.yml`) and installs it when you restart or quit Entry. Pre-releases and older versions are never installed.

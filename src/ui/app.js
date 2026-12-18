@@ -2089,7 +2089,7 @@
   document.querySelectorAll('.nav-item[data-view="about"], .nav-item[data-view="lineups"], .nav-item[data-view="proto"], .demo-toggle').forEach((b) => b.remove());
   const $foot = document.querySelector('.side-foot');
   if ($foot) {
-    const gear = h('button', { class: 'icon-btn gear-btn', type: 'button', 'aria-label': tr('nav.settings', null, 'Settings'), title: tr('nav.settings', null, 'Settings'), 'data-i18n-label': 'nav.settings', 'data-i18n-title': 'nav.settings', onclick: openSettings }, icon('gear'));
+    const gear = h('button', { class: 'gear-btn gear-labelled', type: 'button', title: tr('nav.settings', null, 'Settings'), 'data-i18n-title': 'nav.settings', onclick: openSettings }, icon('gear'), h('span', { class: 'gear-text', 'data-i18n': 'nav.settings', text: tr('nav.settings', null, 'Settings') }));
     $foot.append(h('div', { class: 'side-tools' }, gear));
   }
 
