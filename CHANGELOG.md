@@ -4,6 +4,10 @@
 
 - The update check is now on by default (one request to GitHub releases when Entry opens; turn it off in Settings → Updates).
 - A new version shows as a pink card with a Download button at the top right, easier to notice than the old small pill.
+- Live match games can be played during a match: an open game stays open when the match loads, and the game buttons are there in the match (games pause when you tab back into VALORANT). Turn it off with Settings → Live match → Play games during a match (on by default); off, games close when the match loads, as before.
+- Neon Rush is now last in the games picker; Snake is the first game for new users.
+- Neon Rush gets much harder over time: after a gentle first 20 seconds it keeps climbing, and from 2:00 it steps up every 30 seconds (faster, more and smaller shapes, double spawns, weaving shapes, more damage), with a small "LEVEL" note under the timer. Retuned so a beginner lasts about 0:35, a decent player 1:20, a really good one 3:00 and an elite one 5:00; 10:00 is near-impossible.
+- Fixed: a game opened from a player's recent games in Live match now shows the same scoreboard as Career (both teams, rounds and result, seen from that player's side) instead of one long list of players. Back returns to Live match. Players who hide their name stay hidden there too.
 
 ## 1.2.2
 

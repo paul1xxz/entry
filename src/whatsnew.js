@@ -5,8 +5,12 @@ const WHATSNEW = Object.freeze([
   {
     version: '1.2.3',
     items: [
+      'Clearer Game mode description on Live match.',
       'The update check is on by default: Entry asks GitHub once when it opens (Settings → Updates to turn it off).',
       'A new version now shows as a pink card with a Download button at the top right, instead of a small pill.',
+      'Play the Live match games during a match too: an open game stays open when the match loads (Settings → Live match → Play games during a match).',
+      'Neon Rush gets much harder over time: from 2:00 it steps up every 30 seconds. Neon Rush is now last in the games picker.',
+      'A game opened from a player in Live match now shows the same scoreboard as Career, from that player’s side.',
     ],
   },
   {

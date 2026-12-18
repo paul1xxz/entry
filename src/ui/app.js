@@ -493,10 +493,18 @@
 
   // Opening a scoreboard or a profile from here loads that page first (if its tab is on).
   const canOpenMatch = () => tabOn('games');
-  const openMatch = (id) => {
+  // A game from a Live match player's recent games opens on the Career page with the same
+  // scoreboard as your own games, seen from that player's side (recent: the match IDs shown
+  // for them, so the main process knows whose games these are); Back returns to Live match.
+  const openMatch = (id, recent) => {
     if (!id || !canOpenMatch()) return;
     ensurePage('games').then(() => {
-      if (window.ScoutMatches && typeof window.ScoutMatches.open === 'function') window.ScoutMatches.open(id);
+      if (!window.ScoutMatches || typeof window.ScoutMatches.open !== 'function') return;
+      const from =
+        typeof api.liveMatch === 'function'
+          ? { fetch: (mid) => api.liveMatch(mid, recent), back: () => go('live'), backLabel: '← ' + tr('nav.live', null, 'Live match') }
+          : null;
+      window.ScoutMatches.open(id, from);
     });
   };
 
@@ -727,7 +735,7 @@
               title: `Open the ${g.map} scoreboard`,
               onclick: (e) => {
                 e.stopPropagation();
-                openMatch(g.id);
+                openMatch(g.id, (st.recent || []).map((x) => x && x.id).filter(Boolean));
               },
             },
             kids
@@ -961,7 +969,7 @@
       }
       render();
     });
-    const sub = !on ? 'Off: everything keeps reading in the background while you play.' : playing ? 'On: friends, store, your session record and the settings-sync offer are paused until this match ends.' : 'On: while you are in a match, only Live match is read. The rest picks up after.';
+    const sub = !on ? 'Off: Entry keeps every tab updating in the background while you play.' : 'Entry goes quiet while you play, so nothing slows your game down. Live match keeps updating; everything else catches up after the match.';
     return h('label', { class: 'gmode' + (on && playing ? ' gmode-active' : '') }, h('span', { class: 'gmode-text' }, h('strong', { text: 'Game mode' }), h('span', { class: 'muted', text: sub })), input);
   }
 
@@ -1024,7 +1032,9 @@
   // A row of game buttons while you're in the menus or the queue: Neon Rush and the
   // single-player games (minigames.js). A game opens only when pressed (or, opt-in, the last
   // one when a queue starts). The panel closes when agent select starts (or, with "Keep
-  // games open in agent select", when the match loads), and it is never open in a match.
+  // games open in agent select", it stays). With "Play games during a match" (on by default)
+  // an open game stays open when the match loads and the buttons are there in the match;
+  // off, it closes when the match loads and can't be opened in a match.
   const RL = () => window.ScoutRushLive;
   let rushLive = { open: false, queueing: false, dismissed: false };
   let lgPanel = null; // the panel element, kept between renders
@@ -1104,7 +1114,7 @@
   /** Opens the panel on game `id` (or the last one played). */
   function openGames(id) {
     if (RL() && id) RL().save(RL().pick(RL().load(), id));
-    const game = RL() ? RL().load().game : 'rush';
+    const game = RL() ? RL().load().game : 'snake';
     // switching games stops the one that was running
     for (const [k, g] of Object.entries(lgGames)) if (k !== game && g && g.api) g.api.stop();
     rushStep('open');
@@ -1131,6 +1141,21 @@
       )
     );
   }
+  /** The line beside the game buttons: what happens to a game you open now. */
+  function lgCtaText(prefs) {
+    const ph = livePhase().phase;
+    if (ph === 'ingame') return tr('lg.waitMatch', null, 'Something to play during the match. Pauses when you tab back into the game.');
+    if (prefs.inMatch && (prefs.keepInAgentSelect || ph === 'pregame')) return tr('lg.waitShort', null, 'Something to play while you wait.');
+    return tr('lg.wait', null, 'Something to play while you wait. It closes when the match loads.');
+  }
+  /** The note in the open panel's head: when it will close (or that it won't). */
+  function lgNote(prefs) {
+    const ph = livePhase().phase;
+    if (ph === 'ingame') return tr('lg.inMatch', null, 'Open during the match. Pauses when you tab back into the game.');
+    if (ph === 'pregame') return prefs.inMatch ? tr('lg.stays', null, 'Stays open into the match.') : tr('lg.pregame', null, 'Stays open in agent select; closes when the match loads.');
+    if (!prefs.keepInAgentSelect) return tr('lg.untilSelect', null, 'Closes when agent select starts.');
+    return prefs.inMatch ? tr('lg.stays', null, 'Stays open into the match.') : tr('lg.untilMatch', null, 'Closes when the match loads.');
+  }
   /** The game buttons or the open panel for Live match, or null when they aren't allowed now. */
   function liveGamesBlock() {
     if (!RL()) return null;
@@ -1141,7 +1166,7 @@
       return h(
         'div',
         { class: 'live-rush-cta lg-cta' },
-        h('span', { class: 'live-rush-text' }, h('strong', { text: tr('lg.title', null, 'Games') }), h('span', { class: 'muted', text: tr('lg.wait', null, 'Something to play while you wait. It closes when the match loads.') })),
+        h('span', { class: 'live-rush-text' }, h('strong', { text: tr('lg.title', null, 'Games') }), h('span', { class: 'muted', text: lgCtaText(prefs) })),
         lgPicker(prefs.game, true)
       );
     }
@@ -1158,7 +1183,7 @@
         h('div', { class: 'lg-body' })
       );
     }
-    const note = livePhase().phase === 'pregame' ? tr('lg.pregame', null, 'Stays open in agent select; closes when the match loads.') : prefs.keepInAgentSelect ? tr('lg.untilMatch', null, 'Closes when the match loads.') : tr('lg.untilSelect', null, 'Closes when agent select starts.');
+    const note = lgNote(prefs);
     lgPanel.querySelector('.lg-head-title').textContent = tr('lg.title', null, 'Games');
     lgPanel.querySelector('.live-rush-note').textContent = note;
     lgPanel.querySelector('.live-rush-close').textContent = tr('lg.close', null, 'Close');
@@ -1892,16 +1917,18 @@
     );
 
     // Live match games: shown as buttons by default, never forced open
-    const rl = RL() ? RL().load() : { show: true, keepInAgentSelect: false, openInQueue: false };
+    const rl = RL() ? RL().load() : { show: true, keepInAgentSelect: false, openInQueue: false, inMatch: true };
     const setRush = (patch, key) => {
       if (RL()) RL().save(patch);
       rushStep();
       if (view === 'live') render();
       drawBody(body, key);
     };
-    const rushShow = switchRow(tr('set.lgShow', null, 'Show games in Live match'), tr('set.lgShowDesc', null, 'Neon Rush, Snake, Anagram rush, Paper toss and more while you’re in the menus or in the queue. Nothing opens unless you press it.'), rl.show, (on) => setRush({ show: on }, 'rushShow'), !RL());
-    const rushKeep = switchRow(tr('set.lgKeep', null, 'Keep games open in agent select'), tr('set.lgKeepDesc', null, 'Off: they close when agent select starts. On: they stay until the match loads. They always close in a match.'), rl.keepInAgentSelect, (on) => setRush({ keepInAgentSelect: on }, 'rushKeep'), !RL() || !rl.show);
+    const rushShow = switchRow(tr('set.lgShow', null, 'Show games in Live match'), tr('set.lgShowDesc', null, 'Snake, Block breaker, Blockfall, Neon Rush and more while you’re in the menus or in the queue. Nothing opens unless you press it.'), rl.show, (on) => setRush({ show: on }, 'rushShow'), !RL());
+    const rushKeep = switchRow(tr('set.lgKeep', null, 'Keep games open in agent select'), tr('set.lgKeepDesc', null, 'Off: they close when agent select starts. On: they stay open through agent select. In the match they stay open only if “Play games during a match” is on.'), rl.keepInAgentSelect, (on) => setRush({ keepInAgentSelect: on }, 'rushKeep'), !RL() || !rl.show);
     const rushQueue = switchRow(tr('set.lgQueue', null, 'Open your last game when you start queueing'), tr('set.lgQueueDesc', null, 'Opens it for you once per queue. Close it and it stays closed until the next queue.'), rl.openInQueue, (on) => setRush({ openInQueue: on }, 'rushQueue'), !RL() || !rl.show);
+    const rushInMatch = switchRow(tr('set.lgInMatch', null, 'Play games during a match'), tr('set.lgInMatchDesc', null, 'An open game stays open when the match loads, and you can open one during the match (for example while you’re dead). Games pause when you tab back into VALORANT. Off: they close when the match loads.'), rl.inMatch !== false, (on) => setRush({ inMatch: on }, 'rushInMatch'), !RL() || !rl.show);
+    rushInMatch.input.dataset.focus = 'rushInMatch';
     rushShow.input.dataset.focus = 'rushShow';
     rushKeep.input.dataset.focus = 'rushKeep';
     rushQueue.input.dataset.focus = 'rushQueue';
@@ -1925,7 +1952,7 @@
         [tr('set.liveMatch', null, 'Live match'), 'Live match'],
         dodgeSwitch.el,
         h('p', { class: 'set-desc muted', text: canDodge ? tr('set.dodgeNote', null, 'On by default. Shown in agent select of every mode that has one (Deathmatch and some event modes have none). Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.') : 'This setting is not available in this version.' }),
-        rushShow.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.lgNote', null, 'Neon Rush is the game from Reaction test; the others are quick single-player games. Best scores stay on this PC. Games never stay open once a match loads. The last two are off by default.') })),
+        rushShow.el, rushInMatch.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.lgNote', null, 'Neon Rush is the game from Reaction test; the others are quick single-player games. Best scores stay on this PC. The last two are off by default.') })),
       settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : 'Off by default. This setting is not available in this version.' })),
       settingsSection(
         [tr('set.discord', null, 'Discord status'), 'Discord status'],

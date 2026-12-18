@@ -253,6 +253,29 @@ class StatsLoader {
     return out.sort((x, y) => (y.at || 0) - (x.at || 0));
   }
 
+  /**
+   * Which loaded player a Live match "recent games" list belongs to: the player whose games
+   * include matchId and every one of recentIds (the list the window shows). Returns
+   * { id, withYou } (withYou: selfId played in that match too) or null. Main process only.
+   */
+  playerOf(matchId, recentIds, selfId) {
+    const want = [matchId].concat(Array.isArray(recentIds) ? recentIds : []).filter((x) => typeof x === 'string');
+    let found = null;
+    for (const [k, entry] of this.byPlayer) {
+      if (!entry || entry.status !== 'ready') continue;
+      const ids = new Set(entry.matchIds);
+      if (!want.every((x) => ids.has(x))) continue;
+      const id = unkey(k)[1];
+      // the list is that player's own: several players can share one game, not their whole list
+      if (found && found !== id) return null;
+      found = id;
+    }
+    if (!found) return null;
+    const m = this.matches.get(matchId);
+    const self = typeof selfId === 'string' ? selfId : '';
+    return { id: found, withYou: !!(m && m.players && self && Object.keys(m.players).some((x) => x.toLowerCase() === self.toLowerCase())) };
+  }
+
   /** Done when every requested player has finished (ready or failed). */
   idle() {
     return !this.running;

@@ -202,6 +202,10 @@ function mapName(assets, mapId) {
  * @param {boolean} [opts.partyNames=true] name selfId's party members (true for your own accounts;
  *   false when selfId is a friend: their party is not yours, so only names you saw yourself count)
  * @param {string} [opts.alsoNamed] one more account whose own name may show (you, on a friend's scoreboard)
+ * @param {boolean} [opts.asOther] selfId is another player you met (Live match), not you: their
+ *   row is marked `focus` instead of "You", and the teams are "Their team" / "Other team"
+ * @param {Iterable<string>} [opts.hideIds] players whose name stays hidden (they hid it in Live match):
+ *   their row shows their agent, as in the game
  */
 function summarizeScoreboard(raw, selfId, assets, namesInMatch, opts = {}) {
   const a = analyze(raw, selfId);
@@ -211,16 +215,24 @@ function summarizeScoreboard(raw, selfId, assets, namesInMatch, opts = {}) {
   const partyNames = !opts || opts.partyNames !== false;
   const alsoNamed = opts && typeof opts.alsoNamed === 'string' ? opts.alsoNamed.toLowerCase() : null;
   const myParty = partyNames && a.me && a.me.partyId ? a.me.partyId : null;
+  const asOther = !!(opts && opts.asOther === true);
+  const hideIds = new Set();
+  if (opts && opts.hideIds && typeof opts.hideIds[Symbol.iterator] === 'function') for (const x of opts.hideIds) if (typeof x === 'string') hideIds.add(x.toLowerCase());
 
   const row = (p) => {
     const st = a.stats.get(p.subject);
     const agent = agentOf(assets, p.characterId);
-    const isSelf = sameId(p.subject, selfId);
-    const inParty = !isSelf && !!myParty && p.partyId === myParty;
+    const isPov = sameId(p.subject, selfId);
+    const isSelf = isPov && !asOther;
+    const inParty = !isPov && !!myParty && p.partyId === myParty;
+    const hideName = typeof p.subject === 'string' && hideIds.has(p.subject.toLowerCase());
     let name = null;
     let tag = '';
-    // Every player's Riot ID from the match data (a finished match: names are not hidden after it).
-    if (p.gameName) {
+    // Every player's Riot ID from the match data (a finished match: names are not hidden after it),
+    // except a player who hides their name in the match you saw them in.
+    if (hideName) {
+      name = null;
+    } else if (p.gameName) {
       name = String(p.gameName);
       tag = p.tagLine ? String(p.tagLine) : '';
     } else {
@@ -231,7 +243,7 @@ function summarizeScoreboard(raw, selfId, assets, namesInMatch, opts = {}) {
       }
     }
     const shownName = name !== null;
-    return {
+    const out = {
       isSelf,
       inParty,
       name: shownName ? name : agent ? agent.name : 'Unknown agent',
@@ -247,6 +259,8 @@ function summarizeScoreboard(raw, selfId, assets, namesInMatch, opts = {}) {
       hs: st.hs,
       fb: st.fb,
     };
+    if (asOther && isPov) out.focus = true;
+    return out;
   };
   const byAcs = (x, y) => y.acs - x.acs || y.k - x.k;
 
@@ -259,14 +273,14 @@ function summarizeScoreboard(raw, selfId, assets, namesInMatch, opts = {}) {
     teams = [
       {
         key: 'ally',
-        title: 'Your team',
+        title: asOther ? 'Their team' : 'Your team',
         won: a.myTeam ? !!a.myTeam.won : null,
         roundsWon: a.myTeam ? num(a.myTeam.roundsWon) : null,
         players: ally,
       },
       {
         key: 'enemy',
-        title: 'Enemy team',
+        title: asOther ? 'Other team' : 'Enemy team',
         won: a.otherTeam ? !!a.otherTeam.won : null,
         roundsWon: a.otherTeam ? num(a.otherTeam.roundsWon) : null,
         players: enemy,
@@ -541,7 +555,8 @@ class MatchBrowser {
    * Full scoreboard for one match, seen from your account or opts.accountId.
    * opts.friend: true when opts.accountId is a friend, not one of your
    * accounts: their party's names are not shown (only you, them, and players
-   * Entry saw by name in that match).
+   * Entry saw by name in that match). opts.asOther / opts.hideIds: see
+   * summarizeScoreboard (a player from Live match, and names kept hidden).
    */
   async detail(matchId, opts = {}) {
     const id = String(matchId || '');
@@ -551,6 +566,8 @@ class MatchBrowser {
     const raw = await this.details(id, { shard: MatchBrowser.shardOf(o) });
     if (!raw) throw new RiotError('NOT_FOUND', 'That match could not be found');
     const view = o.friend === true ? { partyNames: false, alsoNamed: this.client.puuid || null } : {};
+    if (o.asOther === true) Object.assign(view, { partyNames: false, asOther: true });
+    if (o.hideIds) view.hideIds = o.hideIds;
     return summarizeScoreboard(raw, selfId, this.assets, await this.namesFor(id, raw, MatchBrowser.shardOf(o)), view);
   }
 
