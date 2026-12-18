@@ -91,13 +91,15 @@ const api = {
 
   // Start with Windows: { startWithWindows, startMinimized } (both off by default; built app only).
   setStartup: (obj) => ipcRenderer.invoke('settings:startup', obj),
-  // Update check (off by default): one look at GitHub when Entry opens. Never downloads anything.
+  // Updates (on by default): the installed copy updates itself; the portable one shows a note.
   setCheckUpdates: (on) => ipcRenderer.invoke('settings:updates', on),
   getUpdate: () => ipcRenderer.invoke('update:get'),
   onUpdate: (cb) => {
     ipcRenderer.on('update', (_event, u) => cb(u));
   },
   openUpdate: (url) => ipcRenderer.invoke('update:open', url),
+  // Installed copy: restart Entry and install the downloaded update (refused until one is downloaded).
+  installUpdate: () => ipcRenderer.invoke('update:install'),
 
   // Friends (read-only; friends are named by opaque refs). friendsWatch(true) while the page is open.
   friends: () => ipcRenderer.invoke('friends:get'),

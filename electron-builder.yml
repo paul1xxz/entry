@@ -9,9 +9,31 @@ files:
   - package.json
 win:
   target:
+    - target: nsis
+      arch: [x64]
     - target: portable
       arch: [x64]
   signExecutable: false
   icon: build/icon.ico
+# Installer (recommended): per-user, no admin prompt; it updates itself through electron-updater.
+nsis:
+  artifactName: Entry-Setup.exe
+  oneClick: true
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Entry
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+# Portable: one .exe, no install; shows a note with a download link when a new version is out.
+# Both use productName Entry, so they share %AppData%\Entry (settings carry over).
 portable:
   artifactName: Entry.exe
+# The only update source: GitHub releases of Paul1xxz/entry (latest.yml + Entry-Setup.exe).
+# Builds use --publish never; the files are uploaded to the release by hand.
+publish:
+  provider: github
+  owner: Paul1xxz
+  repo: entry
+  releaseType: release

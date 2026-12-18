@@ -13,6 +13,7 @@ const {
   discordAppIdFor, discordIdFromPackage, riotIdText, splitRiotId, trackerUrl, queueDelaysFrom, alwaysSkippedApp, autoPauseStep,
 } = require('./settings');
 const { UpdateCheck, repoFromPackage } = require('./updates');
+const { copyKind, updaterMode, AutoUpdateState, installDecision, fixtureView, CHECK_EVERY_MS } = require('./autoupdate');
 const { decideEffects, EffectState, bringToFront, decideSyncOffer } = require('./effects');
 const { Accounts, sanitizeInput, toPublic, copyWithClear } = require('./accounts');
 const { DodgeLog, accountTag, remakesFrom } = require('./dodgelog');
@@ -576,7 +577,12 @@ function applyLoginItem() {
   }
 }
 
-// ---------- Update check (off by default; one request per app start) ----------
+// ---------- Updates (on by default) ----------
+// Installed copy (Entry-Setup.exe): electron-updater downloads new versions from GitHub
+// releases (Paul1xxz/entry, set by the build's publish config) and installs them when Entry
+// restarts or quits; the sha512 in latest.yml is checked. Portable and development copies:
+// one look at GitHub's releases per app start and a note that links to the release page.
+// Never a Windows notification: only the card in the window.
 
 let pkgInfo = {};
 try {
@@ -585,30 +591,113 @@ try {
   pkgInfo = {};
 }
 const updateCheck = new UpdateCheck({ repo: repoFromPackage(pkgInfo), current: app.getVersion() });
-// Test runs can show the update note without asking GitHub: SCOUTBOARD_FIXTURE_UPDATE=0.6.0
+// Test runs can show the update card without asking GitHub: SCOUTBOARD_FIXTURE_UPDATE=0.6.0,
+// plus SCOUTBOARD_FIXTURE_UPDATE_STATE=downloading|ready for the installed copy's states.
 const FIXTURE_UPDATE = FIXTURES && /^\d+\.\d+\.\d+$/.test(process.env.SCOUTBOARD_FIXTURE_UPDATE || '') ? process.env.SCOUTBOARD_FIXTURE_UPDATE : null;
-let foundUpdate = null; // { version, url } once a newer release is known
+const FIXTURE_UPDATE_STATE = FIXTURE_UPDATE ? fixtureView(process.env.SCOUTBOARD_FIXTURE_UPDATE_STATE, FIXTURE_UPDATE) : null;
+const COPY_KIND = copyKind({ packaged: app.isPackaged, portableDir: process.env.PORTABLE_EXECUTABLE_DIR, platform: process.platform });
+let foundUpdate = null; // { version, url } (note) or { kind: 'auto', phase, version, percent? }
+const autoState = new AutoUpdateState();
+let autoUpdater = null; // electron-updater, set up once for the installed copy
+let autoTimer = null;
+let autoFailed = false; // after an error the note path is used instead
 
 function sendUpdate() {
   if (foundUpdate && win && !win.isDestroyed() && !win.webContents.isLoading()) win.webContents.send('update', foundUpdate);
 }
 
-/** Ask GitHub once, if the setting is on and an update source is set. Never downloads anything. */
+function logUpdateError(err) {
+  try {
+    console.warn('[update]', err && err.message ? String(err.message).slice(0, 300) : 'failed');
+  } catch {
+    /* nothing to do */
+  }
+}
+
+/** The portable/development path: ask GitHub once and show a note. Never downloads anything. */
+function noteCheck() {
+  if (FIXTURES || !updateCheck.available || updateCheck.started) return;
+  updateCheck.run().then((u) => {
+    if (!u || (foundUpdate && foundUpdate.kind === 'auto')) return;
+    foundUpdate = { version: u.version, url: u.url };
+    sendUpdate();
+  });
+}
+
+function autoChanged() {
+  const v = autoState.view();
+  if (v) {
+    foundUpdate = v;
+    sendUpdate();
+  }
+}
+
+/** The installed copy: set up electron-updater once, check now and every 6 hours. */
+function startAutoUpdates() {
+  if (!autoUpdater) {
+    try {
+      ({ autoUpdater } = require('electron-updater'));
+    } catch (err) {
+      logUpdateError(err);
+      autoFailed = true;
+      noteCheck();
+      return;
+    }
+    autoUpdater.logger = { info() {}, warn() {}, debug() {}, error: logUpdateError };
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.allowPrerelease = false;
+    autoUpdater.allowDowngrade = false;
+    autoUpdater.on('checking-for-update', () => autoState.checking());
+    autoUpdater.on('update-available', (info) => {
+      autoState.available(info);
+      autoChanged();
+    });
+    autoUpdater.on('update-not-available', () => autoState.notAvailable());
+    autoUpdater.on('download-progress', (p) => {
+      const before = autoState.percent;
+      autoState.progress(p);
+      if (autoState.percent !== before) autoChanged();
+    });
+    autoUpdater.on('update-downloaded', (info) => {
+      autoState.downloaded(info);
+      autoChanged();
+    });
+    autoUpdater.on('error', (err) => {
+      logUpdateError(err);
+      autoState.error();
+      if (autoState.phase === 'ready') return;
+      // Fall back to the note: the release page in the browser.
+      if (foundUpdate && foundUpdate.kind === 'auto') foundUpdate = null;
+      autoFailed = true;
+      noteCheck();
+    });
+  }
+  const check = () => {
+    if (!settings || !settings.getCheckUpdates() || autoState.phase === 'ready' || autoState.phase === 'downloading') return;
+    autoUpdater.checkForUpdates().catch(logUpdateError);
+  };
+  check();
+  if (!autoTimer) {
+    autoTimer = setInterval(check, CHECK_EVERY_MS);
+    if (autoTimer.unref) autoTimer.unref();
+  }
+}
+
+/** Start whichever update path fits this copy, if the setting is on. */
 function maybeCheckUpdates() {
   if (!settings || !settings.getCheckUpdates()) return;
   if (FIXTURE_UPDATE) {
     if (!foundUpdate) {
-      foundUpdate = { version: FIXTURE_UPDATE, url: `https://github.com/example/scoutboard/releases/tag/v${FIXTURE_UPDATE}` };
+      foundUpdate = FIXTURE_UPDATE_STATE || { version: FIXTURE_UPDATE, url: `https://github.com/example/scoutboard/releases/tag/v${FIXTURE_UPDATE}` };
+      if (FIXTURE_UPDATE_STATE && FIXTURE_UPDATE_STATE.phase === 'ready') autoState.downloaded({ version: FIXTURE_UPDATE });
       setTimeout(sendUpdate, 1500);
     }
     return;
   }
-  if (FIXTURES || !updateCheck.available || updateCheck.started) return;
-  updateCheck.run().then((u) => {
-    if (!u) return;
-    foundUpdate = { version: u.version, url: u.url };
-    sendUpdate();
-  });
+  const mode = updaterMode({ enabled: true, packaged: app.isPackaged, portableDir: process.env.PORTABLE_EXECUTABLE_DIR, platform: process.platform, fixtures: FIXTURES });
+  if (mode === 'auto' && !autoFailed) startAutoUpdates();
+  else if (mode === 'note' || autoFailed) noteCheck();
 }
 
 // ---------- Friends (read-only). Account IDs stay here; the window gets opaque refs. ----------
@@ -1271,7 +1360,7 @@ if (!app.requestSingleInstanceLock()) {
       updateRepo: updateCheck.available ? repoFromPackage(pkgInfo) : FIXTURE_UPDATE ? 'example/scoutboard' : '',
       // Update check: off by default; disabled while no update source is set up.
       checkUpdates: settings.getCheckUpdates(),
-      updates: { checkUpdates: settings.getCheckUpdates(), available: updateCheck.available || !!FIXTURE_UPDATE, version: app.getVersion() },
+      updates: { checkUpdates: settings.getCheckUpdates(), available: updateCheck.available || !!FIXTURE_UPDATE, version: app.getVersion(), kind: FIXTURE_UPDATE_STATE ? 'installed' : COPY_KIND },
       version: app.getVersion(),
     });
     ipcMain.handle('settings:get', () => settingsView());
@@ -1781,8 +1870,23 @@ if (!app.requestSingleInstanceLock()) {
       settings.setSeenVersion(app.getVersion());
       return { ok: true };
     });
+    // Restart and install: only once an update was downloaded. Takes nothing from the window.
+    ipcMain.handle('update:install', () => {
+      const d = installDecision(autoState, { fixtures: FIXTURES });
+      if (!d.ok || !d.installing) return d;
+      if (!autoUpdater) return { ok: false, code: 'NOT_READY', message: 'No update has been downloaded.' };
+      quitting = true; // past Close to tray
+      setImmediate(() => {
+        try {
+          autoUpdater.quitAndInstall(true, true);
+        } catch (err) {
+          logUpdateError(err);
+        }
+      });
+      return d;
+    });
     ipcMain.handle('update:open', (_e, url) => {
-      if (!foundUpdate || url !== foundUpdate.url) return { ok: false, code: 'BAD_INPUT', message: 'Not a release page' };
+      if (!foundUpdate || foundUpdate.kind === 'auto' || url !== foundUpdate.url) return { ok: false, code: 'BAD_INPUT', message: 'Not a release page' };
       if (FIXTURES) return { ok: true, opened: false }; // test runs never open a browser
       if (!updateCheck.allows(url)) return { ok: false, code: 'BAD_INPUT', message: 'Not a release page' };
       shell.openExternal(url);

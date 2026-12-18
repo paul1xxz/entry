@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- **Installer and automatic updates.** New `Entry-Setup.exe`: a one-click, per-user install (no admin prompt) with Desktop and Start menu shortcuts. The installed version updates itself with electron-updater: it checks GitHub releases (Paul1xxz/entry) when Entry opens and every 6 hours, downloads a new version in the background (its sha512 is checked against `latest.yml`) and installs it when you restart or quit Entry. Pre-releases and older versions are never installed.
+- The pink update card at the top right now shows "Downloading update · v1.3.1 · 42%", then "Update ready · v1.3.1" with a **Restart** button. Both stay until you close them; a downloaded update installs on quit anyway. No Windows notifications.
+- The portable `Entry.exe` is still built: it keeps the GitHub check and the note with a **Download** button that opens the release page. The installed and portable versions share `%AppData%\Entry`, so settings carry over.
+- Settings → Updates explains both and shows whether this copy is Installed or Portable. If the automatic update fails, Entry falls back to the note.
+
 ## 1.2.3
 
 - A game opened from a Live match player's recent games is always split into its two teams with rounds (from that player's side when Entry can tell who they are, otherwise Winning team / Losing team), never one long list.
