@@ -7,14 +7,18 @@
   //    a game only opens when you press it (or, if you turned it on, when you start queueing:
   //    then the last game you played opens).
   //  - It closes by itself when agent select starts, unless "Keep games open in agent
-  //    select" is on; then it closes when the match loads. It is never open in a match.
+  //    select" is on; then it stays through agent select.
+  //  - "Play games during a match" (on by default): an open game stays open when the match
+  //    loads, and in a match the buttons are there so you can open one yourself (games pause
+  //    when you tab back into VALORANT). Off: it closes when the match loads and can't be
+  //    opened in a match.
   //  - "Show games in Live match" off: no buttons, no panel.
   // The settings live in this window's localStorage ('scoutboard.rushLive', the key from
   // when Neon Rush was the only game, so the settings carry over).
 
   const KEY = 'scoutboard.rushLive';
-  const GAMES = Object.freeze(['rush', 'snake', 'breaker', 'blockfall', 'dodge', 'drift', 'runner', 'lanes', 'orbit']);
-  const DEFAULTS = Object.freeze({ show: true, keepInAgentSelect: false, openInQueue: false, game: 'rush' });
+  const GAMES = Object.freeze(['snake', 'breaker', 'blockfall', 'dodge', 'drift', 'runner', 'lanes', 'orbit', 'rush']); // picker order: Neon Rush last
+  const DEFAULTS = Object.freeze({ show: true, keepInAgentSelect: false, openInQueue: false, inMatch: true, game: 'snake' }); // the first game in the picker
 
   /** Settings as stored, anything odd falls back to the default. */
   function cleanPrefs(raw) {
@@ -31,6 +35,7 @@
       show: typeof o.show === 'boolean' ? o.show : DEFAULTS.show,
       keepInAgentSelect: typeof o.keepInAgentSelect === 'boolean' ? o.keepInAgentSelect : DEFAULTS.keepInAgentSelect,
       openInQueue: typeof o.openInQueue === 'boolean' ? o.openInQueue : DEFAULTS.openInQueue,
+      inMatch: typeof o.inMatch === 'boolean' ? o.inMatch : DEFAULTS.inMatch,
       game: GAMES.includes(o.game) ? o.game : DEFAULTS.game,
     };
   }
@@ -39,7 +44,7 @@
   function allowed(phase, prefs) {
     const p = cleanPrefs(prefs);
     if (!p.show) return false;
-    if (phase === 'ingame') return false;
+    if (phase === 'ingame') return p.inMatch;
     if (phase === 'pregame') return p.keepInAgentSelect;
     return true;
   }

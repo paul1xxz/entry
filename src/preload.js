@@ -19,6 +19,8 @@ const api = {
   refresh: (what) => ipcRenderer.invoke('refresh', what),
   matches: (page) => ipcRenderer.invoke('matches', page),
   match: (id) => ipcRenderer.invoke('match', id),
+  // a game from a Live match player's recent games (recent: the match IDs shown for them)
+  liveMatch: (matchId, recent) => ipcRenderer.invoke('live:match', { matchId, recent: Array.isArray(recent) ? recent : [] }),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   // Copy a player's Riot ID / open their tracker.gg profile in the browser. Takes an opaque player
   // or friend ref, a visible "Name#TAG", or a player object ({ ref, name, tag }). Never hidden players.

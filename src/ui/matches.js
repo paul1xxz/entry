@@ -206,6 +206,10 @@
   };
   let gen = 0; // bumped when cached data is thrown away, so late answers are ignored
   let openId = null; // match whose scoreboard is shown, or null for the list
+  // Opened from somewhere else (a Live match player's recent games): { fetch(id), back(), backLabel }.
+  // Its scoreboards are kept apart from this list's (they may be seen from another player's side).
+  let via = null;
+  const dkey = (id) => (via && via.fetch ? 'via|' + id : id);
   let listScroll = 0; // where the list was scrolled to when a match was opened
   const details = new Map(); // matchId -> MatchDetail, most recent last
   const DETAIL_CACHE = 30;
@@ -251,21 +255,23 @@
   }
 
   async function loadDetail(id) {
-    if (details.has(id) || (detailLoad.loading && detailLoad.id === id)) return;
+    const k = dkey(id);
+    const fetch = via && via.fetch ? via.fetch : o.fetchMatch;
+    if (details.has(k) || (detailLoad.loading && detailLoad.id === k)) return;
     const myGen = gen;
-    detailLoad.id = id;
+    detailLoad.id = k;
     detailLoad.loading = true;
     detailLoad.error = null;
     let r;
     try {
-      r = await o.fetchMatch(id);
+      r = await fetch(id);
     } catch (err) {
       r = { ok: false, code: 'IPC', message: IPC_FAIL };
     }
-    if (myGen !== gen || detailLoad.id !== id) return;
+    if (myGen !== gen || detailLoad.id !== k) return;
     detailLoad.loading = false;
     if (r && r.ok && r.match) {
-      details.set(id, r.match);
+      details.set(k, r.match);
       while (details.size > DETAIL_CACHE) details.delete(details.keys().next().value);
     } else {
       detailLoad.error = { code: (r && r.code) || 'ERROR', message: (r && r.message) || 'Something went wrong while loading this match.' };
@@ -490,7 +496,7 @@
     const lb = leaderboardText(p);
     return h(
       'div',
-      { class: 'gm-srow' + (p.isSelf ? ' gm-self' : ''), role: 'row' },
+      { class: 'gm-srow' + (p.isSelf || p.focus ? ' gm-self' : ''), role: 'row' },
       cell(agentChip(p.agent, p.name), 'gm-agent', p.agent ? p.agent.name : null),
       cell(h('span', { class: 'gm-pline' }, name, idIcons(p), badges, achievementBadges(p.achievements)), 'gm-player'),
       cell([rankPill(p.tier ? { tier: p.tier } : null), lb ? h('span', { class: 'lb-pos gm-lb', title: 'Leaderboard position and rating this act', text: lb }) : null], 'gm-rank'),
@@ -563,6 +569,7 @@
 
   function backButton() {
     const { h } = UI();
+    if (via && typeof via.back === 'function') return h('button', { class: 'btn btn-quiet gm-back', type: 'button', text: via.backLabel || o.backLabel, onclick: back });
     return h('button', { class: 'btn btn-quiet gm-back', type: 'button', text: o.backLabel, onclick: back });
   }
 
@@ -623,10 +630,11 @@
   function viewDetail() {
     const { h } = UI();
     const id = openId;
-    const d = details.get(id);
+    const k = dkey(id);
+    const d = details.get(k);
     if (!d) {
-      if (!(detailLoad.id === id && (detailLoad.loading || detailLoad.error))) loadDetail(id);
-      if (detailLoad.id === id && detailLoad.error) {
+      if (!(detailLoad.id === k && (detailLoad.loading || detailLoad.error))) loadDetail(id);
+      if (detailLoad.id === k && detailLoad.error) {
         return [
           backButton(),
           errorBox('Couldn’t load this match', detailLoad.error, () => {
@@ -639,20 +647,27 @@
       return [backButton(), spinnerBox('Loading the scoreboard…')];
     }
     const dm = /deathmatch/i.test(String(d.mode || '')); // no deathmatch in Replays
-    const out = [o.saveReplay && !dm ? h('div', { class: 'gm-bar' }, backButton(), replayButton(id)) : backButton(), matchHeader(d, (list.items.find((m) => m.id === id) || {}).achievements)];
+    // Save replay is for games you played (seen from another player's side there's nothing of yours to keep)
+    const canSave = o.saveReplay && !dm && d.asOther !== true;
+    const out = [h('div', { class: 'gm-bar' }, backButton(), canSave ? replayButton(id) : null), matchHeader(d, (list.items.find((m) => m.id === id) || {}).achievements)];
     if (d.rounds && d.rounds.length > 1) out.push(roundStrip(d.rounds));
     out.push((d.teams || []).map(scoreTable));
     return out;
   }
 
   // ---------- navigation ----------
-  function open(matchId) {
+  /**
+   * Opens a scoreboard. from (optional): { fetch(id), back(), backLabel } when it is opened from
+   * another page (Live match): loaded with fetch, and Back goes back there.
+   */
+  function open(matchId, from) {
     if (!matchId) return;
     const v = $view();
     if (!openId && v && v.querySelector('.gm-list')) listScroll = v.scrollTop;
     else if (!v || !v.querySelector('.gm-list')) listScroll = 0;
+    via = from && typeof from === 'object' && typeof from.fetch === 'function' ? from : null;
     openId = String(matchId);
-    if (detailLoad.id === openId && detailLoad.error) detailLoad.error = null; // try again on a fresh open
+    if (detailLoad.id === dkey(openId) && detailLoad.error) detailLoad.error = null; // try again on a fresh open
     o.show();
     const after = $view();
     if (after) after.scrollTop = 0;
@@ -661,6 +676,14 @@
   function back() {
     const id = openId;
     openId = null;
+    if (via) {
+      const from = via;
+      via = null;
+      if (typeof from.back === 'function') {
+        from.back();
+        return;
+      }
+    }
     UI().render();
     const v = $view();
     if (v) v.scrollTop = listScroll;
@@ -669,6 +692,7 @@
 
   function reset(clear) {
     openId = null;
+    via = null;
     listScroll = 0;
     if (clear) clearData();
     else if (list.error && !list.loading) list.error = null; // coming back to the page retries a failed load
@@ -681,6 +705,7 @@
   /** Your career: back to the list, on the Competitive tab (or the first tab there is). */
   function career() {
     openId = null;
+    via = null;
     filter.mode = 'Competitive';
     filter.agent = '';
     filter.map = '';

@@ -337,6 +337,7 @@ class Service extends EventEmitter {
 
   clearAll() {
     if (this.stats) this.stats.reset();
+    this.hiddenIds = new Set();
     this.selfId = null;
     this.seasonId = null;
     this.oldSeasons = new Set();
@@ -828,6 +829,11 @@ class Service extends EventEmitter {
 
   async describePlayers(list, { pregame }) {
     const c = this.client;
+    // players who hide their name: kept for this session so their name stays hidden on a
+    // scoreboard opened from Live match too (main process only)
+    if (!this.hiddenIds) this.hiddenIds = new Set();
+    for (const p of list) if (p && p.Subject && this.isHidden(p)) this.hiddenIds.add(String(p.Subject).toLowerCase());
+    while (this.hiddenIds.size > 500) this.hiddenIds.delete(this.hiddenIds.values().next().value);
     const ids = list.map((p) => p.Subject);
     const statsQ = statsMode(this.matchQueue).queue; // stats from games of this match's mode
     this.stats.want(ids, statsQ);
@@ -905,6 +911,16 @@ class Service extends EventEmitter {
         stats: this.stats.get(p.Subject, statsQ),
       };
     });
+  }
+
+  /**
+   * The Live match player whose recent games the window shows (main process only):
+   * { id, withYou, hidden } or null. See StatsLoader.playerOf.
+   */
+  livePlayerFor(matchId, recentIds) {
+    const r = this.stats && typeof this.stats.playerOf === 'function' ? this.stats.playerOf(matchId, recentIds, this.selfId || this.client.puuid) : null;
+    if (!r) return null;
+    return Object.assign(r, { hidden: !!(this.hiddenIds && this.hiddenIds.has(String(r.id).toLowerCase())) });
   }
 
   /** Every player's rank, recent form and stats have arrived (or were given up on). */

@@ -1171,6 +1171,25 @@ if (!app.requestSingleInstanceLock()) {
       }
     };
     ipcMain.handle('match', (_e, id) => matchRead(id));
+    // A game from a Live match player's recent games: the scoreboard seen from that player's
+    // side (their team, their result, rounds), like Career shows your own games. The window
+    // names the player only by the match IDs it was shown for them; names of players who hide
+    // theirs stay hidden. A game you played yourself opens as in Career.
+    ipcMain.handle('live:match', async (_e, arg) => {
+      const id = arg && typeof arg === 'object' ? arg.matchId : null;
+      const recent = arg && typeof arg === 'object' && Array.isArray(arg.recent) ? arg.recent.slice(0, 30).filter(validMatchId) : [];
+      if (!validMatchId(id)) return { ok: false, code: 'BAD_INPUT', message: 'Invalid match ID' };
+      try {
+        if (FIXTURES) return await fixtureMatch(id);
+        const who = typeof service.livePlayerFor === 'function' ? service.livePlayerFor(id, recent) : null;
+        const hideIds = service.hiddenIds instanceof Set ? [...service.hiddenIds] : [];
+        if (!who || who.withYou) return { ok: true, match: withServer(await browser.detail(id, { hideIds })) };
+        const match = await browser.detail(id, { accountId: who.id, asOther: true, hideIds });
+        return { ok: true, match: withServer(Object.assign(match, { asOther: true })) };
+      } catch (err) {
+        return failed(err);
+      }
+    });
     // Copy a Riot ID / open a tracker.gg profile. The player is named by an opaque ref (a friend
     // or a player you have met) or by the Name#TAG the window already shows; a hidden player has
     // neither, so one can never be copied or opened.

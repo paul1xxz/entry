@@ -89,7 +89,7 @@ test('every mode only gets harder, forever', () => {
   let mi = N.modeAt('micro', 0);
   for (let s = 5; s <= 1800; s += 5) {
     const c = N.endlessAt(s);
-    assert.ok(c.rate >= e.rate && c.speed >= e.speed && c.size <= e.size && c.escape >= e.escape, 'endless at ' + s);
+    assert.ok(c.rate >= e.rate && c.speed >= e.speed && c.size <= e.size && c.escape >= e.escape && c.multi >= e.multi && c.erratic >= e.erratic && c.tough >= e.tough, 'endless at ' + s);
     const w = N.switchAt(s);
     assert.ok(w.alive >= sw.alive && w.hp >= sw.hp && w.speed >= sw.speed && w.escape >= sw.escape, 'switch at ' + s);
     const t = N.modeAt('track', s);
@@ -101,22 +101,50 @@ test('every mode only gets harder, forever', () => {
     tr = t;
     mi = m;
   }
-  assert.ok(N.endlessAt(900).size >= 0.55, 'shapes never shrink to nothing');
+  assert.ok(N.endlessAt(1800).size >= 0.4, 'shapes never shrink to nothing');
   assert.equal(N.endlessAt(NaN).rate, N.endlessAt(0).rate);
 });
 
-test('tuning: modelled players survive about 0:40, 1:45 and 5:00; 10:00 is only for the very best', () => {
+test('tuning: modelled players survive about 0:35, 1:20, 3:00 and 5:00; 10:00 is near-impossible', () => {
   const beginner = N.survivalSim({ kill: 1.35, clean: 0.85 });
   const decent = N.survivalSim({ kill: 0.95, clean: 0.92 });
   const good = N.survivalSim({ kill: 0.68, clean: 0.96 });
-  const great = N.survivalSim({ kill: 0.56, clean: 0.97 });
   const elite = N.survivalSim({ kill: 0.47, clean: 0.985 });
-  assert.ok(beginner >= 30 && beginner <= 55, 'beginner ' + beginner);
-  assert.ok(decent >= 90 && decent <= 125, 'decent ' + decent);
-  assert.ok(good >= 250 && good <= 340, 'good ' + good);
-  assert.ok(great < 600, 'great ' + great);
-  assert.ok(elite >= 600 && elite <= 700, 'elite ' + elite);
+  const superhuman = N.survivalSim({ kill: 0.3, clean: 0.998 });
+  assert.ok(beginner >= 28 && beginner <= 42, 'beginner ' + beginner);
+  assert.ok(decent >= 65 && decent <= 95, 'decent ' + decent);
+  assert.ok(good >= 160 && good <= 210, 'good ' + good);
+  assert.ok(elite >= 270 && elite <= 330, 'elite ' + elite);
+  assert.ok(superhuman < 600, '10:00 is near-impossible even for ' + superhuman);
   assert.ok(N.survivalSim({ kill: 0.7, clean: 0.96 }) <= good);
+});
+
+test('much harder over time: gentle first 20 s, then a new level every 30 s from 2:00, no plateau', () => {
+  assert.equal(N.levelAt(0), 0);
+  assert.equal(N.levelAt(119.9), 0);
+  assert.equal(N.levelAt(120), 1);
+  assert.equal(N.levelAt(149), 1);
+  assert.equal(N.levelAt(150), 2);
+  assert.equal(N.levelAt(600), 17);
+  const a = N.endlessAt(0);
+  const b = N.endlessAt(20);
+  assert.ok(b.rate / a.rate < 1.2 && b.multi === 0 && b.erratic === 0 && b.tough === 0, 'the first 20 s stay gentle');
+  // every 30 s after 2:00 is a step up in every part, and it keeps going well past 5 minutes
+  for (let s = 150; s <= 1200; s += 30) {
+    const before = N.endlessAt(s - 0.01);
+    const after = N.endlessAt(s);
+    assert.equal(after.level, before.level + 1, 'level step at ' + s);
+    assert.ok(after.rate > before.rate && after.speed > before.speed && after.escape > before.escape && after.weave > before.weave, 'step at ' + s);
+  }
+  const m3 = N.endlessAt(180);
+  const m5 = N.endlessAt(300);
+  const m8 = N.endlessAt(480);
+  for (const k of ['rate', 'speed', 'escape', 'multi', 'erratic', 'weave', 'tough']) assert.ok(m8[k] > m5[k] && m5[k] > m3[k], k + ' keeps climbing past 3 and 5 minutes');
+  assert.ok(m8.size < m5.size, 'shapes keep shrinking');
+  for (const s of [300, 600]) {
+    assert.ok(N.switchAt(s + 30).speed > N.switchAt(s).speed && N.switchAt(s + 30).escape > N.switchAt(s).escape, 'switch climbs at ' + s);
+    for (const g of ['track', 'micro']) assert.ok(N.modeAt(g, s + 30).speed > N.modeAt(g, s).speed, g + ' climbs at ' + s);
+  }
 });
 
 test('the timer: m:ss.t on screen, m:ss for bests; milestones at 1, 2, 5 and 10 minutes', () => {

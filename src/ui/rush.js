@@ -137,19 +137,31 @@
   // ---------- one difficulty curve, tuned by simulation ----------
   // 1.1.0: faster from the first second (more shapes, quicker, from the start; each one that
   // reaches you hurts a little less early on), re-tuned so the milestones still hold.
+  // 1.2.3: much harder over time. A gentle first ~20 s, then it never stops climbing: from
+  // 2:00 a new level every 30 s (LEVEL_FROM, LEVEL_EVERY) adds speed, damage, double
+  // spawns, weaving shapes and smaller shapes on top of the steady climb.
   // Tuning (checked in test/rush.test.js with survivalSim): players are modelled by how long
   // they take to kill one shape (`kill`, s) and how cleanly (`clean`, share that land):
-  //   beginner { kill 1.35, clean 0.85 } → about 0:40
-  //   decent   { kill 0.95, clean 0.92 } → about 1:45
-  //   good     { kill 0.68, clean 0.96 } → about 5:00
-  //   elite    { kill 0.47, clean 0.985 } → just past 10:00, the major achievement.
+  //   beginner { kill 1.35, clean 0.85 }  → about 0:35
+  //   decent   { kill 0.95, clean 0.92 }  → about 1:20
+  //   good     { kill 0.68, clean 0.96 }  → about 3:00
+  //   elite    { kill 0.47, clean 0.985 } → about 5:00
+  //   10:00 is near-impossible: even { kill 0.3, clean 0.998 } falls around 8:00.
   // These profiles are assumptions about real players, not measurements. Shapes arrive at
-  // RATE (per second, linear between anchors, then on the last slope), each that reaches
-  // you costs escape health, each kill heals HEAL. Nothing else hurts: no obstacles.
+  // RATE (per second, linear between anchors, then on the last slope; a share `multi` of
+  // spawns bring a second shape), each that reaches you costs escape health, each kill heals
+  // HEAL. Smaller, weaving and 3-hit shapes take longer to kill. No obstacles.
   const HP_MAX = 100;
   const HEAL = 0.8;
   const MILESTONES = [60, 120, 300, 600];
-  const RATE = [[0, 1.15], [20, 1.22], [80, 1.3], [290, 1.62], [520, 2.0], [800, 2.6]];
+  const RATE = [[0, 1.15], [20, 1.3], [80, 1.44], [300, 1.66], [600, 2.3]];
+  const LEVEL_FROM = 120; // s: the stepped levels start at 2:00...
+  const LEVEL_EVERY = 30; // ...and go up every 30 s, forever
+  /** The stepped level at `sec` seconds: 0 before 2:00, then 1, 2, 3... every 30 s. */
+  function levelAt(sec) {
+    const s = Math.max(0, isNum(sec) ? sec : 0);
+    return s < LEVEL_FROM ? 0 : 1 + Math.floor((s - LEVEL_FROM) / LEVEL_EVERY);
+  }
   function anchored(A, x) {
     if (x <= A[0][0]) return A[0][1];
     for (let i = 1; i < A.length; i++) {
@@ -163,17 +175,26 @@
     const [x1, y1] = A[A.length - 1];
     return y1 + ((y1 - y0) * (x - x1)) / (x1 - x0);
   }
-  /** Endless at `sec` seconds survived: rate (shapes/s), spawnMs, speed (×), size (×), escape (health per shape that reaches you), tough (share of 3-hit shapes). */
+  /**
+   * Endless at `sec` seconds survived: rate (spawns/s), spawnMs, speed (×), size (×), escape
+   * (health per shape that reaches you), tough (share of 3-hit shapes), multi (share of spawns
+   * that bring a second shape), erratic (share of shapes that weave), weave (degrees), level.
+   */
   function endlessAt(sec) {
     const s = Math.max(0, isNum(sec) ? sec : 0);
-    const rate = anchored(RATE, s);
+    const lv = levelAt(s);
+    const rate = anchored(RATE, s) * (1 + 0.007 * lv);
     return {
       rate,
       spawnMs: Math.round(1000 / rate),
-      speed: 1.1 + s / 900,
-      size: Math.max(0.55, 1 - s / 900),
-      escape: 5 + s / 75 + Math.max(0, s - 60) / 90,
-      tough: s >= 120 ? Math.min(0.35, (s - 120) / 600) : 0,
+      speed: 1.1 + s / 800 + 0.012 * lv,
+      size: Math.max(0.4, 1 - s / 900 - 0.012 * lv),
+      escape: 5 + s / 75 + Math.max(0, s - 60) / 80 + 0.12 * lv,
+      tough: s >= 90 ? Math.min(0.5, (s - 90) / 600 + 0.02 * lv) : 0,
+      multi: s >= 60 ? Math.min(0.6, (s - 60) / 4000 + 0.004 * lv) : 0,
+      erratic: s >= 45 ? Math.min(0.85, (s - 45) / 450 + 0.04 * lv) : 0,
+      weave: 4 + s / 45 + lv,
+      level: lv,
     };
   }
   /** Switch at `sec`: alive targets, hits to kill, approach speed (m/s), weave (deg), escape damage, heal per kill. */
@@ -182,17 +203,18 @@
     return {
       alive: Math.min(7, 3 + Math.floor(s / 40)),
       hp: Math.min(7, 3 + Math.floor(s / 80)),
-      speed: 0.7 + s / 240,
-      weave: Math.min(14, 4 + s / 25),
-      escape: 14 + s / 30,
+      speed: 0.7 + s / 240 + 0.05 * levelAt(s),
+      weave: Math.min(14, 4 + s / 25) + levelAt(s),
+      escape: 14 + s / 30 + 1.5 * levelAt(s),
       heal: 2,
     };
   }
   /** Track and Micro at `sec`: most alive at once, ms between shapes, speed (×), size (×), escape damage, heal per kill. */
   function modeAt(game, sec) {
     const s = Math.max(0, isNum(sec) ? sec : 0);
-    if (game === 'track') return { maxAlive: Math.min(6, 2 + Math.floor(s / 40)), spawnMs: Math.max(600, Math.round(1400 - s * 5)), speed: 1.15 + s / 300, size: 1, escape: 12 + s / 40, heal: 3 };
-    return { maxAlive: Math.min(5, 2 + Math.floor(s / 50)), spawnMs: Math.max(280, Math.round(540 - s * 1.6)), speed: 1.12 + s / 400, size: Math.max(0.6, 1 - s / 600), escape: 8 + s / 60, heal: 0.8 };
+    const lv = levelAt(s);
+    if (game === 'track') return { maxAlive: Math.min(6, 2 + Math.floor(s / 40)) + Math.floor(lv / 4), spawnMs: Math.max(600, Math.round(1400 - s * 5)), speed: 1.15 + s / 300 + 0.04 * lv, size: 1, escape: 12 + s / 40 + lv, heal: 3 };
+    return { maxAlive: Math.min(5, 2 + Math.floor(s / 50)) + Math.floor(lv / 4), spawnMs: Math.max(280, Math.round(540 - s * 1.6)), speed: 1.12 + s / 400 + 0.03 * lv, size: Math.max(0.45, Math.max(0.6, 1 - s / 600) - 0.01 * lv), escape: 8 + s / 60 + 0.6 * lv, heal: 0.8 };
   }
   /** The milestone (s) crossed going from prev to now (seconds), or null. */
   function milestoneCrossed(prev, now) {
@@ -218,11 +240,14 @@
     while (hp > 0 && t < limit) {
       const c = endlessAt(t);
       const window = 2.27 / c.speed; // seconds from a shape's birth to reaching you
-      const share = Math.min(1, 1 / p.kill / c.rate);
-      const inTime = 1 / (1 + Math.exp(-(window - p.kill) / 0.12));
+      const rate = c.rate * (1 + c.multi); // shapes per second
+      // smaller, weaving and 3-hit shapes take longer
+      const kill = p.kill * (1 + 0.003 * c.erratic * c.weave) * Math.pow(1 / c.size, 0.06) * (1 + 0.6 * c.tough);
+      const share = Math.min(1, 1 / kill / rate);
+      const inTime = 1 / (1 + Math.exp(-(window - kill) / 0.12));
       const pk = share * inTime * p.clean;
-      hp -= c.rate * dt * (1 - pk) * c.escape;
-      hp = Math.min(HP_MAX, hp + c.rate * dt * pk * HEAL);
+      hp -= rate * dt * (1 - pk) * c.escape;
+      hp = Math.min(HP_MAX, hp + rate * dt * pk * HEAL);
       t += dt;
     }
     return Math.round(t * 10) / 10;
@@ -305,7 +330,7 @@
     return lines;
   }
 
-  const Core = { GAMES, isEndless, HP_MAX, HEAL, MILESTONES, RATE, endlessAt, switchAt, modeAt, milestoneCrossed, fmtClock, fmtTimer, survivalSim, RULES, SHAPES, NEAR_Z, level, spawnEvery, spawnShape, shapeAt, hitShape, summarizeRush, KILL_WORDS, MULTI_MS, STREAKS, killWord, multiWord, multiAfter, POP_MS, POP_MAX, popLayout, popClearOfCentre, KO_MS, KO_MS_CALM, koStage, crackLines };
+  const Core = { GAMES, isEndless, HP_MAX, HEAL, MILESTONES, RATE, LEVEL_FROM, LEVEL_EVERY, levelAt, endlessAt, switchAt, modeAt, milestoneCrossed, fmtClock, fmtTimer, survivalSim, RULES, SHAPES, NEAR_Z, level, spawnEvery, spawnShape, shapeAt, hitShape, summarizeRush, KILL_WORDS, MULTI_MS, STREAKS, killWord, multiWord, multiAfter, POP_MS, POP_MAX, popLayout, popClearOfCentre, KO_MS, KO_MS_CALM, koStage, crackLines };
   if (typeof module === 'object' && module && module.exports) module.exports = Core;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
@@ -377,6 +402,7 @@
         hp: HP_MAX,
         hurtAt: -1e9,
         lastSec: 0,
+        levelUp: null, // { n, at }: the last new level, for the note under the timer
         lastKillAt: null,
         koAt: 0,
         crack: null,
@@ -525,6 +551,9 @@
       if (whole > g.lastSec) {
         const m = milestoneCrossed(g.lastSec, whole);
         if (m) milestone(m);
+        // a new level (every 30 s from 2:00): a small note under the timer
+        const lv = levelAt(whole);
+        if (lv > levelAt(g.lastSec)) g.levelUp = { n: lv + 1, at: g.now };
         g.lastSec = whole;
       }
       if (g.hp <= 0) knockout();
@@ -593,7 +622,20 @@
           s.maxHp = 3;
           s.r *= 1.15;
         }
-        g.shapes.push(s);
+        const weave = (x) => {
+          if (Math.random() >= c.erratic) return x;
+          x.amp = c.weave * (0.6 + Math.random() * 0.4);
+          x.ampE = c.weave * 0.45;
+          x.freq = 0.9 + Math.random() * (0.6 + c.level * 0.05);
+          return x;
+        };
+        g.shapes.push(weave(s));
+        if (Math.random() < c.multi) {
+          // a second shape from somewhere else, at the same moment
+          const t2 = spawnShape(Math.random, 'flick', g.now, 1, null);
+          Object.assign(t2, { game: 'endless', speed: s.speed, r: RULES.flick.r * c.size });
+          g.shapes.push(weave(t2));
+        }
         g.nextSpawn = g.now + c.spawnMs * (0.75 + Math.random() * 0.5);
         return;
       }
@@ -1196,7 +1238,12 @@
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
       const best = typeof opts.getBests === 'function' ? opts.getBests(g.game) : null;
       const bestTxt = best && best.time ? ` · ${t('rush.bestShort', null, 'BEST')} ${fmtClock(best.time)}` : '';
-      ctx.fillText(gameName(g.game).toUpperCase() + bestTxt, W / 2, hy + 22);
+      // for a moment after a new level, that line says so (small, under the timer, far from the crosshair)
+      if (g.levelUp && g.phase === 'run' && g.now - g.levelUp.at < 1800) {
+        ctx.font = font(900, 12);
+        ctx.fillStyle = GOLD;
+        ctx.fillText(t('rush.levelUp', { n: g.levelUp.n }, 'LEVEL {n} · HARDER').replace('{n}', String(g.levelUp.n)), W / 2, hy + 22);
+      } else ctx.fillText(gameName(g.game).toUpperCase() + bestTxt, W / 2, hy + 22);
       if (g.callout) {
         const life = g.callout.big ? 1400 : 800;
         const a = (g.now - g.callout.at) / life;
