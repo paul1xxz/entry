@@ -5,6 +5,7 @@ const WHATSNEW = Object.freeze([
   {
     version: '1.2.3',
     items: [
+      'A game opened from a Live match player is always split into its two teams, with rounds, like Career.',
       'Games stay open through agent select by default, and you can always play them during a match.',
       'Clearer Game mode description on Live match.',
       'The update check is on by default: Entry asks GitHub once when it opens (Settings → Updates to turn it off).',

@@ -163,23 +163,35 @@ function analyze(raw, selfId) {
   order.forEach((id, i) => (stats.get(id).placement = i + 1));
 
   const me = players.find((p) => sameId(p.subject, selfId)) || null;
-  const teamed = !!me && isTeamColour(me.teamId);
   const teams = Array.isArray(raw.teams) ? raw.teams : [];
-  const myTeam = teamed ? teams.find((t) => t && t.teamId === me.teamId) || null : null;
-  const otherTeam = teamed ? teams.find((t) => t && isTeamColour(t.teamId) && t.teamId !== me.teamId) || null : null;
+  // Not in this game yourself (or the player couldn't be told apart): still split it by team,
+  // seen from the winning team (or the first team on a draw), with neutral titles.
+  let pov = me;
+  let neutral = false;
+  if (!pov || !isTeamColour(pov.teamId)) {
+    const colours = teams.filter((t) => t && isTeamColour(t.teamId));
+    if (!me && colours.length >= 2) {
+      const anchor = colours.find((t) => t.won) || colours[0];
+      pov = players.find((p) => p.teamId === anchor.teamId) || null;
+      neutral = !!pov;
+    }
+  }
+  const teamed = !!pov && isTeamColour(pov.teamId);
+  const myTeam = teamed ? teams.find((t) => t && t.teamId === pov.teamId) || null : null;
+  const otherTeam = teamed ? teams.find((t) => t && isTeamColour(t.teamId) && t.teamId !== pov.teamId) || null : null;
   const ownEntry = me ? teams.find((t) => t && t.teamId === me.teamId) || null : null;
 
   let score = null;
   if (myTeam && otherTeam) score = { us: num(myTeam.roundsWon), them: num(otherTeam.roundsWon) };
 
   let result = null;
-  if (ownEntry) {
+  if (ownEntry && !neutral) {
     if (ownEntry.won) result = 'win';
     else if (score && score.us === score.them) result = 'draw';
     else result = 'loss';
   }
 
-  return { players, stats, me, teamed, myTeam, otherTeam, score, result, rounds };
+  return { players, stats, me, pov, neutral, teamed, myTeam, otherTeam, score, result, rounds };
 }
 
 function agentOf(assets, id) {
@@ -267,20 +279,21 @@ function summarizeScoreboard(raw, selfId, assets, namesInMatch, opts = {}) {
   let teams;
   let rounds = [];
   if (a.teamed) {
-    const myColour = a.me.teamId;
+    const myColour = a.pov.teamId;
+    const drawn = a.neutral && a.myTeam && a.otherTeam && !a.myTeam.won && !a.otherTeam.won;
     const ally = a.players.filter((p) => p.teamId === myColour).map(row).sort(byAcs);
     const enemy = a.players.filter((p) => p.teamId !== myColour).map(row).sort(byAcs);
     teams = [
       {
         key: 'ally',
-        title: asOther ? 'Their team' : 'Your team',
+        title: a.neutral ? (drawn ? 'Team A' : 'Winning team') : asOther ? 'Their team' : 'Your team',
         won: a.myTeam ? !!a.myTeam.won : null,
         roundsWon: a.myTeam ? num(a.myTeam.roundsWon) : null,
         players: ally,
       },
       {
         key: 'enemy',
-        title: asOther ? 'Other team' : 'Enemy team',
+        title: a.neutral ? (drawn ? 'Team B' : 'Losing team') : asOther ? 'Other team' : 'Enemy team',
         won: a.otherTeam ? !!a.otherTeam.won : null,
         roundsWon: a.otherTeam ? num(a.otherTeam.roundsWon) : null,
         players: enemy,
