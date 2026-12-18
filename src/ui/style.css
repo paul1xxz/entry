@@ -1250,3 +1250,16 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 .view:has(.match-head) .team-dense .row:not(.row-head) { min-height: 31px; padding-top: 0; padding-bottom: 0; }
 .view:has(.match-head) .team-dense .agent { width: 24px; height: 24px; border-radius: 7px; }
 .view:has(.match-head) .team-dense .psub { display: none; }
+
+/* Update note: a floating card at the top right, hard to miss (it hides itself after a minute). */
+.update-pill { position: fixed; top: 58px; right: 18px; z-index: 900; gap: 6px; padding: 10px 10px 10px 16px; border-radius: 14px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; box-shadow: 0 10px 30px rgba(194, 24, 91, 0.35), 0 2px 6px rgba(0, 0, 0, 0.15); animation: update-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both, update-glow 2.2s ease-in-out 0.5s 3; }
+.update-pill-open { gap: 8px; padding: 2px 0; }
+.update-pill-open::after { content: 'Download'; margin-left: 6px; padding: 4px 10px; border-radius: var(--pill); background: #fff; color: var(--accent-strong); font-size: 12.5px; font-weight: 700; }
+.update-pill-open:hover:not(:disabled) { text-decoration: none; }
+.update-pill-close { color: #fff; }
+.update-pill-close:hover { background: rgba(255, 255, 255, 0.2); }
+.update-pill .ico { width: 17px; height: 17px; }
+.update-pill-open:focus-visible, .update-pill-close:focus-visible { outline-color: #fff; }
+@keyframes update-in { from { opacity: 0; transform: translateY(-14px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes update-glow { 0%, 100% { box-shadow: 0 10px 30px rgba(194, 24, 91, 0.35), 0 2px 6px rgba(0, 0, 0, 0.15); } 50% { box-shadow: 0 10px 34px rgba(232, 62, 140, 0.7), 0 0 0 6px rgba(232, 62, 140, 0.18); } }
+@media (prefers-reduced-motion: reduce) { .update-pill { animation: none; } }
