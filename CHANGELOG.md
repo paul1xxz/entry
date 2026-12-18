@@ -2,6 +2,8 @@
 
 ## 1.2.3
 
+- Games stay open through agent select by default ("Keep games open in agent select" is on), and they can always be played during a match (the separate switch is gone).
+
 - The update check is now on by default (one request to GitHub releases when Entry opens; turn it off in Settings → Updates).
 - A new version shows as a pink card with a Download button at the top right, easier to notice than the old small pill.
 - Live match games can be played during a match: an open game stays open when the match loads, and the game buttons are there in the match (games pause when you tab back into VALORANT). Turn it off with Settings → Live match → Play games during a match (on by default); off, games close when the match loads, as before.

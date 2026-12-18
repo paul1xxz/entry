@@ -1917,7 +1917,7 @@
     );
 
     // Live match games: shown as buttons by default, never forced open
-    const rl = RL() ? RL().load() : { show: true, keepInAgentSelect: false, openInQueue: false, inMatch: true };
+    const rl = RL() ? RL().load() : { show: true, keepInAgentSelect: true, openInQueue: false, inMatch: true };
     const setRush = (patch, key) => {
       if (RL()) RL().save(patch);
       rushStep();
@@ -1925,10 +1925,8 @@
       drawBody(body, key);
     };
     const rushShow = switchRow(tr('set.lgShow', null, 'Show games in Live match'), tr('set.lgShowDesc', null, 'Snake, Block breaker, Blockfall, Neon Rush and more while you’re in the menus or in the queue. Nothing opens unless you press it.'), rl.show, (on) => setRush({ show: on }, 'rushShow'), !RL());
-    const rushKeep = switchRow(tr('set.lgKeep', null, 'Keep games open in agent select'), tr('set.lgKeepDesc', null, 'Off: they close when agent select starts. On: they stay open through agent select. In the match they stay open only if “Play games during a match” is on.'), rl.keepInAgentSelect, (on) => setRush({ keepInAgentSelect: on }, 'rushKeep'), !RL() || !rl.show);
+    const rushKeep = switchRow(tr('set.lgKeep', null, 'Keep games open in agent select'), tr('set.lgKeepDesc', null, 'On: they stay open through agent select and into the match. Off: they close when agent select starts, and you can open them again in the match.'), rl.keepInAgentSelect, (on) => setRush({ keepInAgentSelect: on }, 'rushKeep'), !RL() || !rl.show);
     const rushQueue = switchRow(tr('set.lgQueue', null, 'Open your last game when you start queueing'), tr('set.lgQueueDesc', null, 'Opens it for you once per queue. Close it and it stays closed until the next queue.'), rl.openInQueue, (on) => setRush({ openInQueue: on }, 'rushQueue'), !RL() || !rl.show);
-    const rushInMatch = switchRow(tr('set.lgInMatch', null, 'Play games during a match'), tr('set.lgInMatchDesc', null, 'An open game stays open when the match loads, and you can open one during the match (for example while you’re dead). Games pause when you tab back into VALORANT. Off: they close when the match loads.'), rl.inMatch !== false, (on) => setRush({ inMatch: on }, 'rushInMatch'), !RL() || !rl.show);
-    rushInMatch.input.dataset.focus = 'rushInMatch';
     rushShow.input.dataset.focus = 'rushShow';
     rushKeep.input.dataset.focus = 'rushKeep';
     rushQueue.input.dataset.focus = 'rushQueue';
@@ -1952,7 +1950,7 @@
         [tr('set.liveMatch', null, 'Live match'), 'Live match'],
         dodgeSwitch.el,
         h('p', { class: 'set-desc muted', text: canDodge ? tr('set.dodgeNote', null, 'On by default. Shown in agent select of every mode that has one (Deathmatch and some event modes have none). Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.') : 'This setting is not available in this version.' }),
-        rushShow.el, rushInMatch.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.lgNote', null, 'Neon Rush is the game from Reaction test; the others are quick single-player games. Best scores stay on this PC. The last two are off by default.') })),
+        rushShow.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.lgNote', null, 'Neon Rush is the game from Reaction test; the others are quick single-player games. Best scores stay on this PC. Opening a game when you start queueing is off by default.') })),
       settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : 'Off by default. This setting is not available in this version.' })),
       settingsSection(
         [tr('set.discord', null, 'Discord status'), 'Discord status'],
