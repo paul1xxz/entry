@@ -850,18 +850,126 @@
 
   /** The page shown when the game can't be read. `action` (optional) goes under the text. */
   function notConnected(action) {
+    const fix = connActions(action);
+    if (snap.status === 'no-game' && snap.reason === 'no-tokens') {
+      return emptyState(tr('conn.noTokensTitle', null, 'VALORANT is open, but Entry can’t sign in'), tr('conn.noTokensBody', null, 'Entry found the game, but the Riot Client didn’t hand over your sign-in. Press Reconnect. If that doesn’t help, close VALORANT and the Riot Client and open them again.'), fix);
+    }
+    if (snap.status === 'no-game' && snap.reason === 'no-region') {
+      return emptyState(tr('conn.noRegionTitle', null, 'Your region is unknown'), tr('conn.noRegionBody', null, 'Entry found the game, but couldn’t work out which region you play in. Wait until the game reaches the main menu, then press Reconnect.'), fix);
+    }
     if (snap.status === 'no-game') {
-      return emptyState(tr('page.waitingTitle', null, 'Waiting for VALORANT'), tr('app.theRiotClientIs', null, 'The Riot Client is open. Start VALORANT and sign in, and this page fills in by itself. Once Entry has seen the game run once, opening just the Riot Client is enough for everything except Live match.'), action);
+      return emptyState(tr('page.waitingTitle', null, 'Waiting for VALORANT'), tr('app.theRiotClientIs', null, 'The Riot Client is open. Start VALORANT and sign in, and this page fills in by itself. Once Entry has seen the game run once, opening just the Riot Client is enough for everything except Live match.'), fix);
     }
     if (snap.status === 'error') {
-      return emptyState(tr('page.wrongTitle', null, 'Something went wrong'), kn(snap.message) || tr('app.entryCouldNotRead', null, 'Entry could not read your game client. It will keep trying.'), action);
+      return emptyState(tr('page.wrongTitle', null, 'Something went wrong'), kn(snap.message) || tr('app.entryCouldNotRead', null, 'Entry could not read your game client. It will keep trying.'), fix);
     }
     return emptyState(
       tr('app.valorantIsNotRunning', null, 'VALORANT is not running'),
       tr('app.openValorantOnThis', null, 'Open VALORANT on this PC. Entry connects on its own. Once Entry has seen the game run once, opening just the Riot Client is enough for everything except Live match.'),
-      action
+      fix
     );
   }
+
+  // ---------- connection problems (1.3.4) ----------
+  /** Seconds left until `at` (ms since 1970), at least 1. */
+  const secsTo = (at) => Math.max(1, Math.ceil((at - Date.now()) / 1000));
+
+  /** A page error ({ code, status, riotCode, retryAt, message }) in plain words. */
+  function errorReason(err) {
+    if (!err) return '';
+    const st = Number(err.status) || 0;
+    if (err.code === 'RATE_LIMITED') {
+      return err.retryAt && err.retryAt > Date.now() ? tr('conn.rateIn', { s: secsTo(err.retryAt) }, 'Riot is limiting requests. Retrying in {s}s.') : tr('conn.rate', null, 'Riot is limiting requests. Entry waits and tries again by itself.');
+    }
+    if (err.code === 'AUTH' || st === 401 || st === 403) return tr('conn.auth', null, 'Riot refused Entry’s sign-in, even after reading it again. Press Reconnect. If that doesn’t help, restart the Riot Client.');
+    if (err.code === 'NETWORK') return tr('conn.network', null, 'Entry couldn’t reach Riot’s servers. Check your internet connection; Entry keeps trying.');
+    if (st >= 500) return tr('conn.server', null, 'Riot’s servers had a problem. Entry tries again by itself.');
+    if (st === 400) return tr('conn.badRequest', null, 'Riot turned the request down. Press Reconnect to read the game’s version and your sign-in again.');
+    if (err.code === 'NO_GAME' || err.code === 'NO_CLIENT') return tr('conn.lost', null, 'Entry lost the connection to the game. Press Reconnect.');
+    return kn(err.message) || tr('conn.unknown', null, 'Something went wrong while reading from Riot.');
+  }
+
+  /** "AUTH · 403 · BAD_CLAIMS": the technical part, for bug reports. */
+  const errorCodeLine = (err) => [err.code, err.status, err.riotCode].filter(Boolean).join(' · ');
+
+  /** The Reconnect button: reads the lockfile, sign-in, region and version again. */
+  function reconnectButton(after) {
+    const btn = h('button', { class: 'btn', type: 'button', 'data-focus': 'reconnect', text: tr('conn.reconnect', null, 'Reconnect') });
+    btn.onclick = async () => {
+      if (typeof api.reconnect !== 'function') return;
+      btn.disabled = true;
+      btn.textContent = tr('conn.reconnecting', null, 'Reconnecting…');
+      let d = null;
+      try {
+        d = await api.reconnect();
+      } catch {
+        d = null;
+      }
+      try {
+        const next = await api.getSnapshot();
+        if (next) snap = next;
+      } catch {
+        /* the next push redraws */
+      }
+      if (typeof after === 'function') after(d);
+      else render();
+    };
+    return btn;
+  }
+
+  /** Reconnect and Troubleshooting buttons, plus the page's own action if any. */
+  function connActions(action) {
+    return h(
+      'div',
+      { class: 'conn-actions' },
+      action || null,
+      typeof api.reconnect === 'function' ? reconnectButton() : null,
+      h('button', { class: 'btn btn-quiet', type: 'button', text: tr('diag.title', null, 'Troubleshooting'), onclick: () => openSettings('troubleshooting') })
+    );
+  }
+
+  const AREA_TITLES = () => ({
+    live: tr('conn.liveFailed', null, 'Live match couldn’t load'),
+    career: tr('conn.careerFailed', null, 'Career couldn’t load'),
+    store: tr('conn.storeFailed', null, 'Store couldn’t load'),
+  });
+
+  /** The error state for a page with nothing to show: why, and Reconnect. null when there is no error. */
+  function pageError(area) {
+    const err = snap.errors && snap.errors[area];
+    if (!err) return null;
+    return h(
+      'div',
+      { class: 'empty conn-error', role: 'alert' },
+      h('div', { class: 'empty-mark', 'aria-hidden': 'true' }),
+      h('h2', { text: AREA_TITLES()[area] }),
+      h('p', { class: 'conn-reason', 'data-retry-at': err.code === 'RATE_LIMITED' && err.retryAt ? String(err.retryAt) : null, text: errorReason(err) }),
+      h('p', { class: 'muted conn-code', text: errorCodeLine(err) }),
+      connActions()
+    );
+  }
+
+  /** A slim warning above a page that still shows older data. */
+  function errorBanner(area) {
+    const err = snap.errors && snap.errors[area];
+    if (!err) return null;
+    return h(
+      'div',
+      { class: 'conn-banner', role: 'status' },
+      h('span', { 'data-retry-at': err.code === 'RATE_LIMITED' && err.retryAt ? String(err.retryAt) : null, text: errorReason(err) }),
+      typeof api.reconnect === 'function' ? reconnectButton() : null
+    );
+  }
+
+  // Rate-limit countdowns tick down without waiting for the next snapshot.
+  setInterval(() => {
+    for (const el of document.querySelectorAll('[data-retry-at]')) {
+      const at = Number(el.getAttribute('data-retry-at'));
+      if (!at) continue;
+      el.textContent = at > Date.now() ? tr('conn.rateIn', { s: secsTo(at) }, 'Riot is limiting requests. Retrying in {s}s.') : tr('conn.retrying', null, 'Trying again…');
+    }
+  }, 1000);
+  window.EntryConn = { errorReason, errorCodeLine, reconnectButton };
 
   // ---------- dodge (hold to leave agent select) ----------
   // One button, kept across redraws so a hold in progress is never interrupted.
@@ -1235,7 +1343,9 @@
       return emptyState(tr('page.needsGame', null, 'Live match needs the game'), tr('page.needsGameBody', null, 'VALORANT isn’t running. Your store, matches and friends still work from the Riot Client.'));
     }
     if (live.phase === 'menus') {
-      if (live.lobby) return lobbyView(live.lobby);
+      const failed = !live.lobby ? pageError('live') : null;
+      if (failed) return failed;
+      if (live.lobby) return [errorBanner('live'), lobbyView(live.lobby)];
       return emptyState(tr('page.inLobby', null, 'In the lobby'), tr('app.queueUpYourTeam', null, 'Queue up. Your team shows here during agent select, and both teams once the match loads.'));
     }
     const pregame = live.phase === 'pregame';
@@ -1506,8 +1616,10 @@
   function viewStore() {
     if (snap.status !== 'connected') return notConnected();
     const s = snap.store;
-    if (!s) return emptyState(tr('app.storeNotLoadedYet', null, 'Store not loaded yet'), kn(snap.message) || tr('app.yourDailyOffersWill', null, 'Your daily offers will show here in a moment.'));
+    if (!s) return pageError('store') || emptyState(tr('app.storeNotLoadedYet', null, 'Store not loaded yet'), kn(snap.message) || tr('app.yourDailyOffersWill', null, 'Your daily offers will show here in a moment.'));
     const out = [];
+    const warn = errorBanner('store');
+    if (warn) out.push(warn);
     const top = [walletRow(s.wallet), accountWorthBlock()].filter(Boolean);
     if (top.length) out.push(h('div', { class: 'store-top' }, top));
     if (nightActive(s)) out.push(nightShowcase(s));
@@ -1991,6 +2103,7 @@
         upd.kind ? h('p', { class: 'set-desc muted', 'data-copy-kind': upd.kind, text: tr('set.updatesKind', { kind: upd.kind === 'installed' ? tr('set.kindInstalled', null, 'Installed') : upd.kind === 'portable' ? tr('set.kindPortable', null, 'Portable') : tr('set.kindDev', null, 'Development copy') }, 'This copy: ' + upd.kind) }) : null,
         h('p', { class: 'set-desc muted', text: version ? tr('set.version', { v: String(version).replace(/^v?/, 'v') }, `You have Entry ${String(version).replace(/^v?/, 'v')}.`) : tr('app.entrysVersionIsNot', null, 'Entry’s version is not known.') })
       ),
+      troubleshootingSection(),
       h(
         'section',
         { class: 'set-section set-legal' },
@@ -1998,6 +2111,110 @@
         h('p', { class: 'legal', text: tr('app.entryIsntEndorsedBy', null, 'Entry isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.') })
       ),
     ];
+  }
+
+  // ---------- Settings → Troubleshooting (1.3.4) ----------
+  let diagNote = null; // the last button's result, kept across redraws of the sheet
+
+  function diagStatus(d) {
+    if (d.status === 'connected') return d.clientOnly ? tr('diag.connectedClient', null, 'Connected (Riot Client only)') : tr('diag.connected', null, 'Connected');
+    if (d.status === 'no-game' && d.reason === 'no-tokens') return tr('diag.noTokens', null, 'VALORANT found, sign-in unavailable');
+    if (d.status === 'no-game' && d.reason === 'no-region') return tr('diag.noRegion', null, 'VALORANT found, region unknown');
+    if (d.status === 'no-game') return tr('diag.noGame', null, 'Riot Client open, VALORANT not found');
+    if (d.status === 'no-client') return tr('diag.noClient', null, 'Riot Client not found');
+    return tr('diag.error', null, 'Error');
+  }
+
+  function diagSource(kind, v) {
+    const names = {
+      'launch-args': tr('diag.srcLaunch', null, 'game launch'),
+      'game-log': tr('diag.srcLog', null, 'game log'),
+      'riot-client': tr('diag.srcClient', null, 'Riot Client'),
+      saved: tr('diag.srcSaved', null, 'remembered'),
+      session: tr('diag.srcGame', null, 'running game'),
+      'session-raw': tr('diag.srcClient', null, 'Riot Client'),
+      'valorant-api': 'valorant-api.com',
+      entitlements: tr('diag.srcClient', null, 'Riot Client'),
+      'access-token': tr('diag.srcExchange', null, 'token exchange'),
+    };
+    return v ? names[v] || v : null;
+  }
+
+  function diagTable(d) {
+    const c = d.client || {};
+    const none = '–';
+    const row = (label, value, extra) => h('div', { class: 'diag-row' }, h('dt', { text: label }), h('dd', { text: value || none }, extra ? h('span', { class: 'muted', text: ' (' + extra + ')' }) : null));
+    const names = { live: tr('nav.live', null, 'Live match'), career: tr('nav.games', null, 'Career'), store: tr('nav.store', null, 'Store') };
+    const errRow = (area) => {
+      const e = d.errors && d.errors[area];
+      return row(tr('diag.lastError', { page: names[area] }, 'Last error · {page}'), e ? errorReason(e) : tr('diag.noErrors', null, 'None'), e ? errorCodeLine(e) : null);
+    };
+    const rl = c.rateLimitedUntil && c.rateLimitedUntil > Date.now() ? tr('conn.rateIn', { s: secsTo(c.rateLimitedUntil) }, 'Riot is limiting requests. Retrying in {s}s.') : tr('diag.noErrors', null, 'None');
+    const lf = c.lastFailure;
+    return h(
+      'dl',
+      { class: 'diag-table' },
+      row(tr('diag.connection', null, 'Connection'), diagStatus(d)),
+      row(tr('diag.riotClient', null, 'Riot Client'), c.lockfile ? tr('diag.found', null, 'Found') : tr('diag.notFound', null, 'Not found')),
+      row(tr('diag.signIn', null, 'Sign-in'), c.signedIn ? tr('diag.yes', null, 'Yes') : tr('diag.no', null, 'No'), c.signedIn ? diagSource('t', c.tokenSource) : null),
+      row(tr('diag.region', null, 'Region / shard'), c.region ? `${String(c.region).toUpperCase()} / ${String(c.shard || '').toUpperCase()}` : null, diagSource('r', c.regionSource)),
+      row(tr('diag.version', null, 'Game version'), c.clientVersion, diagSource('v', c.versionSource)),
+      row(tr('diag.rateLimit', null, 'Rate limit'), rl),
+      lf ? row(tr('diag.lastProblem', null, 'Last connection problem'), kn(lf.message) || lf.code, [lf.step, lf.code].filter(Boolean).join(' · ')) : null,
+      errRow('live'),
+      errRow('career'),
+      errRow('store')
+    );
+  }
+
+  function troubleshootingSection() {
+    const box = h('div', { class: 'diag', 'aria-live': 'polite' }, h('p', { class: 'muted', text: tr('diag.loading', null, 'Checking the connection…') }));
+    const note = h('p', { class: 'set-desc diag-note', text: diagNote || '' });
+    const fill = (d) => {
+      if (!d || typeof d !== 'object') {
+        box.replaceChildren(h('p', { class: 'muted', text: tr('diag.unavailable', null, 'Troubleshooting isn’t available in this version.') }));
+        return;
+      }
+      box.replaceChildren(diagTable(d));
+    };
+    const say = (text) => {
+      diagNote = text;
+      note.textContent = text;
+    };
+    if (typeof api.diagnostics === 'function') api.diagnostics().then(fill, () => fill(null));
+    else fill(null);
+    const reconnect = reconnectButton((d) => {
+      fill(d);
+      say(d && d.status === 'connected' ? tr('diag.reconnected', null, 'Reconnected.') : tr('diag.stillNot', null, 'Still not connected. The table above says which step failed.'));
+      render();
+    });
+    const openLogs = h('button', {
+      class: 'btn btn-quiet',
+      type: 'button',
+      text: tr('diag.openLogs', null, 'Open log folder'),
+      disabled: typeof api.openLogFolder !== 'function',
+      onclick: async () => {
+        const r = await api.openLogFolder().catch(() => null);
+        if (!r || !r.ok) say(tr('diag.openFailed', null, 'Couldn’t open the log folder.'));
+      },
+    });
+    const copy = h('button', {
+      class: 'btn btn-quiet',
+      type: 'button',
+      text: tr('diag.copy', null, 'Copy diagnostics'),
+      disabled: typeof api.copyDiagnostics !== 'function',
+      onclick: async () => {
+        const r = await api.copyDiagnostics().catch(() => null);
+        say(r && r.ok ? tr('diag.copied', null, 'Copied. Paste it into your bug report; it has no passwords, tokens or account IDs.') : tr('diag.copyFailed', null, 'Couldn’t copy the diagnostics.'));
+      },
+    });
+    return settingsSection(
+      [tr('diag.title', null, 'Troubleshooting'), 'Troubleshooting'],
+      box,
+      h('div', { class: 'set-inline diag-actions' }, reconnect, openLogs, copy),
+      note,
+      h('p', { class: 'set-desc muted', text: tr('diag.about', null, 'Reconnect reads the Riot Client, your sign-in, region and game version again. Entry keeps a short log of how connecting went in its log folder, without passwords, tokens or account IDs.') })
+    );
   }
 
   function drawBody(body, focusKey) {
@@ -2430,6 +2647,10 @@
     if (snap.status === 'connected') {
       cls = snap.message ? 'warn' : 'on';
       text = snap.clientOnly ? tr('conn.clientOnly', null, 'Riot Client only') : tr('conn.connected', null, 'Connected') + (snap.account && snap.account.region ? ' · ' + snap.account.region.toUpperCase() : '');
+    } else if (snap.status === 'no-game' && (snap.reason === 'no-tokens' || snap.reason === 'no-region')) {
+      // VALORANT is there, but Entry can't use it yet: not the same as waiting for it.
+      cls = 'warn';
+      text = tr('conn.trouble', null, 'Having trouble');
     } else if (snap.status === 'no-game') {
       cls = 'warn';
       text = tr('conn.waiting', null, 'Waiting for VALORANT');

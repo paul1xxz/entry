@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.4
+
+1.3.3 was never released on its own, so 1.3.4 also brings everything listed under 1.3.3 below (every page translated into all 17 languages).
+
+- **Fixed: "Waiting for VALORANT" / nothing loads while the game is open.** Connecting is sturdier at every step:
+  - The game is found by its product id in any letter case, by its session key, by its launch arguments (`-ares-deployment`, `-product=valorant`) or by its executable, not only by an exact `productId === 'valorant'`.
+  - The sign-in tokens: a busy or restarted Riot Client gets a second try (the lockfile is read again and the wait is longer); if the local entitlements read still fails, Entry uses the Riot Client's access token and exchanges it for an entitlements token, the way the game does. Tokens are also read again every 30 minutes instead of only when Riot refuses them.
+  - Riot refusing a request with 403 (or 400, e.g. BAD_CLAIMS or a version it no longer accepts) now reads the lockfile, tokens and game version again and retries once, like 401 did. Twice in a row is shown as a sign-in problem with Riot's error code instead of a silent empty page.
+  - The game version sent to Riot comes from the running game first (its session, then `ShooterGame.log`), then valorant-api.com; before, a valorant-api.com version cached for up to a day always won, and it was never read again while Entry ran.
+  - The region: launch arguments, then the game's log (`glz-<region>-1.<shard>.a.pvp.net`), then the Riot Client's account region, then the region remembered for that account (new: per account, by a salted hash, never the ID). Before, a missing `-ares-deployment` argument meant "region unknown" with no way around it.
+- **Rate limiting.** A 429 from Riot now pauses that service (pd, glz or shared) for `Retry-After`, or 30 s, 60 s, 120 s … up to 10 minutes; nothing is sent to it meanwhile, the polling slows down to match, and background player stats wait it out (and load a little slower, 400 ms apart). Before, Entry kept asking every few seconds (and reloading a full lobby's stats), which could keep the limit going, also after a restart.
+- **Every page says what's wrong.** Live match, Career and Store show the reason (rate limited with a countdown, sign-in refused, Riot server problem, no connection, request refused) with the error code and a **Reconnect** button, instead of loading forever or staying empty. The not-connected screens tell apart "Riot Client open, VALORANT not found", "VALORANT found, sign-in unavailable" and "region unknown".
+- **Settings → Troubleshooting.** Connection state, Riot Client found, sign-in (and how it was read), region and shard (and where they came from), game version (and its source), rate limit, the last connection problem and the last error per page. Buttons: Reconnect (reads the lockfile, tokens, region and version again), Open log folder, Copy diagnostics (a redacted text summary for bug reports).
+- **Log file.** `%AppData%\Entry\logs\entry.log`, at most about 1 MB, 3 files kept. One line per connection step and per request: service, method, path with IDs replaced by `{id}`, status, Riot's error code and time taken. Tokens, cookies, account IDs, Windows user names and long keys are removed before anything is written.
+- New texts are translated into all 17 languages.
+
 ## 1.3.3
 
 - **Every page translated, in all 17 languages.** Live match (every state, badges, tooltips, the Game mode bar, the Dodge button, the games panel and every game's text including Neon Rush), Career (filters, tabs, scoreboard headers, results, rounds, empty, loading and error states), Dodge log, Store (offers, Night Market, Kingdom Credits store, wallet, account worth), Accounts, Friends, Reaction test, Crosshair, Aim routines, Replays and the 2D replay player, Strategy board, Settings sync, Auto-pause, the update card, the What's new card, the not-connected screens, confirmations and notes. About 1,100 new texts.

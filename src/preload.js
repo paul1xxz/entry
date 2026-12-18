@@ -17,6 +17,11 @@ const api = {
     ipcRenderer.on('snapshot', (_event, snap) => cb(snap));
   },
   refresh: (what) => ipcRenderer.invoke('refresh', what),
+  // Settings → Troubleshooting: connection state, region, version and last errors (no tokens, no IDs).
+  diagnostics: () => ipcRenderer.invoke('diag:get'),
+  reconnect: () => ipcRenderer.invoke('diag:reconnect'),
+  openLogFolder: () => ipcRenderer.invoke('diag:openLogs'),
+  copyDiagnostics: () => ipcRenderer.invoke('diag:copy'),
   matches: (page) => ipcRenderer.invoke('matches', page),
   match: (id) => ipcRenderer.invoke('match', id),
   // a game from a Live match player's recent games (recent: the match IDs shown for them)
@@ -158,6 +163,7 @@ function replayArg(obj) {
 }
 if (fixtures) {
   api.fixturePhase = (phase) => ipcRenderer.invoke('fixtures:phase', phase);
+  api.fixtureFail = (kind) => ipcRenderer.invoke('fixtures:fail', kind);
 }
 
 contextBridge.exposeInMainWorld('scoutboard', api);

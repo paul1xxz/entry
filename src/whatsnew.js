@@ -3,6 +3,16 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.3.4',
+    items: [
+      'Fixed: Entry could stop finding VALORANT while the game was open (“Waiting for VALORANT”). It now finds the game more reliably and reads your sign-in again, with a second way to get it.',
+      'When Riot limits requests, Entry waits it out instead of asking again and again, and every page says “Riot is limiting requests. Retrying in …s”.',
+      'Live match, Career and Store now show why they couldn’t load, with a Reconnect button, instead of staying empty.',
+      'New Settings → Troubleshooting: connection state, region, game version and the last error per page, with Reconnect, Open log folder and Copy diagnostics (no passwords, tokens or account IDs).',
+      'Every page is now in your language, in all 17 languages (from 1.3.3, which wasn’t released on its own).',
+    ],
+  },
+  {
     version: '1.3.3',
     items: [
       'Every page is now in your language: Live match, Career, Store, Dodge log, Accounts, Friends, Reaction test and Neon Rush, Crosshair, Aim routines, Replays, Strategy board, Settings sync, Auto-pause and the games, in all 17 languages.',

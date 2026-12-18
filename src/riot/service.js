@@ -286,11 +286,16 @@ function parseQueueDelays(party, penalties, now = Date.now()) {
   return out;
 }
 
-function blank(status, message) {
+function blank(status, message, reason) {
   return {
     demo: false,
     status, // 'no-client' | 'no-game' | 'connected' | 'error'
     message: message || null,
+    // Why there is no game, for 'no-game': 'no-valorant' (Riot Client open, VALORANT not
+    // found), 'no-tokens' (VALORANT found, sign-in tokens unavailable), 'no-region'.
+    reason: reason || null,
+    errors: {}, // per page: { live, career, store } -> { code, message, retryAt }
+    rateLimitedUntil: null, // Riot is limiting requests until then (ms since 1970)
     clientOnly: false, // true when running from the Riot Client without the game
     account: null,
     live: { phase: 'menus' },
@@ -337,6 +342,7 @@ class Service extends EventEmitter {
 
   clearAll() {
     if (this.stats) this.stats.reset();
+    this.errors = {};
     this.hiddenIds = new Set();
     this.selfId = null;
     this.seasonId = null;
@@ -446,6 +452,16 @@ class Service extends EventEmitter {
 
   /** Time until the next pass, from what the last one found. */
   nextDelay() {
+    const base = this.baseDelay();
+    // Riot is limiting requests: wait it out instead of asking again.
+    const rl = typeof this.client.rateLimit === 'function' ? this.client.rateLimit() : null;
+    if (rl) return Math.min(Math.max(base, rl.until - Date.now() + 500), 10 * MIN);
+    // Something keeps failing: no faster than the "nothing to read" pace.
+    if (this.errors && Object.keys(this.errors).length) return Math.max(base, this.delays.noClient);
+    return base;
+  }
+
+  baseDelay() {
     const s = this.snapshot;
     const d = this.delays;
     if (s.status !== 'connected') return d.noClient;
@@ -526,21 +542,27 @@ class Service extends EventEmitter {
       }
 
       let message = null;
-      const soft = async (label, fn) => {
+      const failed = new Set();
+      const soft = async (label, area, fn) => {
         try {
           await fn();
+          if (!failed.has(area)) delete this.errors[area];
         } catch (e) {
           if (e instanceof RiotError && (e.code === 'NO_CLIENT' || e.code === 'NO_GAME')) throw e;
           message = `${label}: ${e.message}`;
+          failed.add(area);
+          this.noteError(area, label, e);
         }
       };
+      // Riot is limiting requests: skip this pass's reads instead of adding to the pile.
+      const limited = typeof this.client.rateLimit === 'function' ? this.client.rateLimit() : null;
 
       // Game mode: while you are in a match, only Live match is read (the rest waits until it ends).
-      const held = this.gameModeHolds();
-      if (!this.account || (!held && now - this.accountAt > 5 * MIN)) await soft('Account', () => this.loadAccount());
-      if (!held && (!this.matches || now - this.matchesAt > 5 * MIN)) await soft('Matches', () => this.loadMatches());
+      const held = this.gameModeHolds() || !!limited;
+      if (!limited && (!this.account || (!held && now - this.accountAt > 5 * MIN))) await soft('Account', 'career', () => this.loadAccount());
+      if (!held && (!this.matches || now - this.matchesAt > 5 * MIN)) await soft('Matches', 'career', () => this.loadMatches());
       if (!held && (!this.store || now - this.storeAt > 10 * MIN || now > this.store.dailyEndsAt)) {
-        await soft('Store', () => this.loadStore());
+        await soft('Store', 'store', () => this.loadStore());
       }
 
       let live = { phase: 'menus' };
@@ -549,9 +571,13 @@ class Service extends EventEmitter {
         if (this.matchId) this.clearMatch();
       } else {
         live = this.snapshot.live;
-        await soft('Live match', async () => {
-          live = await this.loadLive();
-        });
+        if (limited) {
+          message = this.rateMessage(limited.until);
+        } else {
+          await soft('Live match', 'live', async () => {
+            live = await this.loadLive();
+          });
+        }
       }
       if (this.lastPhase === 'ingame' && live.phase === 'menus') {
         this.refreshAfter = Date.now() + 20 * 1000; // give the rank update a moment to land
@@ -559,15 +585,28 @@ class Service extends EventEmitter {
       this.watchAgentSelect(live.phase, clientOnly);
       this.lastPhase = live.phase;
 
+      const rl = typeof this.client.rateLimit === 'function' ? this.client.rateLimit() : null;
+      if (rl) {
+        // Every page that has nothing yet says why, with the time it retries.
+        for (const area of clientOnly ? ['career', 'store'] : ['live', 'career', 'store']) {
+          if (!this.errors[area]) this.errors[area] = { code: 'RATE_LIMITED', message: 'Riot is limiting requests.', retryAt: rl.until };
+          else if (this.errors[area].code === 'RATE_LIMITED') this.errors[area].retryAt = rl.until;
+        }
+        if (!message) message = this.rateMessage(rl.until);
+      }
+
       this.set({
         demo: false,
         status: 'connected',
         message,
+        reason: null,
         clientOnly,
         account: this.account,
         live,
         matches: this.matches,
         store: this.store,
+        errors: Object.assign({}, this.errors),
+        rateLimitedUntil: rl ? rl.until : null,
       });
     } catch (e) {
       if (e instanceof RiotError && ['NO_CLIENT', 'NO_GAME', 'NO_REGION'].includes(e.code)) this.lostGame();
@@ -576,13 +615,65 @@ class Service extends EventEmitter {
         this.put(blank('no-client'));
       } else if (e instanceof RiotError && (e.code === 'NO_GAME' || e.code === 'NO_REGION')) {
         this.clearAll();
-        this.put(blank('no-game', e.message));
+        const reason = e.code === 'NO_REGION' ? 'no-region' : e.reason || (e.step === 'tokens' && !this.client.clientOnly && this.client.gameSession ? 'no-tokens' : 'no-valorant');
+        this.put(blank('no-game', e.message, reason));
       } else {
         this.set({ status: this.account ? 'connected' : 'error', message: e && e.message ? e.message : String(e) });
       }
     } finally {
       this.busy = false;
     }
+  }
+
+  /** Remember why a page's data could not be read (kept until it loads). No IDs or tokens. */
+  noteError(area, label, e) {
+    const code = (e && e.code) || 'ERROR';
+    const prev = this.errors[area];
+    const next = { code, message: e && e.message ? String(e.message).slice(0, 200) : 'Unknown error', status: (e && e.status) || null };
+    if (e && e.retryAt) next.retryAt = e.retryAt;
+    if (e && e.riotCode) next.riotCode = e.riotCode;
+    this.errors[area] = next;
+    if (!prev || prev.code !== next.code || prev.message !== next.message) this.safeEmit('areaError', { area, label, code, status: next.status, riotCode: next.riotCode || null });
+  }
+
+  rateMessage(until) {
+    const secs = Math.max(1, Math.ceil((until - Date.now()) / 1000));
+    return `Riot is limiting requests. Retrying in ${secs}s.`;
+  }
+
+  /**
+   * The Reconnect button: read the lockfile, tokens, region and version again,
+   * forget the old errors and run a pass now. Returns the new snapshot.
+   */
+  async reconnect() {
+    try {
+      if (typeof this.client.reconnect === 'function') await this.client.reconnect();
+    } catch {
+      /* the pass below reports what is wrong */
+    }
+    this.errors = {};
+    this.accountAt = 0;
+    this.matchesAt = 0;
+    this.storeAt = 0;
+    while (this.busy) await new Promise((r) => setTimeout(r, 50));
+    await this.tick();
+    return this.snapshot;
+  }
+
+  /** For Settings → Troubleshooting. No tokens, no account IDs. */
+  diagnostics() {
+    const s = this.snapshot || {};
+    const info = typeof this.client.info === 'function' ? this.client.info() : {};
+    return {
+      status: s.status || null,
+      reason: s.reason || null,
+      message: s.message || null,
+      clientOnly: !!s.clientOnly,
+      phase: (s.live && s.live.phase) || null,
+      errors: Object.assign({}, this.errors),
+      client: info,
+      updatedAt: s.updatedAt || null,
+    };
   }
 
   async loadAccount() {

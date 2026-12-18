@@ -16,7 +16,7 @@
 const { RiotError } = require('./client');
 
 const GAMES = 10; // recent competitive games per player
-const DELAY_MS = 250;
+const DELAY_MS = 400; // 1.3.4: slower (was 250) so a full lobby's stats stay under Riot's rate limits
 const MAX_PLAYERS = 40; // finished players kept in memory; older ones are dropped with their matches
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -281,14 +281,25 @@ class StatsLoader {
     return !this.running;
   }
 
+  /** Wait while Riot is limiting requests to this service (at most 10 minutes, or until reset()). */
+  async waitCooldown(kind, gen) {
+    const left = () => (typeof this.client.cooldownLeft === 'function' ? this.client.cooldownLeft(kind) : 0);
+    const until = Date.now() + 10 * 60 * 1000;
+    while (left() > 0 && gen === this.gen && Date.now() < until) await wait(Math.min(left() + 250, 5000));
+  }
+
   async call(kind, suffix) {
+    const gen = this.gen;
     await wait(this.delayMs);
+    await this.waitCooldown(kind, gen); // never add to a rate limit: wait it out first
     try {
       return await this.client.remote(kind, suffix);
     } catch (e) {
-      if (e instanceof RiotError && e.code === 'RATE_LIMITED') {
-        await wait(Math.max(this.delayMs * 40, 0)); // back off, then one more try
-        return this.client.remote(kind, suffix);
+      if (e instanceof RiotError && e.code === 'RATE_LIMITED' && gen === this.gen) {
+        if (typeof this.client.cooldownLeft === 'function') await this.waitCooldown(kind, gen);
+        else await wait(Math.max(this.delayMs * 40, 0));
+        if (gen !== this.gen) throw e;
+        return this.client.remote(kind, suffix); // one more try once the wait is over
       }
       throw e;
     }
