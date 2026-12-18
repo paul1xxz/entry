@@ -18,7 +18,7 @@
 
   const KEY = 'scoutboard.rushLive';
   const GAMES = Object.freeze(['snake', 'breaker', 'blockfall', 'dodge', 'drift', 'runner', 'lanes', 'orbit', 'rush']); // picker order: Neon Rush last
-  const DEFAULTS = Object.freeze({ show: true, keepInAgentSelect: false, openInQueue: false, inMatch: true, game: 'snake' }); // the first game in the picker
+  const DEFAULTS = Object.freeze({ show: true, keepInAgentSelect: true, openInQueue: false, inMatch: true, game: 'snake' }); // the first game in the picker
 
   /** Settings as stored, anything odd falls back to the default. */
   function cleanPrefs(raw) {
@@ -35,7 +35,7 @@
       show: typeof o.show === 'boolean' ? o.show : DEFAULTS.show,
       keepInAgentSelect: typeof o.keepInAgentSelect === 'boolean' ? o.keepInAgentSelect : DEFAULTS.keepInAgentSelect,
       openInQueue: typeof o.openInQueue === 'boolean' ? o.openInQueue : DEFAULTS.openInQueue,
-      inMatch: typeof o.inMatch === 'boolean' ? o.inMatch : DEFAULTS.inMatch,
+      inMatch: true, // games can always be played in a match (no switch since 1.2.3)
       game: GAMES.includes(o.game) ? o.game : DEFAULTS.game,
     };
   }
