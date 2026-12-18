@@ -1,5 +1,6 @@
 (function (root) {
   'use strict';
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
   // =====================================================================================
   // ScoutDraw: the shared SVG drawing layer of the Strategy board and the Replay notes.
   //
@@ -60,18 +61,18 @@
 
   /** The five drawing colours (bright enough on the dark map). */
   const COLORS = Object.freeze([
-    { name: 'Yellow', hex: '#ffd23f' },
-    { name: 'Red', hex: '#ff4d5e' },
-    { name: 'Blue', hex: '#3fa9ff' },
-    { name: 'Green', hex: '#3ddc84' },
-    { name: 'White', hex: '#ffffff' },
+    { get name() { return tr('xh.yellow', null, 'Yellow'); }, hex: '#ffd23f' },
+    { get name() { return tr('xh.red', null, 'Red'); }, hex: '#ff4d5e' },
+    { get name() { return tr('dr.blue', null, 'Blue'); }, hex: '#3fa9ff' },
+    { get name() { return tr('xh.green', null, 'Green'); }, hex: '#3ddc84' },
+    { get name() { return tr('xh.white', null, 'White'); }, hex: '#ffffff' },
   ]);
   /** Line widths in viewBox units (1000 = the map's width). */
   const WIDTHS = Object.freeze({ thin: 5, thick: 11 });
   /** Team ring colours: your team blue, the enemy red. */
   const TEAM = Object.freeze({ ally: '#3fa9ff', enemy: '#ff4d5e' });
   const TOOLS = Object.freeze(['move', 'pen', 'arrow', 'area', 'text', 'eraser']);
-  const TOOL_NAMES = Object.freeze({ move: 'Move', pen: 'Pen', arrow: 'Arrow', area: 'Area', text: 'Text', eraser: 'Eraser' });
+  const TOOL_NAMES = Object.freeze({ get move() { return tr('dr.move', null, 'Move'); }, get pen() { return tr('dr.pen', null, 'Pen'); }, get arrow() { return tr('bd.arrow', null, 'Arrow'); }, get area() { return tr('bd.area', null, 'Area'); }, get text() { return tr('bd.text', null, 'Text'); }, get eraser() { return tr('dr.eraser', null, 'Eraser'); } });
   const SLOT_KEYS = Object.freeze(['C', 'Q', 'E', 'X']);
   const MAX_ITEMS = 300;
   const MAX_PEN_POINTS = 600; // points (pairs) per stroke
@@ -656,7 +657,7 @@
           inner.append(el('path', { d: `M${cx - d} ${cy - d}L${cx + d} ${cy + d}M${cx + d} ${cy - d}L${cx - d} ${cy + d}`, stroke: '#ff4d5e', 'stroke-width': 7, 'stroke-linecap': 'round', fill: 'none' }));
         }
         const title = el('title');
-        title.textContent = (isAgent && it.dead ? 'Dead · ' : '') + (isAgent ? `${info ? info.name : 'Agent'} · ${it.team === 'enemy' ? 'enemy' : 'your team'}` : `${info ? info.name + ' · ' : ''}${(info && Array.isArray(info.abilities) && (info.abilities.find((a) => a && a.key === it.slot) || {}).name) || it.slot}`);
+        title.textContent = (isAgent && it.dead ? tr('dr.dead', null, 'Dead · ') : '') + (isAgent ? `${info ? info.name : tr('bd.agent', null, 'Agent')} · ${it.team === 'enemy' ? tr('dr.enemyLower', null, 'enemy') : tr('dr.yourTeam', null, 'your team')}` : `${info ? info.name + ' · ' : ''}${(info && Array.isArray(info.abilities) && (info.abilities.find((a) => a && a.key === it.slot) || {}).name) || it.slot}`);
         inner.append(title);
         g.append(inner);
         break;
@@ -810,8 +811,8 @@
       input.type = 'text';
       input.className = 'sd-textin';
       input.maxLength = 120;
-      input.placeholder = 'Type, then Enter';
-      input.setAttribute('aria-label', 'Text on the map');
+      input.placeholder = tr('dr.typeThenEnter', null, 'Type, then Enter');
+      input.setAttribute('aria-label', tr('dr.textOnTheMap', null, 'Text on the map'));
       input.value = existing ? existing.text : '';
       input.style.left = `${Math.round(clientX - rect.left + box.scrollLeft)}px`;
       input.style.top = `${Math.round(clientY - rect.top + box.scrollTop)}px`;
@@ -1204,7 +1205,7 @@
     const wrap = document.createElement('div');
     wrap.className = 'sd-bar' + (opts.vertical === false ? ' sd-bar-row' : '');
     wrap.setAttribute('role', 'toolbar');
-    wrap.setAttribute('aria-label', 'Drawing tools');
+    wrap.setAttribute('aria-label', tr('dr.drawingTools', null, 'Drawing tools'));
     const buttons = [];
     const mk = (cls, label, onClick, kid) => {
       const b = document.createElement('button');
@@ -1234,7 +1235,7 @@
       b.dataset.tool = t;
       return b;
     });
-    wrap.append(group('Tool', toolBtns));
+    wrap.append(group(tr('dr.tool', null, 'Tool'), toolBtns));
     let colorBtns = [];
     if (opts.colors !== false) {
       colorBtns = COLORS.map((c) => {
@@ -1245,18 +1246,18 @@
         b.dataset.color = c.hex;
         return b;
       });
-      wrap.append(group('Colour', colorBtns));
+      wrap.append(group(tr('xh.colour', null, 'Colour'), colorBtns));
     }
     let widthBtns = [];
     if (opts.widths !== false) {
       widthBtns = ['thin', 'thick'].map((w) => {
         const line = document.createElement('span');
         line.className = 'sd-width sd-width-' + w;
-        const b = mk('sd-btn sd-wbtn', w === 'thin' ? 'Thin lines' : 'Thick lines', () => lay.set({ width: w }), line);
+        const b = mk('sd-btn sd-wbtn', w === 'thin' ? tr('dr.thinLines', null, 'Thin lines') : tr('dr.thickLines', null, 'Thick lines'), () => lay.set({ width: w }), line);
         b.dataset.width = w;
         return b;
       });
-      wrap.append(group('Line width', widthBtns));
+      wrap.append(group(tr('dr.lineWidth', null, 'Line width'), widthBtns));
     }
     function sync() {
       const s = lay.get();
@@ -1341,7 +1342,7 @@
     const pic = await new Promise((resolve, reject) => {
       const im = new Image();
       im.onload = () => resolve(im);
-      im.onerror = () => reject(new Error('The picture could not be made.'));
+      im.onerror = () => reject(new Error(tr('bd.thePictureCouldNot', null, 'The picture could not be made.')));
       im.src = url;
     });
     const canvas = document.createElement('canvas');
@@ -1352,7 +1353,7 @@
     ctx.fillRect(0, 0, size, size);
     ctx.drawImage(pic, 0, 0, size, size);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    if (!blob) throw new Error('The picture could not be made.');
+    if (!blob) throw new Error(tr('bd.thePictureCouldNot', null, 'The picture could not be made.'));
     return { blob, missing };
   }
 

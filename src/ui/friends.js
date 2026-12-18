@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
+  const loc = () => (typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.locale ? window.ScoutI18n.locale() : undefined);
+  const kn = (s) => (s && typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.known ? window.ScoutI18n.known(s) : s);
   // The "Friends" page: your Riot friends and what they're doing, read from the
   // Riot Client on this PC. Read-only: no invites, no messages, no joining.
   // app.js routes the 'friends' view here (window.ScoutFriends.view).
@@ -19,21 +22,21 @@
 
   const POLL_MS = 15000; // only used when the main process can't poll for us
   const FIRST_WAIT_MS = 5000; // how long to wait for the first pushed read before asking directly
-  const NOT_LOADED = 'The friends list didn’t load. Restart Entry to try again.';
-  const IPC_FAIL = 'Entry could not reach its own background process. Try again.';
+  const NOT_LOADED = () => (tr('fr.theFriendsListDidnt', null, 'The friends list didn’t load. Restart Entry to try again.'));
+  const IPC_FAIL = () => (tr('fr.entryCouldNotReach', null, 'Entry could not reach its own background process. Try again.'));
   const OLD_FAV_KEY = 'scoutboard.friends.favourites'; // removed in 0.7.0; cleared on load
   const PREFS_KEY = 'scoutboard.friends.view';
 
   // ---------- statuses ----------
   // Sections, in the order they are shown. 'mobile' is shown with Away.
   const SECTIONS = [
-    { key: 'match', title: 'In a match' },
-    { key: 'pregame', title: 'Agent select' },
-    { key: 'queue', title: 'In queue' },
-    { key: 'menus', title: 'In the menus' },
-    { key: 'other-game', title: 'Playing another Riot game' },
-    { key: 'away', title: 'Away' },
-    { key: 'offline', title: 'Offline' },
+    { key: 'match', get title() { return tr('fr.inAMatch', null, 'In a match'); } },
+    { key: 'pregame', get title() { return tr('set.agentSelect', null, 'Agent select'); } },
+    { key: 'queue', get title() { return tr('page.inQueue', null, 'In queue'); } },
+    { key: 'menus', get title() { return tr('fr.inTheMenus', null, 'In the menus'); } },
+    { key: 'other-game', get title() { return tr('fr.playingAnotherRiotGame', null, 'Playing another Riot game'); } },
+    { key: 'away', get title() { return tr('fr.away', null, 'Away'); } },
+    { key: 'offline', get title() { return tr('fr.offline', null, 'Offline'); } },
   ];
   const STATUSES = new Set(['match', 'pregame', 'queue', 'menus', 'other-game', 'away', 'mobile', 'offline']);
   const sectionOf = (f) => (f.status === 'mobile' ? 'away' : f.status);
@@ -133,15 +136,15 @@
 
   function minutes(ms) {
     const m = Math.floor(Math.max(0, ms) / 60000);
-    if (m < 1) return 'under a minute';
-    if (m < 60) return `${m} min`;
-    return `${Math.floor(m / 60)} h ${m % 60} min`;
+    if (m < 1) return tr('fr.underAMinute', null, 'under a minute');
+    if (m < 60) return tr('fr.min', { m: m }, '{m} min');
+    return tr('fr.hMin', { v: Math.floor(m / 60), v2: m % 60 }, '{v} h {v2} min');
   }
 
   function partyText(p, withOpen) {
     if (!p || p.max <= 1) return null;
-    if (p.size <= 1 && !(withOpen && p.open)) return 'solo';
-    return `party ${withOpen && p.open ? 'open ' : ''}${p.size}/${p.max}`;
+    if (p.size <= 1 && !(withOpen && p.open)) return tr('app.solo', null, 'Solo');
+    return (withOpen && p.open ? tr('fr.partyOpen', { size: p.size, max: p.max }, 'party open {size}/{max}') : tr('fr.party', { size: p.size, max: p.max }, 'party {size}/{max}'));
   }
 
   /** One line about what a friend is doing, like the Riot Client would say it. */
@@ -150,23 +153,23 @@
     const since = f.since ? minutes(Date.now() - f.since) : null;
     switch (f.status) {
       case 'match':
-        return ['In a match', f.map, f.score ? `${f.score.us}–${f.score.them}` : null, f.mode, since].filter(Boolean).join(' · ');
+        return [tr('fr.inAMatch', null, 'In a match'), f.map, f.score ? `\u2066${f.score.us}–${f.score.them}\u2069` : null, kn(f.mode), since].filter(Boolean).join(' · ');
       case 'pregame':
-        return ['Agent select', f.map, f.mode, partyText(f.party)].filter(Boolean).join(' · ');
+        return [tr('set.agentSelect', null, 'Agent select'), f.map, kn(f.mode), partyText(f.party)].filter(Boolean).join(' · ');
       case 'queue':
-        return ['In queue', f.mode, partyText(f.party), since].filter(Boolean).join(' · ');
+        return [tr('page.inQueue', null, 'In queue'), kn(f.mode), partyText(f.party), since].filter(Boolean).join(' · ');
       case 'menus': {
         const party = partyText(f.party, true);
-        return party && party !== 'solo' ? `Menus · ${party}` : 'In the menus';
+        return party && party !== tr('app.solo', null, 'Solo') ? tr('fr.menus', { party: party }, 'Menus · {party}') : tr('fr.inTheMenus', null, 'In the menus');
       }
       case 'other-game':
-        return f.game ? `Playing ${f.game}` : 'Playing another Riot game';
+        return f.game ? tr('fr.playing', { game: f.game }, 'Playing {game}') : tr('fr.playingAnotherRiotGame', null, 'Playing another Riot game');
       case 'away':
-        return 'Away';
+        return tr('fr.away', null, 'Away');
       case 'mobile':
-        return 'On the Riot mobile app';
+        return tr('fr.onTheRiotMobile', null, 'On the Riot mobile app');
       default:
-        return f.lastOnlineAt ? `Last online ${ago(f.lastOnlineAt)}` : 'Offline';
+        return f.lastOnlineAt ? tr('fr.lastOnline', { lastOnlineAt: ago(f.lastOnlineAt) }, 'Last online {lastOnlineAt}') : tr('fr.offline', null, 'Offline');
     }
   }
 
@@ -228,18 +231,18 @@
   const sourceKey = (s) => (s && s.status === 'connected' && s.account ? `${s.account.name || ''}#${s.account.tag || ''}` : '');
 
   async function call(name, ...args) {
-    if (typeof api[name] !== 'function') return { ok: false, code: 'MISSING', message: NOT_LOADED };
+    if (typeof api[name] !== 'function') return { ok: false, code: 'MISSING', message: NOT_LOADED() };
     try {
       const r = await api[name](...args);
-      return r && typeof r === 'object' ? r : { ok: false, code: 'ERROR', message: 'Something went wrong.' };
+      return r && typeof r === 'object' ? r : { ok: false, code: 'ERROR', message: tr('fr.somethingWentWrong', null, 'Something went wrong.') };
     } catch {
-      return { ok: false, code: 'IPC', message: IPC_FAIL };
+      return { ok: false, code: 'IPC', message: IPC_FAIL() };
     }
   }
 
   function failText(r, fallback) {
-    if (r && r.code === 'MISSING') return NOT_LOADED;
-    const m = r && typeof r.message === 'string' ? r.message.trim() : '';
+    if (r && r.code === 'MISSING') return NOT_LOADED();
+    const m = r && typeof r.message === 'string' ? kn(r.message.trim()) : '';
     if (m) return /[.!?]$/.test(m) ? m : m + '.';
     return fallback;
   }
@@ -266,7 +269,7 @@
         }
       }
     } else {
-      S.error = { code: (r && r.code) || 'ERROR', message: failText(r, 'Couldn’t read your friends list. Try again.') };
+      S.error = { code: (r && r.code) || 'ERROR', message: failText(r, tr('fr.couldntReadYourFriends', null, 'Couldn’t read your friends list. Try again.')) };
     }
     paint();
   }
@@ -343,7 +346,7 @@
     S.detailLoading = false;
     const d = r && r.ok ? cleanDetail(r.friend) : null;
     if (d) S.detail = d;
-    else S.detailError = failText(r && r.ok ? null : r, 'Couldn’t load this friend. Try again.');
+    else S.detailError = failText(r && r.ok ? null : r, tr('fr.couldntLoadThisFriend', null, 'Couldn’t load this friend. Try again.'));
     paint();
   }
 
@@ -385,7 +388,7 @@
       return b;
     }
     const { h } = UI();
-    const who = () => (S.detail && S.detail.ref === ref ? S.detail.name : 'friend');
+    const who = () => (S.detail && S.detail.ref === ref ? S.detail.name : tr('fr.friend', null, 'friend'));
     b = window.ScoutMatches.browser({
       fetchPage: (page) => call('friendMatches', ref, page),
       fetchMatch: (matchId) => call('friendMatch', ref, matchId),
@@ -395,21 +398,21 @@
         h(
           'div',
           { class: 'section-head fr-matches-head' },
-          h('h3', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.recentMatches', null, 'Recent matches') : 'Recent matches') }),
-          info.loaded ? h('span', { class: 'muted', text: `${info.count} loaded · every queue` }) : null,
-          info.loaded ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', disabled: info.loading, onclick: info.refresh }) : null
+          h('h3', { text: tr('page.recentMatches', null, 'Recent matches') }),
+          info.loaded ? h('span', { class: 'muted', text: tr('ac.loadedEveryQueue', { count: info.count }, '{count} loaded · every queue') }) : null,
+          info.loaded ? h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.refresh', null, 'Refresh'), disabled: info.loading, onclick: info.refresh }) : null
         ),
       firstError: (err) =>
         err.code === 'UNAVAILABLE' || err.code === 'MISSING' || err.code === 'PRIVATE'
-          ? h('p', { class: 'muted fr-none', text: err.code === 'MISSING' ? 'Recent matches aren’t available in this version.' : failText(err, 'No recent matches to show for this friend.') })
+          ? h('p', { class: 'muted fr-none', text: err.code === 'MISSING' ? tr('fr.recentMatchesArentAvailable', null, 'Recent matches aren’t available in this version.') : failText(err, tr('fr.noRecentMatchesTo', null, 'No recent matches to show for this friend.')) })
           : null,
       get backLabel() {
-        return `← ${who()}`;
+        return (document.documentElement.dir === 'rtl' ? '→ ' : '← ') + who();
       },
-      loadingText: 'Loading their matches…',
-      errorTitle: 'Couldn’t load their matches',
-      emptyTitle: 'No recent matches',
-      emptyBody: 'Matches they play in any queue show here with their full scoreboards.',
+      loadingText: tr('fr.loadingTheirMatches', null, 'Loading their matches…'),
+      errorTitle: tr('fr.couldntLoadTheirMatches', null, 'Couldn’t load their matches'),
+      emptyTitle: tr('fr.noRecentMatches', null, 'No recent matches'),
+      emptyBody: tr('fr.matchesTheyPlayIn', null, 'Matches they play in any queue show here with their full scoreboards.'),
     });
     browsers.set(ref, b);
     while (browsers.size > 4) browsers.delete(browsers.keys().next().value);
@@ -488,12 +491,12 @@
     const { h } = UI();
     $.counts = h('span', { class: 'muted fr-counts' });
     $.requests = h('span', { class: 'fr-requests' });
-    $.head = h('div', { class: 'section-head fr-head' }, h('h2', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.friends', null, 'Friends') : 'Friends') }), $.counts, $.requests);
+    $.head = h('div', { class: 'section-head fr-head' }, h('h2', { text: tr('page.friends', null, 'Friends') }), $.counts, $.requests);
     $.search = h('input', {
       class: 'fr-search',
       type: 'search',
-      placeholder: 'Search friends',
-      'aria-label': 'Search friends by name',
+      placeholder: tr('fr.searchFriends', null, 'Search friends'),
+      'aria-label': tr('fr.searchFriendsByName', null, 'Search friends by name'),
       autocomplete: 'off',
       spellcheck: 'false',
       maxlength: '40',
@@ -525,10 +528,10 @@
           paint();
         },
       });
-    $.online = filter('online', 'Online only', 'Hide friends who are offline');
-    $.tools = h('div', { class: 'fr-tools', role: 'search' }, $.search, h('div', { class: 'fr-filters', role: 'group', 'aria-label': 'Filters' }, $.online));
+    $.online = filter('online', tr('fr.onlineOnly', null, 'Online only'), tr('fr.hideFriendsWhoAre', null, 'Hide friends who are offline'));
+    $.tools = h('div', { class: 'fr-tools', role: 'search' }, $.search, h('div', { class: 'fr-filters', role: 'group', 'aria-label': tr('fr.filters', null, 'Filters') }, $.online));
     $.body = h('div', { class: 'fr-body' });
-    $.foot = h('p', { class: 'muted fr-foot', text: 'Read-only: Entry shows what the Riot Client already shows you about your friends. It can’t invite, message or join anyone.' });
+    $.foot = h('p', { class: 'muted fr-foot', text: tr('fr.readOnlyEntryShows', null, 'Read-only: Entry shows what the Riot Client already shows you about your friends. It can’t invite, message or join anyone.') });
     root = h('div', { class: 'fr-page' }, $.head, $.tools, $.body, $.foot);
   }
 
@@ -558,7 +561,7 @@
   function partyDots(p) {
     const { h } = UI();
     if (!p || p.max <= 1) return h('span', { class: 'fr-party fr-party-none', 'aria-hidden': 'true' });
-    const words = `Party ${p.size} of ${p.max}${p.open === true ? ', open' : ''}`;
+    const words = tr('fr.partyOf', { size: p.size, max: p.max, v: p.open === true ? tr('fr.open', null, ', open') : '' }, 'Party {size} of {max}{v}');
     const dots = [];
     for (let i = 0; i < p.max; i++) dots.push(h('span', { class: 'fr-pdot' + (i < p.size ? ' fr-pdot-on' : '') }));
     return h('span', { class: 'fr-party' + (p.open ? ' fr-party-open' : ''), role: 'img', title: words, 'aria-label': words }, dots);
@@ -571,22 +574,22 @@
   function friendRow(f) {
     const { h, rankPill } = UI();
     const line = statusLine(f);
-    const label = [riotId(f), line, f.rank && f.rank.tier >= 3 ? UI().tierInfo(f.rank.tier).name : null, f.level != null ? `level ${f.level}` : null].filter(Boolean).join(', ');
+    const label = [riotId(f), line, f.rank && f.rank.tier >= 3 ? UI().tierInfo(f.rank.tier).name : null, f.level != null ? tr('fr.level', { level: f.level }, 'level {level}') : null].filter(Boolean).join(', ');
     return h(
       'li',
       { class: 'fr-item' + (f.status === 'offline' ? ' fr-off' : '') },
       h(
         'button',
-        { class: 'fr-row', type: 'button', 'data-ref': f.ref, 'data-fk': 'row-' + f.ref, 'aria-label': label, title: 'Show rank, stats and recent matches', onclick: () => openFriend(f) },
+        { class: 'fr-row', type: 'button', 'data-ref': f.ref, 'data-fk': 'row-' + f.ref, 'aria-label': label, title: tr('fr.showRankStatsAnd', null, 'Show rank, stats and recent matches'), onclick: () => openFriend(f) },
         dot(f.status),
         h(
           'span',
           { class: 'fr-who' },
-          h('span', { class: 'fr-nameline' }, h('span', { class: 'fr-name', text: f.name }), f.tag ? h('span', { class: 'fr-tag', text: '#' + f.tag }) : null, f.note ? h('span', { class: 'fr-note muted', title: 'Your note in the Riot Client', text: f.note }) : null),
+          h('span', { class: 'fr-nameline' }, h('span', { class: 'fr-name', text: f.name }), f.tag ? h('span', { class: 'fr-tag', text: '#' + f.tag }) : null, f.note ? h('span', { class: 'fr-note muted', title: tr('fr.yourNoteInThe', null, 'Your note in the Riot Client'), text: f.note }) : null),
           h('span', { class: 'fr-status', text: line })
         ),
         partyDots(f.party),
-        h('span', { class: 'fr-level muted', title: 'Account level', text: f.level != null ? `Lvl ${f.level}` : '' }),
+        h('span', { class: 'fr-level muted', title: tr('top.levelTitle', null, 'Account level'), text: f.level != null ? tr('app.lvl2', { level: f.level }, 'Lvl {level}') : '' }),
         h('span', { class: 'fr-rank' }, f.rank ? rankPill({ tier: f.rank.tier }) : null)
       )
     );
@@ -613,16 +616,16 @@
     const { h } = UI();
     if (!S.data) {
       if (S.error) {
-        if (S.error.code === 'NOT_CONNECTED' || !connected()) return [emptyBox('Open the Riot Client', 'Your friends come from the Riot Client on this PC. Open it and sign in, and they show here.')];
-        return [h('div', { class: 'gm-error', role: 'alert' }, h('strong', { text: 'Couldn’t load your friends' }), h('p', { text: S.error.message }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'Try again', onclick: load }))];
+        if (S.error.code === 'NOT_CONNECTED' || !connected()) return [emptyBox(tr('fr.openTheRiotClient', null, 'Open the Riot Client'), tr('fr.yourFriendsComeFrom', null, 'Your friends come from the Riot Client on this PC. Open it and sign in, and they show here.'))];
+        return [h('div', { class: 'gm-error', role: 'alert' }, h('strong', { text: tr('fr.couldntLoadYourFriends', null, 'Couldn’t load your friends') }), h('p', { text: S.error.message }), h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.tryAgain', null, 'Try again'), onclick: load }))];
       }
-      if (!connected()) return [emptyBox('Open the Riot Client', 'Your friends come from the Riot Client on this PC. Open it and sign in, and they show here.')];
-      return [spinner('Loading your friends…')];
+      if (!connected()) return [emptyBox(tr('fr.openTheRiotClient', null, 'Open the Riot Client'), tr('fr.yourFriendsComeFrom', null, 'Your friends come from the Riot Client on this PC. Open it and sign in, and they show here.'))];
+      return [spinner(tr('fr.loadingYourFriends', null, 'Loading your friends…'))];
     }
     const out = [];
-    if (S.error) out.push(h('p', { class: 'fr-stale', role: 'status', text: `Showing the last list read. ${S.error.message}` }));
+    if (S.error) out.push(h('p', { class: 'fr-stale', role: 'status', text: tr('fr.showingTheLastList', { message: S.error.message }, 'Showing the last list read. {message}') }));
     if (!S.data.friends.length) {
-      out.push(emptyBox('No friends yet', 'Friends you add in the Riot Client show here with what they’re playing.'));
+      out.push(emptyBox(tr('fr.noFriendsYet', null, 'No friends yet'), tr('fr.friendsYouAddIn', null, 'Friends you add in the Riot Client show here with what they’re playing.')));
       return out;
     }
     const shown = filtered();
@@ -630,12 +633,12 @@
       const q = S.q.trim();
       out.push(
         emptyBox(
-          q ? `No friends match “${q}”` : 'Nobody matches these filters',
-          'Try another name, or switch a filter off.',
+          q ? tr('fr.noFriendsMatch', { q: q }, 'No friends match “{q}”') : tr('fr.nobodyMatchesTheseFilters', null, 'Nobody matches these filters'),
+          tr('fr.tryAnotherNameOr', null, 'Try another name, or switch a filter off.'),
           h('button', {
             class: 'btn btn-quiet',
             type: 'button',
-            text: 'Show everyone',
+            text: tr('fr.showEveryone', null, 'Show everyone'),
             onclick: () => {
               S.q = '';
               $.search.value = '';
@@ -661,7 +664,7 @@
           { class: `fr-section fr-sec-${sec.key}` },
           h(
             'button',
-            { class: 'fr-sec-head', type: 'button', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': listId, 'data-fk': 'sec-' + sec.key, title: open ? 'Fold this section' : 'Show this section', onclick: () => toggleSection(sec.key) },
+            { class: 'fr-sec-head', type: 'button', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': listId, 'data-fk': 'sec-' + sec.key, title: open ? tr('fr.foldThisSection', null, 'Fold this section') : tr('fr.showThisSection', null, 'Show this section'), onclick: () => toggleSection(sec.key) },
             dot(sec.key),
             h('h3', { class: 'fr-sec-title', text: sec.title }),
             h('span', { class: 'fr-sec-count muted', text: String(list.length) }),
@@ -679,14 +682,14 @@
     if (S.data) {
       const total = S.data.friends.length;
       const online = S.data.friends.filter(isOnline).length;
-      $.counts.textContent = `${online} online · ${plural(total, 'friend')}`;
-      $.counts.title = `Read ${new Date(S.data.checkedAt).toLocaleTimeString(undefined, { timeStyle: 'short' })}. Updates every 15 seconds while this page is open.`;
+      $.counts.textContent = (total === 1 ? tr('fr.onlineOfOne', { online: online }, '{online} online · 1 friend') : tr('fr.onlineOf', { online: online, total: total }, '{online} online · {total} friends'));
+      $.counts.title = tr('fr.readUpdatesEverySeconds', { time: new Date(S.data.checkedAt).toLocaleTimeString(loc(), { timeStyle: 'short' }) }, 'Read {time}. Updates every 15 seconds while this page is open.');
       const req = S.data.requests;
       const kids = [];
-      if (req.incoming) kids.push(h('span', { class: 'chip fr-req fr-req-in', text: plural(req.incoming, 'friend request') }));
-      if (req.outgoing) kids.push(h('span', { class: 'chip fr-req fr-req-out', text: `${req.outgoing} sent` }));
+      if (req.incoming) kids.push(h('span', { class: 'chip fr-req fr-req-in', text: (req.incoming === 1 ? tr('fr.oneRequest', null, '1 friend request') : tr('fr.requestsN', { n: req.incoming }, '{n} friend requests')) }));
+      if (req.outgoing) kids.push(h('span', { class: 'chip fr-req fr-req-out', text: tr('fr.sent', { outgoing: req.outgoing }, '{outgoing} sent') }));
       $.requests.replaceChildren(...kids);
-      $.requests.title = kids.length ? 'Accept or decline requests in the Riot Client.' : '';
+      $.requests.title = kids.length ? tr('fr.acceptOrDeclineRequests', null, 'Accept or decline requests in the Riot Client.') : '';
     } else {
       $.counts.textContent = '';
       $.requests.replaceChildren();
@@ -749,31 +752,31 @@
     const { h, ago } = UI();
     const st = d.stats;
     if (!st || st.status !== 'ready') {
-      return h('div', { class: 'pcard fr-pcard' }, h('p', { class: 'muted', text: st && st.status === 'failed' ? 'Couldn’t load their recent games.' : 'Loading recent games…' }));
+      return h('div', { class: 'pcard fr-pcard' }, h('p', { class: 'muted', text: st && st.status === 'failed' ? tr('fr.couldntLoadTheirRecent', null, 'Couldn’t load their recent games.') : tr('app.loadingRecentGames2', null, 'Loading recent games…') }));
     }
-    if (!st.games) return h('div', { class: 'pcard fr-pcard' }, h('p', { class: 'muted', text: 'No recent competitive games.' }));
+    if (!st.games) return h('div', { class: 'pcard fr-pcard' }, h('p', { class: 'muted', text: tr('fr.noRecentCompetitiveGames', null, 'No recent competitive games.') }));
     const tile = (label, value, sub) => h('div', { class: 'ptile' }, h('span', { class: 'stat-label', text: label }), h('strong', { text: value }), sub ? h('span', { class: 'muted ptile-sub', text: sub }) : null);
     const b = browserFor(d.ref);
     return h(
       'div',
       { class: 'pcard fr-pcard' },
-      h('div', { class: 'pcard-head' }, h('span', { class: 'muted', text: `Last ${plural(st.games, 'competitive game')}` }), d.form.length ? formPips(d.form) : null),
-      h('div', { class: 'ptiles' }, tile('K/D', two(st.kd)), tile('ACS', whole(st.acs)), tile('ADR', whole(st.adr)), tile('Headshot %', pct(st.hs)), tile('Won', `${st.wins} of ${st.games}`, `${Math.round((st.wins / st.games) * 100)}% win rate`)),
+      h('div', { class: 'pcard-head' }, h('span', { class: 'muted', text: (st.games === 1 ? tr('fr.lastOneComp', null, 'Last competitive game') : tr('fr.lastNComp', { n: st.games }, 'Last {n} competitive games')) }), d.form.length ? formPips(d.form) : null),
+      h('div', { class: 'ptiles' }, tile('K/D', two(st.kd)), tile('ACS', whole(st.acs)), tile('ADR', whole(st.adr)), tile(tr('app.headshot2', null, 'Headshot %'), pct(st.hs)), tile(tr('app.won', null, 'Won'), tr('app.of', { wins: st.wins, games: st.games }, '{wins} of {games}'), tr('fr.winRate', { v: Math.round((st.wins / st.games) * 100) }, '{v}% win rate'))),
       h(
         'div',
         { class: 'pgames' },
         st.recent.map((g) => {
           const kids = [
-            h('span', { class: 'pg-res ' + (g.won ? 'up' : 'down'), text: g.won ? 'Win' : 'Loss' }),
+            h('span', { class: 'pg-res ' + (g.won ? 'up' : 'down'), text: g.won ? tr('app.win', null, 'Win') : tr('app.loss', null, 'Loss') }),
             h('span', { class: 'pg-text', text: g.map }),
             h('span', { class: 'pg-text muted', text: g.agent }),
             h('span', { class: 'cell-num' }, h('span', { class: g.kd >= 1 ? 'kd-up' : 'kd-down', text: two(g.kd) }), h('span', { class: 'muted', text: ' K/D' })),
-            h('span', { class: 'cell-num muted', text: `${whole(g.adr)} ADR` }),
-            h('span', { class: 'cell-num muted', text: `${whole(g.acs)} ACS` }),
+            h('span', { class: 'cell-num muted', text: tr('app.adr', { adr: whole(g.adr) }, '{adr} ADR') }),
+            h('span', { class: 'cell-num muted', text: tr('app.acs', { acs: whole(g.acs) }, '{acs} ACS') }),
             h('span', { class: 'cell-num muted', text: g.at ? ago(g.at) : '' }),
           ];
           if (!g.id || !b || !d.hasMatches) return h('div', { class: 'pgame' }, kids);
-          return h('button', { class: 'pgame pgame-click', type: 'button', title: `Open the ${g.map} scoreboard`, onclick: () => b.open(g.id) }, kids);
+          return h('button', { class: 'pgame pgame-click', type: 'button', title: tr('app.openTheScoreboard', { map: g.map }, 'Open the {map} scoreboard'), onclick: () => b.open(g.id) }, kids);
         })
       )
     );
@@ -784,7 +787,7 @@
     const words = form.map((v) => (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0')).join(', ');
     return h(
       'span',
-      { class: 'form fr-form', role: 'img', title: `Rating change in their last ${form.length} ranked games, oldest first: ${words}`, 'aria-label': `Last ${form.length} ranked games: ${words}` },
+      { class: 'form fr-form', role: 'img', title: tr('fr.ratingChangeInTheir', { length: form.length, words: words }, 'Rating change in their last {length} ranked games, oldest first: {words}'), 'aria-label': tr('app.lastRankedGames', { length: form.length, words: words }, 'Last {length} ranked games: {words}') },
       form.map((v) => h('span', { class: 'pip ' + (v > 0 ? 'pip-up' : v < 0 ? 'pip-down' : 'pip-flat') }))
     );
   }
@@ -798,12 +801,12 @@
     const rank = d.rank;
     const tile = (label, ...value) => h('div', { class: 'fr-tile' }, h('span', { class: 'stat-label', text: label }), h('span', { class: 'fr-tile-value' }, value));
     const tiles = [
-      tile('Rank', rank ? rankPill({ tier: rank.tier }) : h('span', { class: 'muted', text: d.partial ? '…' : 'Unknown' }), rank && rank.tier >= 3 && rank.rr != null ? h('span', { class: 'muted fr-rr', text: `${rank.rr} RR` }) : null),
-      tile('Peak', rank && rank.peak >= 3 ? rankPill({ tier: rank.peak }) : h('span', { class: 'muted', text: d.partial ? '…' : '–' })),
-      tile('Level', h('strong', { text: d.level != null ? String(d.level) : '–' })),
+      tile(tr('ac.rank', null, 'Rank'), rank ? rankPill({ tier: rank.tier }) : h('span', { class: 'muted', text: d.partial ? '…' : tr('fr.unknown', null, 'Unknown') }), rank && rank.tier >= 3 && rank.rr != null ? h('span', { class: 'muted fr-rr', text: tr('ac.rr', { rr: rank.rr }, '{rr} RR') }) : null),
+      tile(tr('app.peak', null, 'Peak'), rank && rank.peak >= 3 ? rankPill({ tier: rank.peak }) : h('span', { class: 'muted', text: d.partial ? '…' : '–' })),
+      tile(tr('ac.level', null, 'Level'), h('strong', { text: d.level != null ? String(d.level) : '–' })),
     ];
     const out = [
-      h('button', { class: 'btn btn-quiet gm-back fr-back', type: 'button', text: '← All friends', 'data-fk': 'back', onclick: closeFriend }),
+      h('button', { class: 'btn btn-quiet gm-back fr-back', type: 'button', text: tr('fr.allFriends', null, '← All friends'), 'data-fk': 'back', onclick: closeFriend }),
       h(
         'div',
         { class: 'fr-dhead' },
@@ -812,23 +815,23 @@
           { class: 'fr-dmain' },
           h('h2', { class: 'fr-dname' }, h('span', { class: 'fr-name', text: d.name }), d.tag ? h('span', { class: 'fr-tag', text: '#' + d.tag }) : null),
           h('span', { class: 'fr-dstatus' }, dot(d.status), h('span', { text: statusLine(d) }), d.party && d.party.max > 1 && d.status !== 'offline' ? partyDots(d.party) : null),
-          d.note ? h('span', { class: 'muted fr-dnote', title: 'Your note in the Riot Client', text: `Note: ${d.note}` }) : null
+          d.note ? h('span', { class: 'muted fr-dnote', title: tr('fr.yourNoteInThe', null, 'Your note in the Riot Client'), text: tr('fr.note', { note: d.note }, 'Note: {note}') }) : null
         ),
         h(
           'div',
           { class: 'fr-dactions' },
-          h('button', { class: 'btn btn-quiet fr-copy', type: 'button', 'data-fk': 'copy', title: `Copy ${riotId(d)}`, text: copied ? 'Copied' : S.copied === 'failed' ? 'Couldn’t copy' : 'Copy Riot ID', onclick: () => copyRiotId(d) }),
+          h('button', { class: 'btn btn-quiet fr-copy', type: 'button', 'data-fk': 'copy', title: tr('fr.copy', { d: riotId(d) }, 'Copy {d}'), text: copied ? tr('ac.copied', null, 'Copied') : S.copied === 'failed' ? tr('app.couldntCopy', null, 'Couldn’t copy') : tr('ac.copyRiotId2', null, 'Copy Riot ID'), onclick: () => copyRiotId(d) }),
         )
       ),
       h('div', { class: 'fr-tiles' }, tiles),
     ];
     if (S.detailError) {
-      out.push(h('div', { class: 'gm-error', role: 'alert' }, h('strong', { text: 'Couldn’t load everything about this friend' }), h('p', { text: S.detailError }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'Try again', onclick: () => loadDetail(d.ref) })));
+      out.push(h('div', { class: 'gm-error', role: 'alert' }, h('strong', { text: tr('fr.couldntLoadEverythingAbout', null, 'Couldn’t load everything about this friend') }), h('p', { text: S.detailError }), h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.tryAgain', null, 'Try again'), onclick: () => loadDetail(d.ref) })));
     }
-    out.push(h('section', { class: 'fr-block fr-stats' }, h('h3', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.compForm', null, 'Competitive form') : 'Competitive form') }), statsCard(d)));
+    out.push(h('section', { class: 'fr-block fr-stats' }, h('h3', { text: tr('page.compForm', null, 'Competitive form') }), statsCard(d)));
     if (b && !d.partial) {
       if (d.hasMatches) out.push(h('section', { class: 'fr-block fr-matches' }, b.view()));
-      else out.push(h('section', { class: 'fr-block fr-matches' }, h('h3', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.recentMatches', null, 'Recent matches') : 'Recent matches') }), h('p', { class: 'muted fr-none', text: 'No recent matches to show for this friend.' })));
+      else out.push(h('section', { class: 'fr-block fr-matches' }, h('h3', { text: tr('page.recentMatches', null, 'Recent matches') }), h('p', { class: 'muted fr-none', text: tr('fr.noRecentMatchesTo', null, 'No recent matches to show for this friend.') })));
     }
     return out;
   }
@@ -893,5 +896,10 @@
     return root;
   }
 
+  // A new language: the page is built again (app.js draws it a tick later).
+  window.addEventListener('scout:lang', () => {
+    root = null;
+    browsers.clear();
+  });
   window.ScoutFriends = { view, reset };
 })();

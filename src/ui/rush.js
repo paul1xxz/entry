@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
   // "Range": Neon Rush, an abstract stim-style aim game on one canvas.
   //
   // You fly down an endless neon tunnel. Abstract shapes (diamonds, prisms, hexes,
@@ -497,6 +498,15 @@
       release();
       g = fresh();
     }
+    // The kill words and streak callouts, in the chosen language (the English list is the tested one).
+    const HYPE = {
+      'CLEAN!': () => tr('rush.wClean', null, 'CLEAN!'), 'POP!': () => tr('rush.wPop', null, 'POP!'), 'NICE!': () => tr('rush.wNice', null, 'NICE!'), 'BOOM!': () => tr('rush.wBoom', null, 'BOOM!'),
+      'CRISP!': () => tr('rush.wCrisp', null, 'CRISP!'), 'ZAP!': () => tr('rush.wZap', null, 'ZAP!'), 'SNIPED!': () => tr('rush.wSniped', null, 'SNIPED!'), 'BANG!': () => tr('rush.wBang', null, 'BANG!'),
+      'WOW!': () => tr('rush.wWow', null, 'WOW!'), 'SHEESH!': () => tr('rush.wSheesh', null, 'SHEESH!'), 'YOINK!': () => tr('rush.wYoink', null, 'YOINK!'), 'EZ!': () => tr('rush.wEz', null, 'EZ!'),
+      'PERFECT!': () => tr('rush.wPerfect', null, 'PERFECT!'), 'DOUBLE!': () => tr('rush.wDouble', null, 'DOUBLE!'), 'TRIPLE!': () => tr('rush.wTriple', null, 'TRIPLE!'), 'QUAD!': () => tr('rush.wQuad', null, 'QUAD!'),
+      'RAMPAGE!': () => tr('rush.wRampage', null, 'RAMPAGE!'), 'ON FIRE': () => tr('rush.wOnFire', null, 'ON FIRE'), UNSTOPPABLE: () => tr('rush.wUnstoppable', null, 'UNSTOPPABLE'), LEGENDARY: () => tr('rush.wLegendary', null, 'LEGENDARY'), BEYOND: () => tr('rush.wBeyond', null, 'BEYOND'),
+    };
+    const hype = (w) => (HYPE[w] ? HYPE[w]() : w);
     function callout(text, opt) {
       g.callout = { text, at: g.now, bad: !!(opt && opt.bad), big: !!(opt && opt.big) };
     }
@@ -593,7 +603,7 @@
     }
 
     function milestone(m) {
-      const text = m >= 600 ? '10:00 · MAJOR ACHIEVEMENT' : `${fmtClock(m * 1000)} SURVIVED`;
+      const text = m >= 600 ? tr('rush.majorCallout', null, '10:00 · MAJOR ACHIEVEMENT') : tr('rush.survived', { v: fmtClock(m * 1000) }, '{v} SURVIVED');
       callout(text, { big: true });
       const P = palette();
       for (let i = 0; i < (reduced() ? 1 : 3); i++) burst(W / 2 + (i - 1) * 120, H * 0.3, P[i % 3], 18, 360);
@@ -701,12 +711,12 @@
       g.rings.push({ x: P.x, y: P.y, at: g.now, col: perfect ? GOLD : col, r0: Math.max(8, at.size * P.f) });
       // the popup word, in the small kill feed at the edge
       const n = g.stats.pops;
-      g.pops.push({ text: killWord(n, perfect), at: g.now, col: perfect ? GOLD : POP_COLS[n % POP_COLS.length] });
+      g.pops.push({ text: hype(killWord(n, perfect)), at: g.now, col: perfect ? GOLD : POP_COLS[n % POP_COLS.length] });
       if (g.pops.length > POP_MAX) g.pops.splice(0, g.pops.length - POP_MAX);
       if (!calm) g.shake = Math.min(1, g.shake + (perfect ? 0.45 : 0.3));
       const mw = multiWord(g.multi);
-      if (STREAKS[g.combo]) callout(STREAKS[g.combo], { big: true });
-      else if (mw) callout(mw);
+      if (STREAKS[g.combo]) callout(hype(STREAKS[g.combo]), { big: true });
+      else if (mw) callout(hype(mw));
     }
 
     function burst(x, y, col, count, speed) {
@@ -1263,14 +1273,14 @@
     }
 
     // ---------- the message layer ----------
-    const gameName = (k) => t('rush.game.' + k, null, { endless: 'Endless', switch: 'Switch', track: 'Track', micro: 'Micro' }[k]);
+    const gameName = (k) => ({ endless: tr('rx.endless', null, 'Endless'), switch: tr('rx.switch', null, 'Switch'), track: tr('rx.track', null, 'Track'), micro: tr('rx.micro', null, 'Micro') })[k];
     const gameHint = (k) =>
-      t('rush.hint.' + k, null, {
-        endless: 'Survive as long as you can. It never stops getting harder. 10:00 is a major achievement.',
-        switch: 'Several tough targets at once, closing in. Kill them back to back.',
-        track: 'Weaving comets that take many hits. Stay on them.',
-        micro: 'Small shapes right by your crosshair. Tiny, careful moves.',
-      }[k]);
+      ({
+        endless: tr('rush.surviveAsLongAs', null, 'Survive as long as you can. It never stops getting harder. 10:00 is a major achievement.'),
+        switch: tr('rush.severalToughTargetsAt', null, 'Several tough targets at once, closing in. Kill them back to back.'),
+        track: tr('rush.weavingCometsThatTake', null, 'Weaving comets that take many hits. Stay on them.'),
+        micro: tr('rush.smallShapesRightBy', null, 'Small shapes right by your crosshair. Tiny, careful moves.'),
+      })[k];
     const fmtRate = (v) => (isNum(v) ? Math.round(v * 100) + '%' : '–');
 
     function chips() {
@@ -1312,7 +1322,7 @@
     function bestLine(k) {
       const b = typeof opts.getBests === 'function' ? opts.getBests(k) : null;
       if (!b || !b.time) return null;
-      return h('span', { class: 'rx-pad-sub rush-small', text: `Best time ${fmtClock(b.time)}${b.badge ? ' · ★ 10:00 club' : ''}` });
+      return h('span', { class: 'rx-pad-sub rush-small', text: tr('rush.bestTimeLine', { time: fmtClock(b.time), v: b.badge ? tr('rx.club', null, ' · ★ 10:00 club') : '' }, 'Best time {time}{v}') });
     }
 
     function paint() {
@@ -1325,7 +1335,7 @@
             h('strong', { class: 'rx-pad-title rush-title', text: 'Neon Rush' }),
             h('span', { class: 'rx-pad-sub', text: gameHint(game) }),
             chips(),
-            go(t('rush.start', null, 'Start') + ' · Space'),
+            go(t('rush.start', null, 'Start') + tr('mg.space', null, ' · Space')),
             bestLine(game),
             opts.compact ? null : h('span', { class: 'rx-pad-sub rush-small', text: t('rush.how3', null, 'Hold to fire, infinite ammo. Shapes that reach you cost health; every kill heals a little. R restarts, Esc pauses.') }),
             opts.compact ? null : sensRow(),
@@ -1334,7 +1344,7 @@
       } else if (g.phase === 'paused') {
         msg.append(
           h('strong', { class: 'rx-pad-title', text: t('rush.paused', null, 'Paused') }),
-          h('span', { class: 'rx-pad-sub', text: `${fmtTimer(g.now)} · health ${Math.ceil(g.hp)}` }),
+          h('span', { class: 'rx-pad-sub', text: tr('rush.health', { now: fmtTimer(g.now), hp: Math.ceil(g.hp) }, '{now} · health {hp}') }),
           h(
             'div',
             { class: 'rx-start' },
@@ -1356,10 +1366,10 @@
           ...[
             h('span', { class: 'rush-kicker', text: `${gameName(s.game)} · ${t('rush.koBy', null, 'K.O. by the gorilla')}` }),
             h('strong', { class: 'rx-pad-title rush-time', text: fmtTimer(s.survived) }),
-            r.badge ? h('span', { class: 'rush-best rush-badge', text: '★ Major achievement: 10 minutes survived' }) : null,
+            r.badge ? h('span', { class: 'rush-best rush-badge', text: tr('rush.majorAchievementMinutesSurvived', null, '★ Major achievement: 10 minutes survived') }) : null,
             r.newBestTime ? h('span', { class: 'rush-best', text: t('rush.newBestTime', null, 'New best time!') }) : null,
             h('div', { class: 'rx-tiles' }, tiles.map(([k, v]) => h('div', { class: 'rx-tile' }, h('span', { text: k }), h('strong', { text: v })))),
-            go(t('rush.again', null, 'Go again') + ' · Space'),
+            go(t('rush.again', null, 'Go again') + tr('mg.space', null, ' · Space')),
             chips(),
           ].filter(Boolean)
         );

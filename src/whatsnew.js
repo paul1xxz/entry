@@ -3,6 +3,13 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.3.3',
+    items: [
+      'Every page is now in your language: Live match, Career, Store, Dodge log, Accounts, Friends, Reaction test and Neon Rush, Crosshair, Aim routines, Replays, Strategy board, Settings sync, Auto-pause and the games, in all 17 languages.',
+      'Ranks, game modes, round results and dates follow the language too; changing the language redraws the page straight away.',
+    ],
+  },
+  {
     version: '1.3.2',
     items: ['Account worth works again: if Riot doesn’t send the store’s price list, each skin is priced at the usual price for its tier (battle pass, contract and free skins still count as 0).'],
   },

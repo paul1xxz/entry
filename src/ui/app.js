@@ -3,6 +3,8 @@
   const api = window.scoutboard;
   /** UI text in the chosen language (i18n.js), English when it isn't loaded. */
   const tr = (key, vars, fallback) => (window.ScoutI18n ? window.ScoutI18n.t(key, vars, fallback) : fallback);
+  const loc = () => (typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.locale ? window.ScoutI18n.locale() : undefined);
+  const kn = (s) => (s && typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.known ? window.ScoutI18n.known(s) : s);
 
   // ---------- theme (light / dark), applied before anything is drawn ----------
   const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -37,7 +39,7 @@
   // they only keep the update note and the server line usable if a rule is missing.
   // Tokens only, so dark mode follows. (CSSOM rules are allowed by the page's CSP.)
   const BASE_CSS = [
-    ':where(.top-tools){display:flex;align-items:center;gap:10px;flex:none;margin-left:auto;min-width:0}',
+    ':where(.top-tools){display:flex;align-items:center;gap:10px;flex:none;margin-inline-start:auto;min-width:0}',
     ':where(.update-pill){display:inline-flex;align-items:center;gap:2px;padding:2px 4px 2px 12px;border-radius:var(--pill);background:var(--accent-soft);color:var(--accent-strong);font-size:12.5px;font-weight:600;white-space:nowrap}',
     ':where(.update-pill-action){padding:4px 10px;border:0;border-radius:var(--pill);background:#fff;color:var(--accent-strong);font:inherit;font-weight:700;cursor:pointer}',
     ':where(.update-pill-action:disabled){cursor:default}',
@@ -47,7 +49,7 @@
     ':where(.update-pill-close .ico){width:13px;height:13px}',
     ':where(.match-server){padding:2px 10px;border-radius:var(--pill);background:var(--surface-2);color:var(--muted);font-size:12.5px;font-weight:500;white-space:nowrap}',
     // copy / tracker icons beside a visible player name
-    ':where(.id-icons){display:inline-flex;align-items:center;gap:1px;margin-left:5px;vertical-align:middle}',
+    ':where(.id-icons){display:inline-flex;align-items:center;gap:1px;margin-inline-start:5px;vertical-align:middle}',
     ':where(.id-icon){display:inline-grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:var(--radius-sm);background:none;color:var(--muted);cursor:pointer;opacity:0.55}',
     ':where(.id-icon:hover,.id-icon:focus-visible){opacity:1;color:var(--accent-strong);background:var(--hover-strong)}',
     ':where(.id-icon:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}',
@@ -150,47 +152,47 @@
   }
 
   // Fallback colours for when the game's rank pictures aren't loaded (chosen to read on white).
-  const DIVISIONS = [
-    ['Iron', '#6e7681'],
-    ['Bronze', '#a8754a'],
-    ['Silver', '#8e9aa8'],
-    ['Gold', '#d0a12a'],
-    ['Platinum', '#2a9fa6'],
-    ['Diamond', '#a06be6'],
-    ['Ascendant', '#1c9e5f'],
-    ['Immortal', '#c8375a'],
-  ];
+  const DIVISIONS = () => ([
+    [tr('app.iron', null, 'Iron'), '#6e7681'],
+    [tr('app.bronze', null, 'Bronze'), '#a8754a'],
+    [tr('app.silver', null, 'Silver'), '#8e9aa8'],
+    [tr('app.gold', null, 'Gold'), '#d0a12a'],
+    [tr('app.platinum', null, 'Platinum'), '#2a9fa6'],
+    [tr('app.diamond', null, 'Diamond'), '#a06be6'],
+    [tr('app.ascendant', null, 'Ascendant'), '#1c9e5f'],
+    [tr('app.immortal', null, 'Immortal'), '#c8375a'],
+  ]);
   function tierInfo(t) {
-    if (!t || t < 3) return { name: 'Unranked', color: '#9a93a3' };
-    if (t >= 27) return { name: 'Radiant', color: '#e0b032' };
-    const d = DIVISIONS[Math.min(DIVISIONS.length - 1, Math.floor((t - 3) / 3))];
+    if (!t || t < 3) return { name: tr('app.unranked', null, 'Unranked'), color: '#9a93a3' };
+    if (t >= 27) return { name: tr('app.radiant', null, 'Radiant'), color: '#e0b032' };
+    const d = DIVISIONS()[Math.min(DIVISIONS().length - 1, Math.floor((t - 3) / 3))];
     return { name: `${d[0]} ${((t - 3) % 3) + 1}`, color: d[1] };
   }
 
-  const num = (n) => (n == null ? '–' : Number(n).toLocaleString('en-US'));
+  const num = (n) => (n == null ? '–' : Number(n).toLocaleString(loc()));
 
   function countdown(ms) {
-    if (ms <= 0) return 'now';
+    if (ms <= 0) return tr('app.now', null, 'now');
     const s = Math.floor(ms / 1000);
     const d = Math.floor(s / 86400);
     const hh = String(Math.floor((s % 86400) / 3600)).padStart(2, '0');
     const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
     const ss = String(s % 60).padStart(2, '0');
-    return (d ? `${d}d ` : '') + `${hh}:${mm}:${ss}`;
+    return (d ? tr('app.daysShort', { d: d }, '{d}d') + ' ' : '') + `${hh}:${mm}:${ss}`;
   }
 
   function ago(ts) {
     if (!ts) return '';
     const m = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-    if (m < 60) return `${m || 1} min ago`;
+    if (m < 60) return tr('app.minAgo', { v: m || 1 }, '{v} min ago');
     const hrs = Math.floor(m / 60);
-    if (hrs < 24) return `${hrs} h ago`;
+    if (hrs < 24) return tr('app.hAgo', { hrs: hrs }, '{hrs} h ago');
     const days = Math.floor(hrs / 24);
-    return days === 1 ? 'yesterday' : `${days} days ago`;
+    return days === 1 ? tr('app.yesterday', null, 'yesterday') : tr('app.daysAgo', { days: days }, '{days} days ago');
   }
 
   function fmtDate(ts) {
-    return ts ? new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '?';
+    return ts ? new Date(ts).toLocaleDateString(loc(), { year: 'numeric', month: 'short', day: 'numeric' }) : '?';
   }
 
   function initials(name) {
@@ -214,21 +216,21 @@
   // ---------- tabs: which are on, and each page's files loaded the first time it opens ----------
   // Every tab but Live match can be turned off in Settings → Tabs. A tab that's off is hidden
   // from the sidebar and its script and stylesheet are never loaded (so it can't do any work).
-  const TABS = [
-    ['games', 'Career', 'Your match history with scoreboards, like the game’s Career page.'],
-    ['dodgelog', 'Dodge log', 'Dodges and queue delays.'],
-    ['accounts', 'Accounts', 'Your saved accounts and their match history.'],
-    ['friends', 'Friends', 'Who’s online and what they’re doing. Reads only while the page is open.'],
-    ['store', 'Store', 'Daily offers and the Night Market.'],
-    ['reaction', 'Reaction test', 'Reaction and aim tests.'],
-    ['crosshair', 'Crosshair', 'Make a crosshair and copy its code.'],
-    ['aimroutines', 'Aim routines', 'Aim-trainer playlists pros use, with share codes to copy.'],
-    ['replays', 'Replays', '2D replays of your matches, with notes.'],
-    ['board', 'Strategy board', 'Draw plays on the maps.'],
-    ['sync', 'Settings sync', 'Copy your game settings to another account.'],
-    ['autopause', 'Auto-pause', 'Pause music and videos when a match loads.'],
-  ];
-  const TAB_KEYS = new Set(TABS.map((t) => t[0]));
+  const TABS = () => ([
+    ['games', tr('nav.games', null, 'Career'), tr('app.yourMatchHistoryWith', null, 'Your match history with scoreboards, like the game’s Career page.')],
+    ['dodgelog', tr('nav.dodgelog', null, 'Dodge log'), tr('app.dodgesAndQueueDelays', null, 'Dodges and queue delays.')],
+    ['accounts', tr('nav.accounts', null, 'Accounts'), tr('app.yourSavedAccountsAnd', null, 'Your saved accounts and their match history.')],
+    ['friends', tr('nav.friends', null, 'Friends'), tr('app.whosOnlineAndWhat', null, 'Who’s online and what they’re doing. Reads only while the page is open.')],
+    ['store', tr('nav.store', null, 'Store'), tr('app.dailyOffersAndThe', null, 'Daily offers and the Night Market.')],
+    ['reaction', tr('nav.reaction', null, 'Reaction test'), tr('app.reactionAndAimTests', null, 'Reaction and aim tests.')],
+    ['crosshair', tr('nav.crosshair', null, 'Crosshair'), tr('app.makeACrosshairAnd', null, 'Make a crosshair and copy its code.')],
+    ['aimroutines', tr('nav.aimroutines', null, 'Aim routines'), tr('app.aimTrainerPlaylistsPros', null, 'Aim-trainer playlists pros use, with share codes to copy.')],
+    ['replays', tr('nav.replays', null, 'Replays'), '2D replays of your matches, with notes.'],
+    ['board', tr('nav.board', null, 'Strategy board'), tr('app.drawPlaysOnThe', null, 'Draw plays on the maps.')],
+    ['sync', tr('nav.sync', null, 'Settings sync'), tr('app.copyYourGameSettings', null, 'Copy your game settings to another account.')],
+    ['autopause', tr('nav.autopause', null, 'Auto-pause'), tr('app.pauseMusicAndVideos', null, 'Pause music and videos when a match loads.')],
+  ]);
+  const TAB_KEYS = new Set(TABS().map((t) => t[0]));
   const canTabs = () => typeof api.setTabs === 'function';
   const LOCAL_TABS_KEY = 'scoutboard.tabs'; // only used if this version's main process can't save them
   function localTabs() {
@@ -332,7 +334,7 @@
     }
     // A loaded page that was turned off stops whatever it was doing (optional stop()).
     for (const key of TAB_KEYS) {
-      if (tabOn(key) || !pagesReady.has(key) || !OWN_PAGES[key]) continue;
+      if (tabOn(key) || !pagesReady.has(key) || !OWN_PAGES()[key]) continue;
       try {
         const mod = pageModule(key);
         if (mod && typeof mod.stop === 'function') mod.stop();
@@ -416,7 +418,7 @@
   }
 
   function agentChip(agent, fallbackName) {
-    const chip = h('span', { class: 'agent' + (agent ? '' : ' agent-empty'), title: agent ? agent.name : 'No agent yet' });
+    const chip = h('span', { class: 'agent' + (agent ? '' : ' agent-empty'), title: agent ? agent.name : tr('app.noAgentYet', null, 'No agent yet') });
     chip.append(h('span', { class: 'agent-initials', text: agent ? initials(agent.name) : initials(fallbackName) }));
     if (agent && agent.icon) {
       const img = h('img', { src: agent.icon, alt: '', loading: 'lazy', decoding: 'async' });
@@ -459,7 +461,7 @@
   // The one-time note after the first close to the tray (no Windows notification).
   if (typeof api.onTrayNote === 'function') {
     api.onTrayNote(() => {
-      const note = h('div', { class: 'tray-note', role: 'status' }, h('span', { text: tr('tray.note', null, 'Entry is still running in the tray.') }), h('span', { class: 'muted', text: ' Quit from the tray icon’s menu, or turn off Close to tray in Settings.' }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'OK', onclick: () => note.remove() }));
+      const note = h('div', { class: 'tray-note', role: 'status' }, h('span', { text: tr('tray.note', null, 'Entry is still running in the tray.') }), h('span', { class: 'muted', text: tr('app.quitFromTheTray', null, ' Quit from the tray icon’s menu, or turn off Close to tray in Settings.') }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'OK', onclick: () => note.remove() }));
       document.body.append(note);
       setTimeout(() => note.remove(), 12000);
     });
@@ -467,12 +469,15 @@
 
   window.ScoutUI = { h, icon, rankPill, tierIcon, agentChip, mapThumb, tierInfo, ago, fmtDate, num, countdown, go, render, statsCard, formPips, idIcons, rrText, leaderboardPos, tabOn, openSettings: (section) => openSettings(section), snap: () => snap, view: () => view };
   // A new language: the sidebar is re-labelled by i18n.js; the top bar and page are drawn again.
+  // Pages built by their own scripts drop their old elements on the same event, so draw a tick later.
   window.addEventListener('scout:lang', () => {
-    try {
-      if (snap) render();
-    } catch {
-      /* the next snapshot draws it */
-    }
+    setTimeout(() => {
+      try {
+        if (snap) render();
+      } catch {
+        /* the next snapshot draws it */
+      }
+    }, 0);
   });
 
   // Make a non-button element act like a button: focusable, Enter/Space work.
@@ -502,7 +507,7 @@
       if (!window.ScoutMatches || typeof window.ScoutMatches.open !== 'function') return;
       const from =
         typeof api.liveMatch === 'function'
-          ? { fetch: (mid) => api.liveMatch(mid, recent), back: () => go('live'), backLabel: '← ' + tr('nav.live', null, 'Live match') }
+          ? { fetch: (mid) => api.liveMatch(mid, recent), back: () => go('live'), backLabel: (document.documentElement.dir === 'rtl' ? '→ ' : '← ') + tr('nav.live', null, 'Live match') }
           : null;
       window.ScoutMatches.open(id, from);
     });
@@ -513,8 +518,8 @@
   function groupBadge(g) {
     if (!g) return null;
     const others = g.size - 1;
-    const label = g.mine ? 'Your party' : 'Group ' + String.fromCharCode(64 + g.n);
-    const title = g.mine ? `Queued together with you (${g.size} in the party)` : `Queued together with ${others} other player${others === 1 ? '' : 's'} in this match`;
+    const label = g.mine ? tr('app.yourParty', null, 'Your party') : tr('app.groupN', { n: String.fromCharCode(64 + g.n) }, 'Group {n}');
+    const title = g.mine ? tr('app.queuedTogetherWithYou', { size: g.size }, 'Queued together with you ({size} in the party)') : others === 1 ? tr('app.queuedWithOne', null, 'Queued together with 1 other player in this match') : tr('app.queuedWithOthers', { n: others }, 'Queued together with {n} other players in this match');
     return h('span', { class: 'badge badge-group', title, vars: { '--group': GROUP_COLORS[g.n % GROUP_COLORS.length] } }, h('span', { class: 'group-dot' }), `${label} · ${g.size}`);
   }
 
@@ -525,7 +530,7 @@
     const words = form.map((v) => (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0')).join(', ');
     return h(
       'span',
-      { class: 'form', role: 'img', title: `Rating change in the last ${form.length} ranked games, oldest first: ${words}`, 'aria-label': `Last ${form.length} ranked games: ${words}` },
+      { class: 'form', role: 'img', title: tr('app.ratingChangeInThe', { length: form.length, words: words }, 'Rating change in the last {length} ranked games, oldest first: {words}'), 'aria-label': tr('app.lastRankedGames', { length: form.length, words: words }, 'Last {length} ranked games: {words}') },
       form.map((v) => h('span', { class: 'pip ' + (v > 0 ? 'pip-up' : v < 0 ? 'pip-down' : 'pip-flat') }))
     );
   }
@@ -586,8 +591,8 @@
         fn(e.currentTarget);
       }
     };
-    const copyTitle = `Copy ${id}`;
-    const linkTitle = `Open ${id} on tracker.gg (in your browser)`;
+    const copyTitle = tr('app.copy', { id: id }, 'Copy {id}');
+    const linkTitle = tr('app.openOnTrackerGg', { id: id }, 'Open {id} on tracker.gg (in your browser)');
     const copy = h('button', { class: 'id-icon id-copy', type: 'button', title: copyTitle, 'aria-label': copyTitle }, icon('copy'));
     const link = h('button', { class: 'id-icon id-link', type: 'button', title: linkTitle, 'aria-label': linkTitle }, icon('link'));
     const doCopy = async (btn) => {
@@ -601,7 +606,7 @@
         }
       }
       if (!ok) ok = await copyText(id);
-      btn.title = ok ? 'Copied' : 'Couldn’t copy';
+      btn.title = ok ? tr('ac.copied', null, 'Copied') : tr('app.couldntCopy', null, 'Couldn’t copy');
       flash(btn, ok, 'copy', copyTitle);
     };
     const doOpen = async (btn) => {
@@ -618,7 +623,7 @@
         }
       }
       if (!ok) {
-        btn.title = 'Couldn’t open tracker.gg';
+        btn.title = tr('app.couldntOpenTrackerGg', null, 'Couldn’t open tracker.gg');
         flash(btn, false, 'link', linkTitle);
       }
     };
@@ -644,14 +649,14 @@
   function rrText(rank) {
     if (!rank || !(rank.tier >= 3)) return '';
     const pos = leaderboardPos(rank);
-    return (pos ? `#${num(pos)} · ` : '') + `${rank.rr} RR`;
+    return (pos ? `#${num(pos)} · ` : '') + tr('ac.rr', { rr: rank.rr }, '{rr} RR');
   }
   /** The rating beside a rank picture in a table: the number, with the leaderboard place when known. */
   function rrCell(rank) {
     if (!rank || !(rank.tier >= 3)) return null;
     const pos = leaderboardPos(rank);
     if (!pos) return h('span', { class: 'rr muted', text: `${rank.rr}` });
-    return h('span', { class: 'rr-lb muted', title: `Number ${num(pos)} on the leaderboard, ${rank.rr} RR` }, h('span', { class: 'lb-pos', text: `#${num(pos)}` }), ` · ${rank.rr} RR`);
+    return h('span', { class: 'rr-lb muted', title: tr('app.numberOnTheLeaderboard', { pos: num(pos), rr: rank.rr }, 'Number {pos} on the leaderboard, {rr} RR') }, h('span', { class: 'lb-pos', text: `#${num(pos)}` }), tr('app.rr', { rr: rank.rr }, ' · {rr} RR'));
   }
 
   // ---------- live match ----------
@@ -662,36 +667,36 @@
   // K/D, ADR and ACS; modes without rounds (Deathmatch, Team Deathmatch, Escalation...) show
   // K/D, headshot % and kills per game instead.
   const ROUND_FIELDS = ['kd', 'acs', 'adr', 'hs', 'win'];
-  let liveStatsMode = { queue: 'competitive', label: 'Competitive', fields: ROUND_FIELDS, games: 10 };
+  let liveStatsMode = { queue: 'competitive', get label() { return tr('app.competitive', null, 'Competitive'); }, fields: ROUND_FIELDS, games: 10 };
   const hasField = (f, mode) => ((mode && mode.fields) || ROUND_FIELDS).includes(f);
   /** The three stat columns of a Live match table for this mode: [label, title, pick(stats)]. */
   function statColumns(mode) {
-    const of = `last ${mode.games || 10} ${mode.label} games`;
-    const kd = ['K/D', `Kills per death, ${of}`, (st) => h('span', { class: st.kd >= 1 ? 'kd-up' : 'kd-down', text: fmt1(st.kd) })];
+    const of = tr('app.lastGames', { v: mode.games || 10, label: mode.label }, 'last {v} {label} games');
+    const kd = ['K/D', tr('app.killsPerDeath', { of: of }, 'Kills per death, {of}'), (st) => h('span', { class: st.kd >= 1 ? 'kd-up' : 'kd-down', text: fmt1(st.kd) })];
     if (hasField('acs', mode)) {
-      return [kd, ['ADR', `Average damage per round, ${of}`, (st) => h('span', { text: String(Math.round(st.adr)) })], ['ACS', `Average combat score, ${of}`, (st) => h('span', { text: String(Math.round(st.acs)) })]];
+      return [kd, ['ADR', tr('app.averageDamagePerRound', { of: of }, 'Average damage per round, {of}'), (st) => h('span', { text: String(Math.round(st.adr)) })], ['ACS', tr('app.averageCombatScore', { of: of }, 'Average combat score, {of}'), (st) => h('span', { text: String(Math.round(st.acs)) })]];
     }
     const out = [kd];
-    if (hasField('hs', mode)) out.push(['HS%', `Headshot %, ${of}`, (st) => h('span', { text: pct(st.hs) })]);
-    out.push(['Kills', `Kills per game, ${of}`, (st) => h('span', { text: st.kpg == null ? '–' : String(Math.round(st.kpg)) })]);
+    if (hasField('hs', mode)) out.push(['HS%', tr('app.headshot', { of: of }, 'Headshot %, {of}'), (st) => h('span', { text: pct(st.hs) })]);
+    out.push([tr('app.kills', null, 'Kills'), tr('app.killsPerGame', { of: of }, 'Kills per game, {of}'), (st) => h('span', { text: st.kpg == null ? '–' : String(Math.round(st.kpg)) })]);
     while (out.length < 3) out.push(['', '', () => h('span', { class: 'muted', text: '' })]);
     return out;
   }
 
   function statCell(p, pick) {
     const st = p.stats;
-    if (!st || st.status === 'queued' || st.status === 'loading') return h('span', { class: 'muted loading-dots', title: 'Loading recent games', text: '···' });
-    if (st.status !== 'ready' || !st.games) return h('span', { class: 'muted', title: st.status === 'failed' ? 'Could not load recent games' : `No recent ${(st.mode || liveStatsMode.label)} games`, text: '–' });
+    if (!st || st.status === 'queued' || st.status === 'loading') return h('span', { class: 'muted loading-dots', title: tr('app.loadingRecentGames', null, 'Loading recent games'), text: '···' });
+    if (st.status !== 'ready' || !st.games) return h('span', { class: 'muted', title: st.status === 'failed' ? tr('app.couldNotLoadRecent', null, 'Could not load recent games') : tr('app.noRecentGames', { v: st.mode || liveStatsMode.label }, 'No recent {v} games'), text: '–' });
     return pick(st);
   }
 
   function statsCard(p) {
     const st = p.stats;
     if (!st || st.status !== 'ready') {
-      return h('div', { class: 'pcard' }, h('p', { class: 'muted', text: st && st.status === 'failed' ? 'Could not load this player’s recent games.' : 'Loading recent games…' }));
+      return h('div', { class: 'pcard' }, h('p', { class: 'muted', text: st && st.status === 'failed' ? tr('app.couldNotLoadThis', null, 'Could not load this player’s recent games.') : tr('app.loadingRecentGames2', null, 'Loading recent games…') }));
     }
-    const mode = st.fields ? { label: st.mode || liveStatsMode.label, fields: st.fields } : liveStatsMode;
-    if (!st.games) return h('div', { class: 'pcard' }, h('p', { class: 'muted', text: `No recent ${mode.label} games.` }));
+    const mode = st.fields ? { label: kn(st.mode) || liveStatsMode.label, fields: st.fields } : liveStatsMode;
+    if (!st.games) return h('div', { class: 'pcard' }, h('p', { class: 'muted', text: tr('app.noRecentGames2', { label: mode.label }, 'No recent {label} games.') }));
     const tile = (label, value, sub) => h('div', { class: 'ptile' }, h('span', { class: 'stat-label', text: label }), h('strong', { text: value }), sub ? h('span', { class: 'muted ptile-sub', text: sub }) : null);
     const r = p.rank;
     return h(
@@ -700,7 +705,7 @@
       h(
         'div',
         { class: 'pcard-head' },
-        h('span', { class: 'muted', text: `${mode.label} · last ${st.games} game${st.games === 1 ? '' : 's'}` })
+        h('span', { class: 'muted', text: st.games === 1 ? tr('app.modeLastOne', { mode: mode.label }, '{mode} · last 1 game') : tr('app.modeLastN', { mode: mode.label, n: st.games }, '{mode} · last {n} games') })
       ),
       h(
         'div',
@@ -708,9 +713,9 @@
         tile('K/D', fmt1(st.kd)),
         hasField('acs', mode) ? tile('ACS', Math.round(st.acs)) : null,
         hasField('adr', mode) ? tile('ADR', Math.round(st.adr)) : null,
-        hasField('kpg', mode) ? tile('Kills per game', st.kpg == null ? '–' : Math.round(st.kpg)) : null,
-        hasField('hs', mode) ? tile('Headshot %', pct(st.hs)) : null,
-        hasField('win', mode) ? tile('Won', `${st.wins} of ${st.games}`, r && r.games ? `${Math.round((r.wins / r.games) * 100)}% ranked this act · ${r.games} games` : null) : null
+        hasField('kpg', mode) ? tile(tr('app.killsPerGame2', null, 'Kills per game'), st.kpg == null ? '–' : Math.round(st.kpg)) : null,
+        hasField('hs', mode) ? tile(tr('app.headshot2', null, 'Headshot %'), pct(st.hs)) : null,
+        hasField('win', mode) ? tile(tr('app.won', null, 'Won'), tr('app.of', { wins: st.wins, games: st.games }, '{wins} of {games}'), r && r.games ? tr('app.rankedThisActGames', { v: Math.round((r.wins / r.games) * 100), games: r.games }, '{v}% ranked this act · {games} games') : null) : null
       ),
       h(
         'div',
@@ -718,12 +723,12 @@
         (st.recent || []).map((g) => {
           const rounds = hasField('acs', mode);
           const kids = [
-            hasField('win', mode) ? h('span', { class: 'pg-res ' + (g.won ? 'up' : 'down'), text: g.won ? 'Win' : 'Loss' }) : h('span', { class: 'pg-res muted', text: '·' }),
+            hasField('win', mode) ? h('span', { class: 'pg-res ' + (g.won ? 'up' : 'down'), text: g.won ? tr('app.win', null, 'Win') : tr('app.loss', null, 'Loss') }) : h('span', { class: 'pg-res muted', text: '·' }),
             h('span', { class: 'pg-text', text: g.map }),
             h('span', { class: 'pg-text muted', text: g.agent }),
             h('span', { class: 'cell-num' }, h('span', { class: g.kd >= 1 ? 'kd-up' : 'kd-down', text: fmt1(g.kd) }), h('span', { class: 'muted', text: ' K/D' })),
-            h('span', { class: 'cell-num muted', text: rounds ? `${Math.round(g.adr)} ADR` : `${g.kills == null ? '–' : g.kills} kills` }),
-            h('span', { class: 'cell-num muted', text: rounds ? `${Math.round(g.acs)} ACS` : '' }),
+            h('span', { class: 'cell-num muted', text: rounds ? tr('app.adr', { adr: Math.round(g.adr) }, '{adr} ADR') : tr('app.kills2', { v: g.kills == null ? '–' : g.kills }, '{v} kills') }),
+            h('span', { class: 'cell-num muted', text: rounds ? tr('app.acs', { acs: Math.round(g.acs) }, '{acs} ACS') : '' }),
             h('span', { class: 'cell-num muted', text: ago(g.at) }),
           ];
           if (!g.id || !canOpenMatch()) return h('div', { class: 'pgame' }, kids);
@@ -732,7 +737,7 @@
             {
               class: 'pgame pgame-click',
               type: 'button',
-              title: `Open the ${g.map} scoreboard`,
+              title: tr('app.openTheScoreboard', { map: g.map }, 'Open the {map} scoreboard'),
               onclick: (e) => {
                 e.stopPropagation();
                 openMatch(g.id, (st.recent || []).map((x) => x && x.id).filter(Boolean));
@@ -747,7 +752,9 @@
 
   function playerName(p) {
     const cls = 'pname' + (p.hidden ? ' pname-hidden' : '');
-    return h('span', { class: cls, text: p.name });
+    // a hidden player in agent select is "Player 3" from the main process: shown in the chosen language
+    const n = p.hidden && /^Player (\d+)$/.exec(String(p.name || ''));
+    return h('span', { class: cls, text: n ? tr('app.playerN', { n: n[1] }, 'Player {n}') : p.name });
   }
 
   /** A player's rank with the leaderboard place, wherever the snapshot carries it. */
@@ -758,17 +765,17 @@
 
   function playerRow(p, showState, rowKey) {
     const badges = [];
-    if (p.isSelf) badges.push(h('span', { class: 'badge badge-you', text: 'You' }));
-    if (p.hidden) badges.push(h('span', { class: 'badge badge-hidden', title: 'This player hides their name, so it stays hidden here too', text: 'Name hidden' }));
-    const stateText = p.state === 'locked' ? 'Locked in' : p.state === 'selected' ? 'Picking' : 'Not picked';
-    const agentName = !p.agent ? 'No agent yet' : p.agent.name !== p.name || showState ? p.agent.name : null;
+    if (p.isSelf) badges.push(h('span', { class: 'badge badge-you', text: tr('app.you', null, 'You') }));
+    if (p.hidden) badges.push(h('span', { class: 'badge badge-hidden', title: tr('app.thisPlayerHidesTheir', null, 'This player hides their name, so it stays hidden here too'), text: tr('app.nameHidden', null, 'Name hidden') }));
+    const stateText = p.state === 'locked' ? tr('app.lockedIn', null, 'Locked in') : p.state === 'selected' ? tr('app.picking', null, 'Picking') : tr('app.notPicked', null, 'Not picked');
+    const agentName = !p.agent ? tr('app.noAgentYet', null, 'No agent yet') : p.agent.name !== p.name || showState ? p.agent.name : null;
     const sub = [];
     if (agentName) sub.push(h('span', { text: agentName }));
     if (showState && p.agent) sub.push(h('span', { class: 'state state-' + (p.state || 'none'), text: stateText }));
     // Immortal and above: leaderboard place and rating, on the line under the name (the rank column is narrow)
     if (leaderboardPos(leaderRank(p))) sub.push(rrCell(leaderRank(p)));
     if (p.group) sub.push(groupBadge(p.group));
-    else if (p.inParty) sub.push(h('span', { class: 'badge', text: 'Your party' }));
+    else if (p.inParty) sub.push(h('span', { class: 'badge', text: tr('app.yourParty', null, 'Your party') }));
     const ranked = p.rank && p.rank.tier >= 3;
     const open = expanded.has(rowKey);
     const toggle = () => {
@@ -783,7 +790,7 @@
         role: 'row',
         tabindex: '0',
         'aria-expanded': open ? 'true' : 'false',
-        title: open ? 'Hide stats' : 'Show recent stats',
+        title: open ? tr('app.hideStats', null, 'Hide stats') : tr('app.showRecentStats', null, 'Show recent stats'),
         onclick: toggle,
         onkeydown: (e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -815,8 +822,8 @@
       h(
         'div',
         { class: 'team-head' },
-        h('h3', { text: !window.ScoutI18n || window.ScoutI18n.lang() === 'en' ? team.title : team.key === 'ally' ? tr('page.yourTeam', null, team.title) : team.key === 'enemy' ? tr('page.enemyTeam', null, team.title) : team.title }),
-        h('span', { class: 'muted team-hint', text: `${team.players.length} players · stats: ${liveStatsMode.label} · last ${liveStatsMode.games || 10} · click a player for more` })
+        h('h3', { text: kn(team.title) }),
+        h('span', { class: 'muted team-hint', text: tr('app.playersStatsLastClick', { length: team.players.length, label: liveStatsMode.label, v: liveStatsMode.games || 10 }, '{length} players · stats: {label} · last {v} · click a player for more') })
       ),
       h(
         'div',
@@ -825,12 +832,12 @@
           'div',
           { class: 'row row-head', role: 'row' },
           h('div', { class: 'cell' }),
-          h('div', { class: 'cell', text: 'Player' }),
-          h('div', { class: 'cell cell-num', title: 'Account level', text: 'Lvl' }),
-          h('div', { class: 'cell', text: 'Rank · RR' }),
-          h('div', { class: 'cell', title: 'Highest rank reached in any act', text: 'Peak' }),
+          h('div', { class: 'cell', text: tr('app.player', null, 'Player') }),
+          h('div', { class: 'cell cell-num', title: tr('top.levelTitle', null, 'Account level'), text: tr('app.lvl', null, 'Lvl') }),
+          h('div', { class: 'cell', text: tr('app.rankRr', null, 'Rank · RR') }),
+          h('div', { class: 'cell', title: tr('app.highestRankReachedIn', null, 'Highest rank reached in any act'), text: tr('app.peak', null, 'Peak') }),
           statColumns(liveStatsMode).map(([label, title]) => h('div', { class: 'cell cell-num', title, text: label })),
-          h('div', { class: 'cell', title: `Rating gained or lost in the last ${FORM_GAMES} ranked games, oldest first`, text: liveStatsMode.queue === 'competitive' ? `Last ${FORM_GAMES}` : `Ranked · last ${FORM_GAMES}` })
+          h('div', { class: 'cell', title: tr('app.ratingGainedOrLost', { FORM_GAMES: FORM_GAMES }, 'Rating gained or lost in the last {FORM_GAMES} ranked games, oldest first'), text: liveStatsMode.queue === 'competitive' ? tr('app.last', { FORM_GAMES: FORM_GAMES }, 'Last {FORM_GAMES}') : tr('app.rankedLast', { FORM_GAMES: FORM_GAMES }, 'Ranked · last {FORM_GAMES}') })
         ),
         team.players.map((p, i) => playerRow(p, showState, `${team.key}-${i}`))
       )
@@ -844,14 +851,14 @@
   /** The page shown when the game can't be read. `action` (optional) goes under the text. */
   function notConnected(action) {
     if (snap.status === 'no-game') {
-      return emptyState(tr('page.waitingTitle', null, 'Waiting for VALORANT'), 'The Riot Client is open. Start VALORANT and sign in, and this page fills in by itself. Once Entry has seen the game run once, opening just the Riot Client is enough for everything except Live match.', action);
+      return emptyState(tr('page.waitingTitle', null, 'Waiting for VALORANT'), tr('app.theRiotClientIs', null, 'The Riot Client is open. Start VALORANT and sign in, and this page fills in by itself. Once Entry has seen the game run once, opening just the Riot Client is enough for everything except Live match.'), action);
     }
     if (snap.status === 'error') {
-      return emptyState(tr('page.wrongTitle', null, 'Something went wrong'), snap.message || 'Entry could not read your game client. It will keep trying.', action);
+      return emptyState(tr('page.wrongTitle', null, 'Something went wrong'), kn(snap.message) || tr('app.entryCouldNotRead', null, 'Entry could not read your game client. It will keep trying.'), action);
     }
     return emptyState(
-      'VALORANT is not running',
-      'Open VALORANT on this PC. Entry connects on its own. Once Entry has seen the game run once, opening just the Riot Client is enough for everything except Live match.',
+      tr('app.valorantIsNotRunning', null, 'VALORANT is not running'),
+      tr('app.openValorantOnThis', null, 'Open VALORANT on this PC. Entry connects on its own. Once Entry has seen the game run once, opening just the Riot Client is enough for everything except Live match.'),
       action
     );
   }
@@ -867,16 +874,16 @@
   function dodgeControl() {
     if (dodgeEl) return dodgeEl.wrap;
     // The fill is a white-on-red copy of the label, revealed left to right while held.
-    const fill = h('span', { class: 'dodge-fill', 'aria-hidden': 'true', text: 'Hold to dodge' });
-    const labelEl = h('span', { class: 'dodge-label', text: 'Hold to dodge' });
+    const fill = h('span', { class: 'dodge-fill', 'aria-hidden': 'true', text: tr('app.holdToDodge', null, 'Hold to dodge') });
+    const labelEl = h('span', { class: 'dodge-label', text: tr('app.holdToDodge', null, 'Hold to dodge') });
     const label = {
       set textContent(t) {
         labelEl.textContent = t;
         fill.textContent = t;
       },
     };
-    const btn = h('button', { class: 'dodge-btn', type: 'button', 'aria-label': 'Dodge: hold for 2 seconds to leave agent select. The normal dodge penalty applies.' }, labelEl, fill);
-    const status = h('span', { class: 'dodge-status', role: 'status', 'aria-live': 'polite', text: 'You lose RR and get a queue timeout, as with any dodge.' });
+    const btn = h('button', { class: 'dodge-btn', type: 'button', 'aria-label': tr('app.dodgeHoldForSeconds', null, 'Dodge: hold for 2 seconds to leave agent select. The normal dodge penalty applies.') }, labelEl, fill);
+    const status = h('span', { class: 'dodge-status', role: 'status', 'aria-live': 'polite', text: tr('app.youLoseRrAnd', null, 'You lose RR and get a queue timeout, as with any dodge.') });
     const wrap = h('div', { class: 'dodge' }, btn, status);
     let timer = null;
     let busy = false;
@@ -887,7 +894,7 @@
       clearTimeout(timer);
       timer = null;
       btn.classList.remove('holding');
-      if (released) label.textContent = 'Hold to dodge';
+      if (released) label.textContent = tr('app.holdToDodge', null, 'Hold to dodge');
       if (dodgePending) {
         dodgePending = false;
         render();
@@ -906,18 +913,18 @@
       btn.classList.remove('holding');
       btn.classList.add('firing');
       btn.disabled = true;
-      label.textContent = 'Leaving…';
+      label.textContent = tr('app.leaving', null, 'Leaving…');
       let r;
       try {
         r = await api.dodge();
       } catch {
-        r = { ok: false, message: 'Could not dodge. Close the game to leave instead.' };
+        r = { ok: false, message: tr('app.couldNotDodgeClose', null, 'Could not dodge. Close the game to leave instead.') };
       }
       busy = false;
       btn.classList.remove('firing');
       btn.disabled = false;
-      label.textContent = 'Hold to dodge';
-      status.textContent = r && r.ok ? 'Dodged. You left agent select.' : (r && r.message) || 'Could not dodge.';
+      label.textContent = tr('app.holdToDodge', null, 'Hold to dodge');
+      status.textContent = r && r.ok ? tr('app.dodgedYouLeftAgent', null, 'Dodged. You left agent select.') : kn(r && r.message) || tr('app.couldNotDodge', null, 'Could not dodge.');
       status.classList.toggle('dodge-err', !(r && r.ok));
       if (dodgePending) {
         dodgePending = false;
@@ -959,7 +966,7 @@
     const playing = snap && snap.status === 'connected' && live && (live.phase === 'pregame' || live.phase === 'ingame');
     const on = gameModeOn();
     const can = typeof api.setGameMode === 'function';
-    const input = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: on, disabled: !can, 'aria-label': 'Game mode' });
+    const input = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: on, disabled: !can, 'aria-label': tr('top.gameMode', null, 'Game mode') });
     input.addEventListener('change', async () => {
       try {
         const next = await api.setGameMode(input.checked);
@@ -969,8 +976,8 @@
       }
       render();
     });
-    const sub = !on ? 'Off: Entry keeps every tab updating in the background while you play.' : 'Entry goes quiet while you play, so nothing slows your game down. Live match keeps updating; everything else catches up after the match.';
-    return h('label', { class: 'gmode' + (on && playing ? ' gmode-active' : '') }, h('span', { class: 'gmode-text' }, h('strong', { text: 'Game mode' }), h('span', { class: 'muted', text: sub })), input);
+    const sub = !on ? tr('app.offEntryKeepsEvery', null, 'Off: Entry keeps every tab updating in the background while you play.') : tr('app.entryGoesQuietWhile', null, 'Entry goes quiet while you play, so nothing slows your game down. Live match keeps updating; everything else catches up after the match.');
+    return h('label', { class: 'gmode' + (on && playing ? ' gmode-active' : '') }, h('span', { class: 'gmode-text' }, h('strong', { text: tr('top.gameMode', null, 'Game mode') }), h('span', { class: 'muted', text: sub })), input);
   }
 
   // ---------- Agent select: time left to lock in ----------
@@ -1000,8 +1007,8 @@
     if (!lockTimer) lockTimer = setInterval(tickLock, 1000);
     return h(
       'span',
-      { class: 'lock-timer' + (at - Date.now() <= 10000 ? ' lock-low' : ''), 'data-lock-at': String(at), title: 'Time left to lock in your agent', role: 'timer' },
-      h('span', { class: 'lock-label', text: 'Lock in' }),
+      { class: 'lock-timer' + (at - Date.now() <= 10000 ? ' lock-low' : ''), 'data-lock-at': String(at), title: tr('app.timeLeftToLock', null, 'Time left to lock in your agent'), role: 'timer' },
+      h('span', { class: 'lock-label', text: tr('app.lockIn', null, 'Lock in') }),
       h('span', { class: 'lock-left', text: lockLeftText(at) })
     );
   }
@@ -1013,19 +1020,19 @@
       'div',
       { class: 'match-head' },
       h('span', { class: 'phase phase-menus', text: lobby && lobby.queueing ? tr('page.inQueue', null, 'In queue') : tr('page.inLobby', null, 'In the lobby') }),
-      h('h2', { text: (lobby && lobby.queue) || tr('page.noQueue', null, 'No queue picked') }),
-      h('span', { class: 'match-meta', text: members.length > 1 ? `Party of ${members.length}` : 'Solo' })
+      h('h2', { text: kn(lobby && lobby.queue) || tr('page.noQueue', null, 'No queue picked') }),
+      h('span', { class: 'match-meta', text: members.length > 1 ? tr('app.partyOf', { length: members.length }, 'Party of {length}') : tr('app.solo', null, 'Solo') })
     );
     const rows = members.map((m) =>
       h(
         'li',
         { class: 'lobby-member' },
-        h('span', { class: 'lobby-name' }, h('span', { class: 'pname', text: m.name || 'Party member' }), m.tag ? h('span', { class: 'ptag', text: '#' + m.tag }) : null, m.isSelf ? h('span', { class: 'badge badge-you', text: 'You' }) : null, m.owner ? h('span', { class: 'badge', title: 'Party leader', text: 'Leader' }) : null),
-        h('span', { class: 'lobby-level muted', text: m.level != null ? `Lvl ${m.level}` : '' }),
-        h('span', { class: 'lobby-rank' }, m.rank ? rankPill(m.rank) : h('span', { class: 'muted', text: 'Unrated' }))
+        h('span', { class: 'lobby-name' }, h('span', { class: 'pname', text: (m.tag ? m.name : kn(m.name)) || tr('app.partyMember', null, 'Party member') }), m.tag ? h('span', { class: 'ptag', text: '#' + m.tag }) : null, m.isSelf ? h('span', { class: 'badge badge-you', text: tr('app.you', null, 'You') }) : null, m.owner ? h('span', { class: 'badge', title: tr('app.partyLeader', null, 'Party leader'), text: tr('app.leader', null, 'Leader') }) : null),
+        h('span', { class: 'lobby-level muted', text: m.level != null ? tr('app.lvl2', { level: m.level }, 'Lvl {level}') : '' }),
+        h('span', { class: 'lobby-rank' }, m.rank ? rankPill(m.rank) : h('span', { class: 'muted', text: tr('app.unrated', null, 'Unrated') }))
       )
     );
-    return [head, rows.length ? h('ul', { class: 'lobby-list', 'aria-label': 'Your party' }, rows) : null, h('p', { class: 'note', text: 'Queue up. Your team shows here during agent select, and both teams once the match loads.' })];
+    return [head, rows.length ? h('ul', { class: 'lobby-list', 'aria-label': tr('app.yourParty', null, 'Your party') }, rows) : null, h('p', { class: 'note', text: tr('app.queueUpYourTeam', null, 'Queue up. Your team shows here during agent select, and both teams once the match loads.') })];
   }
 
   // ---------- Live match games (src/ui/rushlive.js has the rules) ----------
@@ -1229,11 +1236,11 @@
     }
     if (live.phase === 'menus') {
       if (live.lobby) return lobbyView(live.lobby);
-      return emptyState(tr('page.inLobby', null, 'In the lobby'), 'Queue up. Your team shows here during agent select, and both teams once the match loads.');
+      return emptyState(tr('page.inLobby', null, 'In the lobby'), tr('app.queueUpYourTeam', null, 'Queue up. Your team shows here during agent select, and both teams once the match loads.'));
     }
     const pregame = live.phase === 'pregame';
     const sm = live.statsMode;
-    liveStatsMode = sm && typeof sm.label === 'string' && Array.isArray(sm.fields) ? sm : { queue: 'competitive', label: 'Competitive', fields: ROUND_FIELDS, games: 10 };
+    liveStatsMode = sm && typeof sm.label === 'string' && Array.isArray(sm.fields) ? sm : { queue: 'competitive', label: tr('app.competitive', null, 'Competitive'), fields: ROUND_FIELDS, games: 10 };
     const matchKey = `${live.phase}|${live.map}|${(live.teams || []).map((t) => t.players.map((p) => p.agent && p.agent.name).join(',')).join('/')}`;
     if (expandedFor !== null && expandedFor.split('|')[0] !== live.phase) expanded.clear();
     expandedFor = matchKey;
@@ -1242,21 +1249,21 @@
       { class: 'match-head' },
       h('span', { class: 'phase phase-' + live.phase, text: pregame ? tr('set.agentSelect', null, 'Agent select') : tr('page.inMatch', null, 'In match') }),
       h('h2', { text: live.map || tr('page.unknownMap', null, 'Unknown map') }),
-      h('span', { class: 'match-meta', text: [live.mode, live.side].filter(Boolean).join(' · ') }),
-      live.server ? h('span', { class: 'match-server', title: 'The game server this match is played on', text: `Server · ${live.server}` }) : null,
+      h('span', { class: 'match-meta', text: [kn(live.mode), kn(live.side)].filter(Boolean).join(' · ') }),
+      live.server ? h('span', { class: 'match-server', title: tr('app.theGameServerThis', null, 'The game server this match is played on'), text: tr('app.server', { server: live.server }, 'Server · {server}') }) : null,
       pregame ? lockCountdown(live.lockEndsAt) : null,
       pregame && dodgeOn() && typeof api.dodge === 'function' ? dodgeControl() : null,
       // Switched off: a quiet pointer to where it is turned back on.
       pregame && !dodgeOn() && typeof api.dodge === 'function'
-        ? h('button', { class: 'btn btn-quiet dodge-off', type: 'button', title: 'Settings → Live match → Show the Dodge button in agent select', text: 'Dodge is off · Settings', onclick: () => openSettings('live-match') })
+        ? h('button', { class: 'btn btn-quiet dodge-off', type: 'button', title: tr('app.settingsLiveMatchShow', null, 'Settings → Live match → Show the Dodge button in agent select'), text: tr('app.dodgeIsOffSettings', null, 'Dodge is off · Settings'), onclick: () => openSettings('live-match') })
         : null
     );
     if (!pregame && dodgeEl) {
-      dodgeEl.status.textContent = 'You lose RR and get a queue timeout, as with any dodge.';
+      dodgeEl.status.textContent = tr('app.youLoseRrAnd', null, 'You lose RR and get a queue timeout, as with any dodge.');
       dodgeEl.status.classList.remove('dodge-err');
     }
     const out = [head, (live.teams || []).map((t) => teamTable(t, pregame))];
-    if (pregame) out.push(h('p', { class: 'note', text: 'The enemy team appears once the match loads. The game does not share it during agent select.' }));
+    if (pregame) out.push(h('p', { class: 'note', text: tr('app.theEnemyTeamAppears', null, 'The enemy team appears once the match loads. The game does not share it during agent select.') }));
     return out;
   }
 
@@ -1278,33 +1285,33 @@
   }
 
   // Pages drawn by their own script: [the script's global(s), then the title and text shown if it didn't load].
-  const OWN_PAGES = {
-    games: ['ScoutMatches', 'Career is not available', 'The match browser did not load. Restart Entry to try again.'],
-    accounts: ['ScoutAccounts', 'Accounts are not available', 'The account list did not load. Restart Entry to try again.'],
-    sync: ['ScoutSync', 'Settings sync is not available', 'Settings sync did not load. Restart Entry to try again.'],
-    dodgelog: ['ScoutDodgeLog', 'The dodge log is not available', 'The dodge log did not load. Restart Entry to try again.'],
-    reaction: ['ScoutReaction', 'The reaction test is not available', 'The reaction test did not load. Restart Entry to try again.'],
-    crosshair: ['ScoutCrosshair', 'Crosshair is not available', 'The crosshair page did not load. Restart Entry to try again.'],
-    aimroutines: ['ScoutAimRoutines', 'Aim routines are not available', 'The aim routines page did not load. Restart Entry to try again.'],
-    friends: ['ScoutFriends', 'Friends are not available', 'The friends list did not load. Restart Entry to try again.'],
-    board: ['ScoutBoard', 'The strategy board is not available', 'The strategy board did not load. Restart Entry to try again.'],
-    replays: ['ScoutReplay', 'Replays are not available', 'The replays page did not load. Restart Entry to try again.'],
-    autopause: [['ScoutAutoPause', 'ScoutAutopause'], 'Auto-pause is not available', 'The Auto-pause page did not load. Restart Entry to try again.'],
-  };
+  const OWN_PAGES = () => ({
+    games: ['ScoutMatches', tr('app.careerIsNotAvailable', null, 'Career is not available'), tr('app.theMatchBrowserDid', null, 'The match browser did not load. Restart Entry to try again.')],
+    accounts: ['ScoutAccounts', tr('app.accountsAreNotAvailable', null, 'Accounts are not available'), tr('ac.theAccountListDid', null, 'The account list did not load. Restart Entry to try again.')],
+    sync: ['ScoutSync', tr('app.settingsSyncIsNot2', null, 'Settings sync is not available'), tr('app.settingsSyncDidNot', null, 'Settings sync did not load. Restart Entry to try again.')],
+    dodgelog: ['ScoutDodgeLog', tr('app.theDodgeLogIs', null, 'The dodge log is not available'), tr('app.theDodgeLogDid', null, 'The dodge log did not load. Restart Entry to try again.')],
+    reaction: ['ScoutReaction', tr('app.theReactionTestIs', null, 'The reaction test is not available'), tr('app.theReactionTestDid', null, 'The reaction test did not load. Restart Entry to try again.')],
+    crosshair: ['ScoutCrosshair', tr('app.crosshairIsNotAvailable', null, 'Crosshair is not available'), tr('app.theCrosshairPageDid', null, 'The crosshair page did not load. Restart Entry to try again.')],
+    aimroutines: ['ScoutAimRoutines', tr('app.aimRoutinesAreNot', null, 'Aim routines are not available'), tr('app.theAimRoutinesPage', null, 'The aim routines page did not load. Restart Entry to try again.')],
+    friends: ['ScoutFriends', tr('app.friendsAreNotAvailable', null, 'Friends are not available'), tr('app.theFriendsListDid', null, 'The friends list did not load. Restart Entry to try again.')],
+    board: ['ScoutBoard', tr('app.theStrategyBoardIs', null, 'The strategy board is not available'), tr('app.theStrategyBoardDid', null, 'The strategy board did not load. Restart Entry to try again.')],
+    replays: ['ScoutReplay', tr('app.replaysAreNotAvailable', null, 'Replays are not available'), tr('app.theReplaysPageDid', null, 'The replays page did not load. Restart Entry to try again.')],
+    autopause: [['ScoutAutoPause', 'ScoutAutopause'], tr('app.autoPauseIsNot', null, 'Auto-pause is not available'), tr('app.theAutoPausePage', null, 'The Auto-pause page did not load. Restart Entry to try again.')],
+  });
   function pageModule(name) {
-    const names = [OWN_PAGES[name][0]].flat();
+    const names = [OWN_PAGES()[name][0]].flat();
     for (const n of names) if (window[n] && typeof window[n].view === 'function') return window[n];
     return null;
   }
   function viewOwn(name) {
-    const [, title, body] = OWN_PAGES[name];
+    const [, title, body] = OWN_PAGES()[name];
     const mod = pageModule(name);
     if (!mod) return emptyState(title, body);
     try {
       return mod.view();
     } catch {
       // one page failing must not take the window with it
-      return emptyState(title, 'This page ran into a problem. Open another tab and come back, or restart Entry.');
+      return emptyState(title, tr('app.thisPageRanInto', null, 'This page ran into a problem. Open another tab and come back, or restart Entry.'));
     }
   }
 
@@ -1328,8 +1335,8 @@
       h(
         'div',
         { class: 'skin-price' },
-        h('strong', { text: item.price == null ? '–' : `${num(item.price)} VP` }),
-        item.was != null ? h('s', { class: 'muted', text: `${num(item.was)} VP` }) : null,
+        h('strong', { text: item.price == null ? '–' : tr('app.vp', { price: num(item.price) }, '{price} VP') }),
+        item.was != null ? h('s', { class: 'muted', text: tr('app.vp2', { was: num(item.was) }, '{was} VP') }) : null,
         item.off != null ? h('span', { class: 'delta up', text: `−${item.off}%` }) : null
       )
     );
@@ -1347,22 +1354,22 @@
     return h(
       'article',
       { class: 'nm-card' + (best ? ' nm-best' : '') },
-      best ? h('span', { class: 'nm-ribbon', text: 'Best deal' }) : null,
+      best ? h('span', { class: 'nm-ribbon', text: tr('app.bestDeal', null, 'Best deal') }) : null,
       skinArt(o, 'nm-art'),
       h('h3', { class: 'nm-name', text: o.name }),
       h(
         'div',
         { class: 'nm-price' },
-        h('strong', { text: o.price == null ? '–' : `${num(o.price)} VP` }),
-        o.was != null ? h('s', { text: `${num(o.was)} VP` }) : null
+        h('strong', { text: o.price == null ? '–' : tr('app.vp', { price: num(o.price) }, '{price} VP') }),
+        o.was != null ? h('s', { text: tr('app.vp2', { was: num(o.was) }, '{was} VP') }) : null
       ),
       h(
         'div',
         { class: 'nm-meta' },
         off ? h('span', { class: 'nm-off', text: `−${off}%` }) : null,
-        saved ? h('span', { class: 'nm-save', text: `You save ${num(saved)} VP` }) : null
+        saved ? h('span', { class: 'nm-save', text: tr('app.youSaveVp', { saved: num(saved) }, 'You save {saved} VP') }) : null
       ),
-      h('div', { class: 'nm-bar', role: 'img', 'aria-label': `${off}% off`, vars: { '--off': Math.max(0, Math.min(100, off)) + '%' } }, h('span', { class: 'nm-bar-fill' }))
+      h('div', { class: 'nm-bar', role: 'img', 'aria-label': tr('app.off', { off: off }, '{off}% off'), vars: { '--off': Math.max(0, Math.min(100, off)) + '%' } }, h('span', { class: 'nm-bar-fill' }))
     );
   }
 
@@ -1373,28 +1380,28 @@
     const bestOff = offOf(offers[0]);
     return h(
       'section',
-      { class: 'nm', 'aria-label': 'Night Market' },
+      { class: 'nm', 'aria-label': tr('nav.nightMarket', null, 'Night Market') },
       h(
         'div',
         { class: 'nm-head' },
         h(
           'div',
           { class: 'nm-titles' },
-          h('span', { class: 'nm-kicker' }, icon('moon'), 'Open now'),
+          h('span', { class: 'nm-kicker' }, icon('moon'), tr('app.openNow', null, 'Open now')),
           h('h2', { class: 'nm-title', text: tr('page.nightMarket', null, 'Night Market') }),
-          h('p', { class: 'nm-sub', text: bestOff ? `Your ${offers.length} personal offers, best deal first · up to ${bestOff}% off` : `Your ${offers.length} personal offers` })
+          h('p', { class: 'nm-sub', text: bestOff ? tr('app.yourPersonalOffersBest', { length: offers.length, bestOff: bestOff }, 'Your {length} personal offers, best deal first · up to {bestOff}% off') : tr('app.yourPersonalOffers', { length: offers.length }, 'Your {length} personal offers') })
         ),
         s.nightEndsAt
-          ? h('div', { class: 'nm-timer' }, h('span', { class: 'nm-timer-label', text: 'Ends in' }), h('span', { class: 'countdown nm-countdown', 'data-ends': s.nightEndsAt, text: countdown(s.nightEndsAt - Date.now()) }))
+          ? h('div', { class: 'nm-timer' }, h('span', { class: 'nm-timer-label', text: tr('app.endsIn', null, 'Ends in') }), h('span', { class: 'countdown nm-countdown', 'data-ends': s.nightEndsAt, text: countdown(s.nightEndsAt - Date.now()) }))
           : null
       ),
       h('div', { class: 'nm-cards' }, offers.map((o, i) => nightCard(o, i === 0 && offOf(o) > 0))),
       h(
         'div',
         { class: 'nm-foot' },
-        h('span', { text: `Everything: ${num(total)} VP` }),
-        totalWas > total ? h('s', { text: `${num(totalWas)} VP` }) : null,
-        totalWas > total ? h('strong', { class: 'nm-foot-save', text: `${num(totalWas - total)} VP saved` }) : null
+        h('span', { text: tr('app.everythingVp', { total: num(total) }, 'Everything: {total} VP') }),
+        totalWas > total ? h('s', { text: tr('app.vp3', { totalWas: num(totalWas) }, '{totalWas} VP') }) : null,
+        totalWas > total ? h('strong', { class: 'nm-foot-save', text: tr('app.vpSaved', { v: num(totalWas - total) }, '{v} VP saved') }) : null
       )
     );
   }
@@ -1421,24 +1428,24 @@
     };
     const card = h(
       'aside',
-      { class: 'whatsnew', role: 'dialog', 'aria-label': `What’s new in ${whatsNew.version}` },
-      h('div', { class: 'whatsnew-head' }, h('strong', { text: `What’s new in ${whatsNew.version}` }), h('button', { class: 'btn btn-quiet whatsnew-x', type: 'button', 'aria-label': 'Dismiss', title: 'Dismiss', text: '×', onclick: close })),
+      { class: 'whatsnew', role: 'dialog', 'aria-label': tr('app.whatsNewIn', { version: whatsNew.version }, 'What’s new in {version}') },
+      h('div', { class: 'whatsnew-head' }, h('strong', { text: tr('app.whatsNewIn', { version: whatsNew.version }, 'What’s new in {version}') }), h('button', { class: 'btn btn-quiet whatsnew-x', type: 'button', 'aria-label': tr('app.dismiss', null, 'Dismiss'), title: tr('app.dismiss', null, 'Dismiss'), text: '×', onclick: close })),
       h('ul', {}, whatsNew.items.map((t) => h('li', { text: t }))),
-      h('button', { class: 'btn btn-primary whatsnew-ok', type: 'button', text: 'Got it', onclick: close })
+      h('button', { class: 'btn btn-primary whatsnew-ok', type: 'button', text: tr('app.gotIt', null, 'Got it'), onclick: close })
     );
     document.body.append(card);
   }
 
   // ---------- Store extras: wallet, Kingdom Credits store, account worth ----------
-  const CURRENCY_LABEL = { vp: ['VP', 'VALORANT Points'], kc: ['KC', 'Kingdom Credits'], rad: ['RP', 'Radianite Points'] };
+  const CURRENCY_LABEL = () => ({ vp: ['VP', tr('app.valorantPoints', null, 'VALORANT Points')], kc: ['KC', tr('app.kingdomCredits', null, 'Kingdom Credits')], rad: ['RP', tr('app.radianitePoints', null, 'Radianite Points')] });
   function walletRow(w) {
     if (!w || typeof w !== 'object') return null;
     const cells = ['vp', 'kc', 'rad'].filter((k) => Number.isFinite(w[k])).map((k) =>
-      h('div', { class: 'wallet-cell wallet-' + k, title: CURRENCY_LABEL[k][1] }, h('span', { class: 'wallet-coin', 'aria-hidden': 'true', text: CURRENCY_LABEL[k][0] }), h('span', { class: 'wallet-num', text: num(w[k]) }), h('span', { class: 'muted wallet-name', text: CURRENCY_LABEL[k][1] }))
+      h('div', { class: 'wallet-cell wallet-' + k, title: CURRENCY_LABEL()[k][1] }, h('span', { class: 'wallet-coin', 'aria-hidden': 'true', text: CURRENCY_LABEL()[k][0] }), h('span', { class: 'wallet-num', text: num(w[k]) }), h('span', { class: 'muted wallet-name', text: CURRENCY_LABEL()[k][1] }))
     );
     return cells.length ? h('div', { class: 'wallet', role: 'group', 'aria-label': tr('page.wallet', null, 'Wallet') }, cells) : null;
   }
-  const KIND_LABEL = { buddy: 'Gun buddy', spray: 'Spray', card: 'Player card', title: 'Player title', skin: 'Skin', item: 'Item' };
+  const KIND_LABEL = { get buddy() { return tr('app.gunBuddy', null, 'Gun buddy'); }, get spray() { return tr('app.spray', null, 'Spray'); }, get card() { return tr('app.playerCard', null, 'Player card'); }, get title() { return tr('app.playerTitle', null, 'Player title'); }, get skin() { return tr('app.skin', null, 'Skin'); }, get item() { return tr('app.item', null, 'Item'); } };
   function accessoryStore(acc) {
     if (!acc || !Array.isArray(acc.items) || !acc.items.length) return null;
     return [
@@ -1446,7 +1453,7 @@
         'div',
         { class: 'section-head' },
         h('h2', { text: tr('page.kcStore', null, 'Kingdom Credits store') }),
-        acc.endsAt ? h('span', { class: 'muted' }, 'New items in ', h('span', { class: 'countdown', 'data-ends': acc.endsAt, text: countdown(acc.endsAt - Date.now()) })) : null
+        acc.endsAt ? h('span', { class: 'muted' }, tr('app.newItemsIn', null, 'New items in '), h('span', { class: 'countdown', 'data-ends': acc.endsAt, text: countdown(acc.endsAt - Date.now()) })) : null
       ),
       h(
         'div',
@@ -1457,7 +1464,7 @@
             { class: 'skin acc-item acc-' + (it.kind || 'item') },
             it.kind === 'title' ? h('div', { class: 'skin-art acc-title-art' }, h('span', { text: it.name })) : skinArt(it),
             h('h3', { text: it.name }),
-            h('div', { class: 'skin-price' }, h('strong', { text: it.price == null ? '–' : `${num(it.price)} KC` }), h('span', { class: 'muted', text: KIND_LABEL[it.kind] || 'Item' }))
+            h('div', { class: 'skin-price' }, h('strong', { text: it.price == null ? '–' : tr('app.kc', { price: num(it.price) }, '{price} KC') }), h('span', { class: 'muted', text: KIND_LABEL[it.kind] || tr('app.item', null, 'Item') }))
           )
         )
       ),
@@ -1476,30 +1483,30 @@
       try {
         r = await api.storeWorth();
       } catch {
-        r = { ok: false, message: 'Couldn’t read your skins right now.' };
+        r = { ok: false, message: tr('app.couldntReadYourSkins', null, 'Couldn’t read your skins right now.') };
       }
       worthState.loading = false;
       if (r && r.ok && r.worth) worthState.worth = r.worth;
-      else worthState.error = (r && r.message) || 'Couldn’t read your skins right now.';
+      else worthState.error = kn(r && r.message) || tr('app.couldntReadYourSkins', null, 'Couldn’t read your skins right now.');
       if (view === 'store') render();
     };
     if (!worthState.worth && !worthState.loading && !worthState.error) setTimeout(load, 0);
     const w = worthState.worth;
-    const detail = w ? `${w.skins} skins: ${w.fromStore} priced from the store${w.unpriced ? `, ${w.unpriced} not sold in the store (battle pass, contracts, free) counted as 0` : ''}.` : null;
+    const detail = w ? tr('app.skinsPricedFromThe', { skins: w.skins, fromStore: w.fromStore, v: w.unpriced ? tr('app.notSoldInThe', { unpriced: w.unpriced }, ', {unpriced} not sold in the store (battle pass, contracts, free) counted as 0') : '' }, '{skins} skins: {fromStore} priced from the store{v}.') : null;
     return h(
       'div',
       { class: 'worth' },
-      h('span', { class: 'stat-label', text: 'Account worth (estimate)' }),
-      w ? h('strong', { class: 'worth-num', text: `${num(w.vp)} VP` }) : h('span', { class: 'muted', text: worthState.loading ? 'Adding up your skins…' : worthState.error || '' }),
+      h('span', { class: 'stat-label', text: tr('app.accountWorthEstimate', null, 'Account worth (estimate)') }),
+      w ? h('strong', { class: 'worth-num', text: tr('app.vp4', { vp: num(w.vp) }, '{vp} VP') }) : h('span', { class: 'muted', text: worthState.loading ? tr('app.addingUpYourSkins', null, 'Adding up your skins…') : worthState.error || '' }),
       detail ? h('span', { class: 'muted worth-detail', text: detail }) : null,
-      worthState.error ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Try again', onclick: load }) : null
+      worthState.error ? h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.tryAgain', null, 'Try again'), onclick: load }) : null
     );
   }
 
   function viewStore() {
     if (snap.status !== 'connected') return notConnected();
     const s = snap.store;
-    if (!s) return emptyState('Store not loaded yet', snap.message || 'Your daily offers will show here in a moment.');
+    if (!s) return emptyState(tr('app.storeNotLoadedYet', null, 'Store not loaded yet'), kn(snap.message) || tr('app.yourDailyOffersWill', null, 'Your daily offers will show here in a moment.'));
     const out = [];
     const top = [walletRow(s.wallet), accountWorthBlock()].filter(Boolean);
     if (top.length) out.push(h('div', { class: 'store-top' }, top));
@@ -1509,8 +1516,8 @@
         'div',
         { class: 'section-head' },
         h('h2', { text: tr('page.dailyOffers', null, 'Daily offers') }),
-        h('span', { class: 'muted' }, 'New offers in ', h('span', { class: 'countdown', 'data-ends': s.dailyEndsAt, text: countdown(s.dailyEndsAt - Date.now()) })),
-        h('button', { class: 'btn btn-quiet', type: 'button', text: 'Refresh', onclick: () => api.refresh('store').then(apply) })
+        h('span', { class: 'muted' }, tr('app.newOffersIn', null, 'New offers in '), h('span', { class: 'countdown', 'data-ends': s.dailyEndsAt, text: countdown(s.dailyEndsAt - Date.now()) })),
+        h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.refresh', null, 'Refresh'), onclick: () => api.refresh('store').then(apply) })
       ),
       h('div', { class: 'skins' }, (s.daily || []).map(skinCard))
     );
@@ -1558,14 +1565,14 @@
   }
 
   // Discord: what each connection state means, in plain words.
-  const DISCORD_STATUS = {
-    off: ['Off.', 'muted'],
-    connecting: ['Connecting to Discord…', 'muted'],
-    connected: ['Connected to Discord.', 'ok'],
-    'no-discord': ['Discord isn’t running on this PC. Open Discord; Entry tries again every few minutes.', 'warn'],
-    'bad-id': ['Discord didn’t accept the Application ID. Check it under “Use my own Application ID”.', 'bad'],
-    error: ['Couldn’t reach Discord. Entry tries again in a little while.', 'warn'],
-  };
+  const DISCORD_STATUS = () => ({
+    off: [tr('app.off2', null, 'Off.'), 'muted'],
+    connecting: [tr('app.connectingToDiscord', null, 'Connecting to Discord…'), 'muted'],
+    connected: [tr('app.connectedToDiscord', null, 'Connected to Discord.'), 'ok'],
+    'no-discord': [tr('app.discordIsntRunningOn', null, 'Discord isn’t running on this PC. Open Discord; Entry tries again every few minutes.'), 'warn'],
+    'bad-id': [tr('app.discordDidntAcceptThe', null, 'Discord didn’t accept the Application ID. Check it under “Use my own Application ID”.'), 'bad'],
+    error: [tr('app.couldntReachDiscordEntry', null, 'Couldn’t reach Discord. Entry tries again in a little while.'), 'warn'],
+  });
   let discordFold = null; // whether "Use my own Application ID" is unfolded (kept across redraws)
   let discordTesting = false;
   let discordTested = null; // the last Test answer, until something changes
@@ -1613,7 +1620,7 @@
   /** Settings → Language: Match Windows or one of the languages in i18n.js. */
   function languagePick(body) {
     const I = window.ScoutI18n;
-    if (!I) return h('p', { class: 'set-desc muted', text: 'Languages are not available in this version.' });
+    if (!I) return h('p', { class: 'set-desc muted', text: tr('app.languagesAreNotAvailable', null, 'Languages are not available in this version.') });
     const sel = h(
       'select',
       { class: 'search-input set-input set-lang', 'aria-label': tr('set.language', null, 'Language'), 'data-focus': 'lang' },
@@ -1623,6 +1630,8 @@
       I.setLang(sel.value);
       const head = document.getElementById('sheetTitle');
       if (head) head.textContent = tr('set.title', null, 'Settings');
+      const close = head && head.parentNode.querySelector('.icon-btn');
+      if (close) close.setAttribute('aria-label', tr('set.close', null, 'Close settings')), close.setAttribute('title', tr('lg.close', null, 'Close'));
       drawBody(body, 'lang');
     });
     return sel;
@@ -1641,7 +1650,7 @@
     ];
     const appearance = h(
       'div',
-      { class: 'seg set-seg', role: 'radiogroup', 'aria-label': 'Theme', vars: { 'align-self': 'flex-start' } },
+      { class: 'seg set-seg', role: 'radiogroup', 'aria-label': tr('app.theme', null, 'Theme'), vars: { 'align-self': 'flex-start' } },
       themes.map(([key, label]) =>
         h('button', {
           type: 'button',
@@ -1688,7 +1697,7 @@
       applyTabs(); // the sidebar follows at once; a tab turned on loads when it's first opened
       drawBody(body, 'tab-' + key);
     }
-    const tabRows = TABS.map(([key, label0, what]) => {
+    const tabRows = TABS().map(([key, label0, what]) => {
       const label = tr('nav.' + key, null, label0);
       const row = switchRow(label, null, tabOn(key), (on, input) => {
         input.disabled = true;
@@ -1704,7 +1713,7 @@
     const canTabIn = typeof api.setTabIn === 'function';
     const tabIn = switchRow(
       tr('set.tabIn', null, 'Bring Entry to the front when a match is found'),
-      'Switches to this window as soon as agent select starts, once per match.',
+      tr('app.switchesToThisWindow', null, 'Switches to this window as soon as agent select starts, once per match.'),
       canTabIn && st.tabInOnMatch === true,
       async (on, input) => {
         input.disabled = true;
@@ -1723,7 +1732,7 @@
     const canTray = typeof api.setCloseToTray === 'function';
     const trayRow = switchRow(
       tr('set.closeToTray', null, 'Close to tray'),
-      'The window’s X keeps Entry running in the system tray. Quit from the tray icon’s menu.',
+      tr('app.theWindowsXKeeps', null, 'The window’s X keeps Entry running in the system tray. Quit from the tray icon’s menu.'),
       canTray && st.closeToTray !== false,
       async (on, input) => {
         input.disabled = true;
@@ -1742,7 +1751,7 @@
     const canDodge = typeof api.setDodge === 'function';
     const dodgeSwitch = switchRow(
       tr('set.dodge', null, 'Show the Dodge button in agent select'),
-      'Hold it for 2 seconds to leave agent select. You get the same RR loss and queue timeout as closing the game.',
+      tr('app.holdItForSeconds', null, 'Hold it for 2 seconds to leave agent select. You get the same RR loss and queue timeout as closing the game.'),
       canDodge && st.dodgeButton !== false,
       async (on, input) => {
         input.disabled = true;
@@ -1764,7 +1773,7 @@
     const builtIn = st.discordBuiltIn === true;
     const ownId = isAppId(discord.appId) ? String(discord.appId).trim() : '';
     const hasId = builtIn || !!ownId;
-    const appIdInput = h('input', { class: 'search-input set-input', type: 'text', inputmode: 'numeric', placeholder: 'Application ID (a long number)', value: discord.appId || '', maxlength: '20', 'aria-label': 'Your own Discord Application ID', autocomplete: 'off', spellcheck: 'false', 'data-focus': 'discordId', disabled: !canDiscord });
+    const appIdInput = h('input', { class: 'search-input set-input', type: 'text', inputmode: 'numeric', placeholder: tr('app.applicationIdALong', null, 'Application ID (a long number)'), value: discord.appId || '', maxlength: '20', 'aria-label': tr('app.yourOwnDiscordApplication', null, 'Your own Discord Application ID'), autocomplete: 'off', spellcheck: 'false', 'data-focus': 'discordId', disabled: !canDiscord });
     const discordNote = h('p', { class: 'set-status muted', role: 'status' });
     const fold = h('details', { class: 'set-fold' });
     fold.open = discordFold === true;
@@ -1780,7 +1789,7 @@
         r = null;
       }
       if (r && r.ok === false) {
-        tone(discordNote, r.message || 'That didn’t save.', 'bad');
+        tone(discordNote, kn(r.message) || tr('app.thatDidntSave', null, 'That didn’t save.'), 'bad');
         return;
       }
       discordTested = null;
@@ -1790,14 +1799,14 @@
     }
     const discordOn = switchRow(
       tr('set.discordOn', null, 'Show my status on Discord'),
-      'Your rank and whether you’re in the menus, in agent select or in a match, on your Discord profile. Nothing about other players.',
+      tr('app.yourRankAndWhether', null, 'Your rank and whether you’re in the menus, in agent select or in a match, on your Discord profile. Nothing about other players.'),
       canDiscord && discord.enabled === true,
       (on, input) => {
         const typed = appIdInput.value.trim();
         if (on && !builtIn && !isAppId(typed || discord.appId)) {
           input.checked = false;
           discordFold = fold.open = true;
-          tone(discordNote, 'This needs a Discord Application ID first. The steps are below.', 'warn');
+          tone(discordNote, tr('app.thisNeedsADiscord', null, 'This needs a Discord Application ID first. The steps are below.'), 'warn');
           appIdInput.focus();
           return;
         }
@@ -1809,7 +1818,7 @@
     const saveAppId = () => {
       const typed = appIdInput.value.trim();
       if (!isAppId(typed)) {
-        tone(discordNote, 'An Application ID is a number of 17 to 20 digits.', 'bad');
+        tone(discordNote, tr('app.anApplicationIdIs', null, 'An Application ID is a number of 17 to 20 digits.'), 'bad');
         appIdInput.focus();
         return;
       }
@@ -1818,11 +1827,11 @@
     appIdInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') saveAppId();
     });
-    const showRank = switchRow(tr('set.showRank', null, 'Show my rank'), 'For example “Gold 3 · 47 RR” with the rank picture.', canDiscord && discord.showRank !== false, (on, input) => {
+    const showRank = switchRow(tr('set.showRank', null, 'Show my rank'), tr('app.forExampleGoldRr', null, 'For example “Gold 3 · 47 RR” with the rank picture.'), canDiscord && discord.showRank !== false, (on, input) => {
       input.disabled = true;
       setDiscord({ showRank: on }, 'discordRank');
     }, !canDiscord);
-    const showMatch = switchRow(tr('set.showMatch', null, 'Show what I’m doing'), 'In the menus, Agent select or In a match, with the map and how long the match has run.', canDiscord && discord.showMatch !== false, (on, input) => {
+    const showMatch = switchRow(tr('set.showMatch', null, 'Show what I’m doing'), tr('app.inTheMenusAgent', null, 'In the menus, Agent select or In a match, with the map and how long the match has run.'), canDiscord && discord.showMatch !== false, (on, input) => {
       input.disabled = true;
       setDiscord({ showMatch: on }, 'discordMatch');
     }, !canDiscord);
@@ -1832,8 +1841,8 @@
       class: 'btn btn-quiet',
       type: 'button',
       'data-focus': 'discordTest',
-      text: discordTesting ? 'Testing…' : tr('set.test', null, 'Test'),
-      title: 'Check that Entry can reach Discord on this PC',
+      text: discordTesting ? tr('app.testing', null, 'Testing…') : tr('set.test', null, 'Test'),
+      title: tr('app.checkThatEntryCan', null, 'Check that Entry can reach Discord on this PC'),
       disabled: !canTest || !hasId || discordTesting,
       onclick: async () => {
         discordTesting = true;
@@ -1846,23 +1855,23 @@
           r = null;
         }
         discordTesting = false;
-        discordTested = r && typeof r === 'object' ? { status: DISCORD_STATUS[r.status] ? r.status : 'error', message: typeof r.message === 'string' ? r.message : null } : { status: 'error', message: null };
+        discordTested = r && typeof r === 'object' ? { status: DISCORD_STATUS()[r.status] ? r.status : 'error', message: typeof r.message === 'string' ? r.message : null } : { status: 'error', message: null };
         if ($sheet && sheetBody === body) drawBody(body, 'discordTest');
       },
     });
     const dStatus = discordTested ? discordTested.status : discord.enabled ? st.discordStatus || 'connecting' : 'off';
-    const [dText, dCls] = DISCORD_STATUS[dStatus] || DISCORD_STATUS.error;
+    const [dText, dCls] = DISCORD_STATUS()[dStatus] || DISCORD_STATUS().error;
     tone(
       discordNote,
       !canDiscord
-        ? 'Discord status is not available in this version.'
+        ? tr('app.discordStatusIsNot', null, 'Discord status is not available in this version.')
         : discordTesting
-          ? 'Trying to reach Discord…'
+          ? tr('app.tryingToReachDiscord', null, 'Trying to reach Discord…')
           : discordTested
-            ? (discordTested.status === 'connected' ? 'Test worked: connected to Discord.' : discordTested.status === 'off' ? 'Nothing to test yet.' : discordTested.message || dText)
+            ? (discordTested.status === 'connected' ? tr('app.testWorkedConnectedTo', null, 'Test worked: connected to Discord.') : discordTested.status === 'off' ? tr('app.nothingToTestYet', null, 'Nothing to test yet.') : discordTested.message || dText)
             : discord.enabled
               ? dText
-              : 'Off.',
+              : tr('app.off2', null, 'Off.'),
       discordTesting ? 'muted' : discordTested || discord.enabled ? dCls : 'muted'
     );
 
@@ -1881,12 +1890,12 @@
       }
       drawBody(body, focusKey);
     }
-    const startWin = switchRow(tr('set.startWin', null, 'Start Entry with Windows'), 'Opens Entry when you sign in to Windows.', startOn, (on, input) => {
+    const startWin = switchRow(tr('set.startWin', null, 'Start Entry with Windows'), tr('app.opensEntryWhenYou', null, 'Opens Entry when you sign in to Windows.'), startOn, (on, input) => {
       input.disabled = true;
       setStartup({ startWithWindows: on }, 'startWin');
     }, !canStartup);
     const startMin = startOn
-      ? switchRow(tr('set.startMin', null, 'Start minimised'), 'Opens in the taskbar instead of on top of your other windows.', startup.startMinimized === true, (on, input) => {
+      ? switchRow(tr('set.startMin', null, 'Start minimised'), tr('app.opensInTheTaskbar', null, 'Opens in the taskbar instead of on top of your other windows.'), startup.startMinimized === true, (on, input) => {
           input.disabled = true;
           setStartup({ startMinimized: on }, 'startMin');
         })
@@ -1943,15 +1952,15 @@
 
     const step = (n, text) => h('p', { class: 'set-desc set-step' }, h('strong', { text: n + '  ' }), text);
     return [
-      settingsSection([tr('set.appearance', null, 'Appearance'), 'Appearance'], appearance, h('p', { class: 'set-desc muted', text: canTheme ? tr('set.themeNote', null, 'Match Windows follows the light or dark mode you picked in Windows.') : 'Themes are not available in this version.' })),
-      settingsSection([tr('set.language', null, 'Language'), 'Language'], languagePick(body), h('p', { class: 'set-desc muted', text: tr('set.languageNote', null, 'Agent, map and weapon names stay as the game shows them. Some pages are still in English.') })),
+      settingsSection([tr('set.appearance', null, 'Appearance'), 'Appearance'], appearance, h('p', { class: 'set-desc muted', text: canTheme ? tr('set.themeNote', null, 'Match Windows follows the light or dark mode you picked in Windows.') : tr('app.themesAreNotAvailable', null, 'Themes are not available in this version.') })),
+      settingsSection([tr('set.language', null, 'Language'), 'Language'], languagePick(body), h('p', { class: 'set-desc muted', text: tr('set.languageNote', null, 'Agent, map, weapon and skin names are shown in English, as Riot’s data gives them.') })),
       settingsSection([tr('set.tabs', null, 'Tabs'), 'Tabs'], h('div', { class: 'set-tabs' }, tabRows), h('p', { class: 'set-desc muted', text: tr('set.tabsNote', null, 'A tab that’s off leaves the sidebar, isn’t loaded and does nothing in the background. Changes apply straight away. Live match is always on.') })),
       settingsSection(
         [tr('set.liveMatch', null, 'Live match'), 'Live match'],
         dodgeSwitch.el,
-        h('p', { class: 'set-desc muted', text: canDodge ? tr('set.dodgeNote', null, 'On by default. Shown in agent select of every mode that has one (Deathmatch and some event modes have none). Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.') : 'This setting is not available in this version.' }),
+        h('p', { class: 'set-desc muted', text: canDodge ? tr('set.dodgeNote', null, 'On by default. Shown in agent select of every mode that has one (Deathmatch and some event modes have none). Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.') : tr('app.thisSettingIsNot', null, 'This setting is not available in this version.') }),
         rushShow.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.lgNote', null, 'Neon Rush is the game from Reaction test; the others are quick single-player games. Best scores stay on this PC. Opening a game when you start queueing is off by default.') })),
-      settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : 'Off by default. This setting is not available in this version.' })),
+      settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : tr('app.offByDefaultThis', null, 'Off by default. This setting is not available in this version.') })),
       settingsSection(
         [tr('set.discord', null, 'Discord status'), 'Discord status'],
         discordOn.el,
@@ -1959,34 +1968,34 @@
         showRank.el,
         showMatch.el,
         (fold.append(
-          h('summary', { text: 'Use my own Application ID' }),
-          h('p', { class: 'set-desc muted', text: builtIn ? (ownId ? 'Your own ID is in use. Discord shows the name of your application.' : 'Not needed: Entry’s own ID is used. With your own, Discord shows the name you gave your application.') : 'Discord needs an Application ID to show a status. Making one is free and takes a minute:' }),
+          h('summary', { text: tr('app.useMyOwnApplication', null, 'Use my own Application ID') }),
+          h('p', { class: 'set-desc muted', text: builtIn ? (ownId ? tr('app.yourOwnIdIs', null, 'Your own ID is in use. Discord shows the name of your application.') : tr('app.notNeededEntrysOwn', null, 'Not needed: Entry’s own ID is used. With your own, Discord shows the name you gave your application.')) : tr('app.discordNeedsAnApplication', null, 'Discord needs an Application ID to show a status. Making one is free and takes a minute:') }),
           h(
             'div',
             { class: 'set-inline' },
             appIdInput,
-            h('button', { class: 'btn', type: 'button', 'data-focus': 'discordSave', text: 'Save ID', disabled: !canDiscord, onclick: saveAppId }),
-            builtIn && ownId ? h('button', { class: 'btn btn-quiet', type: 'button', 'data-focus': 'discordBuiltIn', text: 'Use Entry’s', onclick: () => setDiscord({ appId: '', useOwnId: false }, 'discordId') }) : null
+            h('button', { class: 'btn', type: 'button', 'data-focus': 'discordSave', text: tr('app.saveId', null, 'Save ID'), disabled: !canDiscord, onclick: saveAppId }),
+            builtIn && ownId ? h('button', { class: 'btn btn-quiet', type: 'button', 'data-focus': 'discordBuiltIn', text: tr('app.useEntrys', null, 'Use Entry’s'), onclick: () => setDiscord({ appId: '', useOwnId: false }, 'discordId') }) : null
           ),
-          step('1', 'Open discord.com/developers/applications in your browser and sign in with your Discord account.'),
-          step('2', 'Press “New Application” and name it Entry. Discord shows this name on your profile.'),
-          step('3', 'Copy the Application ID from the General Information page, paste it above and press Save ID.')
+          step('1', tr('app.openDiscordComDevelopers', null, 'Open discord.com/developers/applications in your browser and sign in with your Discord account.')),
+          step('2', tr('app.pressNewApplicationAnd', null, 'Press “New Application” and name it Entry. Discord shows this name on your profile.')),
+          step('3', tr('app.copyTheApplicationId', null, 'Copy the Application ID from the General Information page, paste it above and press Save ID.'))
         ),
         fold)
       ),
-      settingsSection([tr('set.startup', null, 'Startup'), 'Startup'], trayRow.el, startWin.el, startMin ? startMin.el : null, h('p', { class: 'set-desc muted', text: !canStartup ? 'Off by default. This setting is not available in this version.' : startup.available === false ? 'Off by default. It takes effect in the installed app, not in this development copy.' : 'Off by default.' })),
+      settingsSection([tr('set.startup', null, 'Startup'), 'Startup'], trayRow.el, startWin.el, startMin ? startMin.el : null, h('p', { class: 'set-desc muted', text: !canStartup ? tr('app.offByDefaultThis', null, 'Off by default. This setting is not available in this version.') : startup.available === false ? tr('app.offByDefaultIt', null, 'Off by default. It takes effect in the installed app, not in this development copy.') : tr('set.offDefault', null, 'Off by default.') })),
       settingsSection(
         [tr('set.updates', null, 'Updates'), 'Updates'],
         updates.el,
-        !repo ? h('p', { class: 'set-desc muted', text: 'No update source is set up yet.' }) : !canUpdates ? h('p', { class: 'set-desc muted', text: 'This setting is not available in this version.' }) : null,
+        !repo ? h('p', { class: 'set-desc muted', text: tr('app.noUpdateSourceIs', null, 'No update source is set up yet.') }) : !canUpdates ? h('p', { class: 'set-desc muted', text: tr('app.thisSettingIsNot', null, 'This setting is not available in this version.') }) : null,
         upd.kind ? h('p', { class: 'set-desc muted', 'data-copy-kind': upd.kind, text: tr('set.updatesKind', { kind: upd.kind === 'installed' ? tr('set.kindInstalled', null, 'Installed') : upd.kind === 'portable' ? tr('set.kindPortable', null, 'Portable') : tr('set.kindDev', null, 'Development copy') }, 'This copy: ' + upd.kind) }) : null,
-        h('p', { class: 'set-desc muted', text: version ? tr('set.version', { v: String(version).replace(/^v?/, 'v') }, `You have Entry ${String(version).replace(/^v?/, 'v')}.`) : 'Entry’s version is not known.' })
+        h('p', { class: 'set-desc muted', text: version ? tr('set.version', { v: String(version).replace(/^v?/, 'v') }, `You have Entry ${String(version).replace(/^v?/, 'v')}.`) : tr('app.entrysVersionIsNot', null, 'Entry’s version is not known.') })
       ),
       h(
         'section',
         { class: 'set-section set-legal' },
-        h('p', { class: 'set-reads', text: 'Entry reads data from your game. It changes only a few things, and only when you ask: the Dodge button while you hold it and your own game settings when you press Copy settings in Settings sync. It never signs in, plays, picks, queues or chats for you.' }),
-        h('p', { class: 'legal', text: 'Entry isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.' })
+        h('p', { class: 'set-reads', text: tr('app.entryReadsDataFrom', null, 'Entry reads data from your game. It changes only a few things, and only when you ask: the Dodge button while you hold it and your own game settings when you press Copy settings in Settings sync. It never signs in, plays, picks, queues or chats for you.') }),
+        h('p', { class: 'legal', text: tr('app.entryIsntEndorsedBy', null, 'Entry isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.') })
       ),
     ];
   }
@@ -2041,7 +2050,7 @@
     const panel = h(
       'div',
       { class: 'sheet panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sheetTitle' },
-      h('div', { class: 'sheet-head' }, h('h2', { id: 'sheetTitle', text: tr('set.title', null, 'Settings') }), h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr('set.close', null, 'Close settings'), title: tr('set.close', null, 'Close'), onclick: closeSettings }, icon('close'))),
+      h('div', { class: 'sheet-head' }, h('h2', { id: 'sheetTitle', text: tr('set.title', null, 'Settings') }), h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr('set.close', null, 'Close settings'), title: tr('lg.close', null, 'Close'), onclick: closeSettings }, icon('close'))),
       body
     );
     $sheet = h('div', {
@@ -2110,7 +2119,7 @@
     const active = connected && nightActive(snap.store);
     let pill = store.querySelector('.nav-pill');
     if (active && !pill) {
-      pill = h('span', { class: 'nav-pill', title: 'The Night Market is open', text: tr('nav.nightMarket', null, 'Night Market') });
+      pill = h('span', { class: 'nav-pill', title: tr('app.theNightMarketIs', null, 'The Night Market is open'), text: tr('nav.nightMarket', null, 'Night Market') });
       // the pill sits before the timer when both show
       store.insertBefore(pill, store.querySelector('.nav-timer'));
     } else if (!active && pill) pill.remove();
@@ -2168,16 +2177,16 @@
     renderOffer();
     let r = null;
     try {
-      r = typeof api.syncApply === 'function' ? await api.syncApply(o.profileId) : { ok: false, message: 'Settings sync is not available in this version.' };
+      r = typeof api.syncApply === 'function' ? await api.syncApply(o.profileId) : { ok: false, message: tr('app.settingsSyncIsNot', null, 'Settings sync is not available in this version.') };
     } catch {
       r = null;
     }
     if (!offerState || offerState.key !== key) return;
     if (r && r.ok) {
       offerDone.add(key);
-      offerState = { key, phase: 'done', offer: o, backupId: r.backupId || null, text: `Copied your “${o.profileName}” settings to ${o.account}. They’re in the game the next time VALORANT starts.` };
+      offerState = { key, phase: 'done', offer: o, backupId: r.backupId || null, text: tr('app.copiedYourSettingsTo', { profileName: o.profileName, account: o.account }, 'Copied your “{profileName}” settings to {account}. They’re in the game the next time VALORANT starts.') };
     } else {
-      offerState = { key, phase: 'error', offer: o, text: (r && r.message) || 'Couldn’t copy the settings. Try again in a moment.' };
+      offerState = { key, phase: 'error', offer: o, text: kn(r && r.message) || tr('app.couldntCopyTheSettings', null, 'Couldn’t copy the settings. Try again in a moment.') };
     }
     renderOffer();
   }
@@ -2194,8 +2203,8 @@
       r = null;
     }
     offerState = r && r.ok
-      ? { key: st.key, phase: 'undone', offer: st.offer, text: `Put back the settings ${st.offer.account} had before.` }
-      : Object.assign({}, st, { phase: 'done', text: (r && r.message) || 'Couldn’t undo that. Settings sync has the backup.' });
+      ? { key: st.key, phase: 'undone', offer: st.offer, text: tr('app.putBackTheSettings', { account: st.offer.account }, 'Put back the settings {account} had before.') }
+      : Object.assign({}, st, { phase: 'done', text: kn(r && r.message) || tr('app.couldntUndoThatSettings', null, 'Couldn’t undo that. Settings sync has the backup.') });
     renderOffer();
   }
 
@@ -2231,24 +2240,24 @@
     };
     if (!st || st.phase === 'error' || (st.phase === 'busy' && !st.backupId)) {
       const busy = st && st.phase === 'busy';
-      text.append(`Signed in as ${o.account}. Copy your “${o.profileName}” settings to this account?`);
+      text.append(tr('app.signedInAsCopy', { account: o.account, profileName: o.profileName }, 'Signed in as {account}. Copy your “{profileName}” settings to this account?'));
       if (st && st.phase === 'error') {
         const err = h('span', { text: ' ' + st.text });
         err.style.color = 'var(--bad-ink)';
         err.style.fontWeight = '600';
         text.append(err);
       }
-      kids.push(text, offerButton(busy ? 'Copying…' : 'Copy settings', () => offerCopy(o), false, busy), offerButton('Not now', () => offerNotNow(o), true, busy));
+      kids.push(text, offerButton(busy ? tr('app.copying', null, 'Copying…') : tr('app.copySettings', null, 'Copy settings'), () => offerCopy(o), false, busy), offerButton(tr('app.notNow', null, 'Not now'), () => offerNotNow(o), true, busy));
     } else if (st.phase === 'busy') {
-      text.append('Putting the old settings back…');
+      text.append(tr('app.puttingTheOldSettings', null, 'Putting the old settings back…'));
       kids.push(text);
     } else {
       const ok = h('strong', { text: st.text });
       ok.style.color = st.phase === 'done' ? 'var(--good-ink)' : 'var(--text)';
       text.append(ok);
       kids.push(text);
-      if (st.phase === 'done' && st.backupId && typeof api.syncUndo === 'function') kids.push(offerButton('Undo', offerUndo, true));
-      kids.push(offerButton('Close', close, true));
+      if (st.phase === 'done' && st.backupId && typeof api.syncUndo === 'function') kids.push(offerButton(tr('app.undo', null, 'Undo'), offerUndo, true));
+      kids.push(offerButton(tr('lg.close', null, 'Close'), close, true));
     }
     $offer.replaceChildren(...kids);
     $offer.hidden = false;
@@ -2376,9 +2385,9 @@
           rankPill(a.rank),
           a.level != null ? h('span', { class: 'chip me-level', title: tr('top.levelTitle', null, 'Account level'), text: tr('top.level', { n: a.level }, `Level ${a.level}`) }) : null,
           a.rank && a.rank.tier >= 3 && a.rank.tier < 24
-            ? h('div', { class: 'meter', title: tr('top.rrOf', { rr: a.rank.rr }, `${a.rank.rr} of 100 rating`), vars: { '--rank': (data && data.color) || t.color, '--fill': Math.max(0, Math.min(100, a.rank.rr)) + '%' } }, h('span', { class: 'meter-fill' }), h('span', { class: 'meter-text', text: `${a.rank.rr} / 100 RR` }))
+            ? h('div', { class: 'meter', title: tr('top.rrOf', { rr: a.rank.rr }, `${a.rank.rr} of 100 rating`), vars: { '--rank': (data && data.color) || t.color, '--fill': Math.max(0, Math.min(100, a.rank.rr)) + '%' } }, h('span', { class: 'meter-fill' }), h('span', { class: 'meter-text', text: tr('app.rr2', { rr: a.rank.rr }, '{rr} / 100 RR') }))
             : a.rank && a.rank.tier >= 24
-              ? h('span', { class: 'chip me-rr', title: leaderboardPos(a.rank) ? 'Your place on the leaderboard, and your rating' : 'Your rating', text: rrText(a.rank) })
+              ? h('span', { class: 'chip me-rr', title: leaderboardPos(a.rank) ? tr('app.yourPlaceOnThe', null, 'Your place on the leaderboard, and your rating') : tr('app.yourRating', null, 'Your rating'), text: rrText(a.rank) })
               : null
         )
       );
@@ -2432,7 +2441,7 @@
       $conn.className = 'conn conn-' + cls;
       const label = $conn.querySelector('.conn-text');
       if (label) label.textContent = text;
-      $conn.title = snap.message || (snap.status === 'connected' && snap.clientOnly ? 'VALORANT isn’t running. Store, matches and friends work from the Riot Client; Live match needs the game.' : '');
+      $conn.title = kn(snap.message) || (snap.status === 'connected' && snap.clientOnly ? tr('app.valorantIsntRunningStore', null, 'VALORANT isn’t running. Store, matches and friends work from the Riot Client; Live match needs the game.') : '');
     }
     if (sheetSync) sheetSync();
   }
@@ -2477,13 +2486,13 @@
       // First time this tab is opened: fetch its script and stylesheet, then draw it.
       const name = view;
       mounted = null;
-      $view.replaceChildren(h('div', { class: 'page-loading', role: 'status', 'aria-busy': 'true', 'aria-label': 'Loading' }));
+      $view.replaceChildren(h('div', { class: 'page-loading', role: 'status', 'aria-busy': 'true', 'aria-label': tr('app.loading', null, 'Loading') }));
       ensurePage(name).then(() => {
         if (view === name && mounted !== name) render();
       });
       return;
     }
-    const body = view === 'store' ? viewStore() : OWN_PAGES[view] ? viewOwn(view) : viewLive();
+    const body = view === 'store' ? viewStore() : OWN_PAGES()[view] ? viewOwn(view) : viewLive();
     const scroll = $view.scrollTop;
     const kids = [body].flat(3).filter(Boolean);
     const keep = lgPanel && lgPanel.parentNode === $view && kids.includes(lgPanel) ? lgPanel : null;

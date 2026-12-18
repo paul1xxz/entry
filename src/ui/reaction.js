@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
   // The "Reaction test" page. Everything happens in this window: nothing is sent
   // anywhere and nothing touches the game. app.js routes the 'reaction' view here.
   //
@@ -45,11 +46,11 @@
   // Rating bands for the 5-try average. Most people land around 250 to 300 ms
   // on an ordinary 60 Hz screen.
   const BANDS = [
-    { max: 180, key: 'exceptional', label: 'Exceptional' },
-    { max: 220, key: 'fast', label: 'Fast' },
-    { max: 260, key: 'above', label: 'Above average' },
-    { max: 310, key: 'average', label: 'Average' },
-    { max: Infinity, key: 'below', label: 'Below average' },
+    { max: 180, key: 'exceptional', get label() { return tr('rx.exceptional', null, 'Exceptional'); } },
+    { max: 220, key: 'fast', get label() { return tr('rx.fast', null, 'Fast'); } },
+    { max: 260, key: 'above', get label() { return tr('rx.aboveAverage', null, 'Above average'); } },
+    { max: 310, key: 'average', get label() { return tr('rx.average', null, 'Average'); } },
+    { max: Infinity, key: 'below', get label() { return tr('rx.belowAverage', null, 'Below average'); } },
   ];
   /** A simple band for an average reaction time, or null when there is none. */
   function ratingBand(avg) {
@@ -189,7 +190,7 @@
 
   /** "231 ms", or an en dash when there is no time. */
   function fmtMs(ms) {
-    return isNum(ms) ? `${round(ms)} ms` : '–';
+    return isNum(ms) ? tr('rx.ms', { ms: round(ms) }, '{ms} ms') : '–';
   }
   /** "95%" for a 0..1 rate. */
   function fmtRate(rate) {
@@ -498,12 +499,12 @@
     $.modeBtns = {};
     const seg = h(
       'div',
-      { class: 'seg rx-seg', role: 'group', 'aria-label': 'Test' },
+      { class: 'seg rx-seg', role: 'group', 'aria-label': tr('set.test', null, 'Test') },
       ['reaction', 'targets'].map((m) =>
         ($.modeBtns[m] = h('button', {
           class: 'seg-btn',
           type: 'button',
-          text: m === 'reaction' ? 'Reaction' : 'Range',
+          text: m === 'reaction' ? tr('rx.reaction', null, 'Reaction') : tr('rx.range', null, 'Range'),
           onclick: () => setMode(m),
         }))
       )
@@ -546,26 +547,26 @@
     $.intro = h('p', { class: 'note rx-intro' });
     $.bestBox = h('div', { class: 'rx-best' });
     $.recentList = h('div', { class: 'rx-recent' });
-    $.clearBtn = h('button', { class: 'btn btn-quiet rx-clear', type: 'button', text: 'Clear results', onclick: clearResults });
+    $.clearBtn = h('button', { class: 'btn btn-quiet rx-clear', type: 'button', text: tr('rx.clearResults', null, 'Clear results'), onclick: clearResults });
 
     root = h(
       'div',
       { class: 'rx-root' },
-      h('div', { class: 'section-head rx-head' }, h('h2', { text: 'Reaction test' }), seg),
+      h('div', { class: 'section-head rx-head' }, h('h2', { text: tr('nav.reaction', null, 'Reaction test') }), seg),
       $.intro,
       $.pad,
       $.arena,
       h(
         'div',
         { class: 'rx-cols' },
-        h('section', { class: 'rx-col' }, h('div', { class: 'rx-col-head' }, h('h3', { text: 'Your best' })), $.bestBox),
-        h('section', { class: 'rx-col' }, h('div', { class: 'rx-col-head' }, h('h3', { text: 'Recent results' }), $.clearBtn), $.recentList)
+        h('section', { class: 'rx-col' }, h('div', { class: 'rx-col-head' }, h('h3', { text: tr('rx.yourBest', null, 'Your best') })), $.bestBox),
+        h('section', { class: 'rx-col' }, h('div', { class: 'rx-col-head' }, h('h3', { text: tr('rx.recentResults', null, 'Recent results') }), $.clearBtn), $.recentList)
       ),
       h(
         'p',
         { class: 'note rx-foot' },
-        'Your times include your screen and your mouse or keyboard: a 60 Hz screen alone can add up to 17 ms, a 144 Hz one up to 7 ms. ' +
-          'Compare your results with each other rather than with other sites or other PCs. Everything stays on this PC.'
+        tr('rx.yourTimesIncludeYour', null, 'Your times include your screen and your mouse or keyboard: a 60 Hz screen alone can add up to 17 ms, a 144 Hz one up to 7 ms. ') +
+          tr('rx.compareYourResultsWith', null, 'Compare your results with each other rather than with other sites or other PCs. Everything stays on this PC.')
       )
     );
   }
@@ -585,8 +586,8 @@
     }
     $.intro.textContent =
       mode === 'reaction'
-        ? `The box is white. When it turns green, click it or press Space as fast as you can. ${TRIES} tries; clicking too soon doesn't count.`
-        : 'Neon Rush: every mode is endless, and how long you last is what counts. Pop the shapes before they reach you; each kill heals a little. 10:00 is a major achievement. Hold to fire (infinite ammo). Your mouse is captured while you play; Esc frees it, R restarts.';
+        ? tr('rx.theBoxIsWhite', { TRIES: TRIES }, 'The box is white. When it turns green, click it or press Space as fast as you can. {TRIES} tries; clicking too soon doesn\'t count.')
+        : tr('rx.neonRushEveryMode', null, 'Neon Rush: every mode is endless, and how long you last is what counts. Pop the shapes before they reach you; each kill heals a little. 10:00 is a major achievement. Hold to fire (infinite ammo). Your mouse is captured while you play; Esc frees it, R restarts.');
     $.pad.hidden = mode !== 'reaction';
     $.arena.hidden = mode !== 'targets';
     paintPad();
@@ -603,24 +604,24 @@
       let title = '';
       let sub = '';
       if (p === 'idle') {
-        title = 'Click to start';
-        sub = 'or press Space';
+        title = tr('rx.clickToStart', null, 'Click to start');
+        sub = tr('rx.orPressSpace', null, 'or press Space');
       } else if (p === 'wait') {
-        title = 'Wait for green…';
-        sub = `Try ${tryNo} of ${TRIES}`;
+        title = tr('rx.waitForGreen', null, 'Wait for green…');
+        sub = tr('rx.tryOf', { tryNo: tryNo, TRIES: TRIES }, 'Try {tryNo} of {TRIES}');
       } else if (p === 'go') {
-        title = 'Click!';
+        title = tr('rx.click', null, 'Click!');
         sub = '';
       } else if (p === 'early') {
-        title = 'Too soon';
-        sub = 'That one doesn’t count. Click to try again.';
+        title = tr('rx.tooSoon', null, 'Too soon');
+        sub = tr('rx.thatOneDoesntCount', null, 'That one doesn’t count. Click to try again.');
       } else if (p === 'result') {
         title = fmtMs(rx.last);
-        sub = `Try ${rx.times.length} of ${TRIES} · click to keep going`;
+        sub = tr('rx.tryOfClickTo', { length: rx.times.length, TRIES: TRIES }, 'Try {length} of {TRIES} · click to keep going');
       } else if (p === 'done') {
         const band = ratingBand(rx.summary.average);
-        title = `${fmtMs(rx.summary.average)} average`;
-        sub = `Best ${fmtMs(rx.summary.best)} · ${band ? band.label : ''}${rx.newBest ? ' · new personal best' : ''} · click to go again`;
+        title = tr('rx.average2', { average: fmtMs(rx.summary.average) }, '{average} average');
+        sub = tr('rx.bestClickToGo', { best: fmtMs(rx.summary.best), v: band ? band.label : '', v2: rx.newBest ? tr('rx.newPersonalBest', null, ' · new personal best') : '' }, 'Best {best} · {v}{v2} · click to go again');
       }
       $.padTitle.textContent = title;
       $.padSub.textContent = sub;
@@ -638,16 +639,16 @@
     if (rush) rush.paint();
   }
 
-  const RUSH_NAMES = { endless: 'Endless', switch: 'Switch', track: 'Track', micro: 'Micro' };
+  const RUSH_NAMES = { get endless() { return tr('rx.endless', null, 'Endless'); }, get switch() { return tr('rx.switch', null, 'Switch'); }, get track() { return tr('rx.track', null, 'Track'); }, get micro() { return tr('rx.micro', null, 'Micro'); } };
   const fmtClock = (ms) => {
     const s = Math.max(0, Math.floor((ms || 0) / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   };
   function fmtRush(r) {
-    return `${r.pops} kills · best streak ${r.bestCombo} · ${fmtRate(r.accuracy)} accuracy`;
+    return tr('rx.killsBestStreakAccuracy', { pops: r.pops, bestCombo: r.bestCombo, accuracy: fmtRate(r.accuracy) }, '{pops} kills · best streak {bestCombo} · {accuracy} accuracy');
   }
   function fmtRun(r) {
-    return `${fmtRate(r.accuracy)} accuracy · ${fmtRate(r.hsRate)} headshots · ${r.perKill == null ? '–' : (r.perKill / 1000).toFixed(2) + ' s'} per kill · ${r.seconds} s`;
+    return tr('rx.accuracyHeadshotsPerKill', { accuracy: fmtRate(r.accuracy), hsRate: fmtRate(r.hsRate), v: r.perKill == null ? '–' : (r.perKill / 1000).toFixed(2) + ' s', seconds: r.seconds }, '{accuracy} accuracy · {hsRate} headshots · {v} per kill · {seconds} s');
   }
 
   function paintSide() {
@@ -659,9 +660,9 @@
       h(
         'div',
         { class: 'rx-stat' + (mode === 'reaction' ? ' rx-stat-on' : '') },
-        h('span', { class: 'stat-label', text: 'Reaction · average of 5' }),
+        h('span', { class: 'stat-label', text: tr('rx.reactionAverageOf', null, 'Reaction · average of 5') }),
         h('strong', { class: 'rx-stat-value', text: br ? fmtMs(br.average) : '–' }),
-        h('span', { class: 'rx-stat-sub muted', text: br ? `Fastest try ${fmtMs(br.best)}${band ? ' · ' + band.label : ''}` : 'No result yet' })
+        h('span', { class: 'rx-stat-sub muted', text: br ? tr('rx.fastestTry', { best: fmtMs(br.best), v: band ? ' · ' + band.label : '' }, 'Fastest try {best}{v}') : tr('rx.noResultYet', null, 'No result yet') })
       ),
       ...RUSH_GAMES.map((gm) => {
         const b = store.best['rush:' + gm];
@@ -669,30 +670,30 @@
         return h(
           'div',
           { class: 'rx-stat rx-stat-' + gm + (mode === 'targets' ? ' rx-stat-on' : '') },
-          h('span', { class: 'stat-label', text: `Neon Rush · ${RUSH_NAMES[gm]}` }),
+          h('span', { class: 'stat-label', text: tr('rx.neonRush', { v: RUSH_NAMES[gm] }, 'Neon Rush · {v}') }),
           h('strong', { class: 'rx-stat-value', text: time ? fmtClock(time) : '–' }),
-          h('span', { class: 'rx-stat-sub muted', text: time ? `Best time${b ? ' · ' + fmtRush(b) : ''}${store.badges.includes('10min') ? ' · ★ 10:00 club' : ''}` : 'No result yet' })
+          h('span', { class: 'rx-stat-sub muted', text: time ? tr('rx.bestTime', { v: b ? ' · ' + fmtRush(b) : '', v2: store.badges.includes('10min') ? tr('rx.club', null, ' · ★ 10:00 club') : '' }, 'Best time{v}{v2}') : tr('rx.noResultYet', null, 'No result yet') })
         );
       })
     );
     if (!store.recent.length) {
-      $.recentList.replaceChildren(h('p', { class: 'muted rx-none', text: 'Finished rounds show up here.' }));
+      $.recentList.replaceChildren(h('p', { class: 'muted rx-none', text: tr('rx.finishedRoundsShowUp', null, 'Finished rounds show up here.') }));
     } else {
       $.recentList.replaceChildren(
         ...store.recent.map((r) =>
           h(
             'div',
             { class: 'rx-row' },
-            h('span', { class: 'rx-row-mode rx-mode-' + (r.mode === 'rush' ? r.game : r.mode), text: r.mode === 'reaction' ? 'Reaction' : r.mode === 'rush' ? RUSH_NAMES[r.game] : 'Range (old)' }),
+            h('span', { class: 'rx-row-mode rx-mode-' + (r.mode === 'rush' ? r.game : r.mode), text: r.mode === 'reaction' ? tr('rx.reaction', null, 'Reaction') : r.mode === 'rush' ? RUSH_NAMES[r.game] : tr('rx.rangeOld', null, 'Range (old)') }),
             h('strong', { class: 'rx-row-value', text: r.mode === 'reaction' ? fmtMs(r.average) : r.mode === 'rush' ? fmtClock(r.survived) : String(r.score) }),
-            h('span', { class: 'rx-row-sub muted', text: r.mode === 'reaction' ? `best ${fmtMs(r.best)}` : r.mode === 'rush' ? fmtRush(r) : `${r.kills} down · ${fmtRun(r)}` }),
+            h('span', { class: 'rx-row-sub muted', text: r.mode === 'reaction' ? tr('rx.best', { best: fmtMs(r.best) }, 'best {best}') : r.mode === 'rush' ? fmtRush(r) : tr('rx.down', { kills: r.kills, r: fmtRun(r) }, '{kills} down · {r}') }),
             h('span', { class: 'rx-row-when muted', text: r.at ? ago(r.at) : '' })
           )
         )
       );
     }
     $.clearBtn.hidden = !store.recent.length && !br && !RUSH_GAMES.some((gm) => store.best['rush:' + gm]);
-    $.clearBtn.textContent = clearArmed ? 'Press again to clear' : 'Clear results';
+    $.clearBtn.textContent = clearArmed ? tr('rx.pressAgainToClear', null, 'Press again to clear') : tr('rx.clearResults', null, 'Clear results');
     $.clearBtn.classList.toggle('rx-armed', clearArmed);
   }
 
@@ -726,6 +727,11 @@
     return root;
   }
 
+  // A new language: the page is built again (app.js draws it a tick later).
+  window.addEventListener('scout:lang', () => {
+    resetRounds();
+    root = null;
+  });
   resetRounds();
   window.ScoutReaction = { view, Scoring, makeRush };
 })();

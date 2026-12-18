@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const trParts = (k, els, fb) => { const s = tr(k, null, fb); const out = []; let last = 0; s.replace(/\{(\w+)\}/g, (m, name, at) => { out.push(s.slice(last, at), els[name] != null ? els[name] : m); last = at + m.length; return m; }); out.push(s.slice(last)); return out.filter((x) => x !== ''); };
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
+  const kn = (s) => (s && typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.known ? window.ScoutI18n.known(s) : s);
   // The "Settings sync" page: save the VALORANT settings of the account you're
   // signed in to, and copy them onto another account with one button.
   // app.js routes the 'sync' view here (window.ScoutSync.view).
@@ -15,26 +18,26 @@
   const UI = () => window.ScoutUI;
 
   const NAME_MAX = 40;
-  const NOT_LOADED = 'Settings sync didn’t load. Restart Entry to try again.';
-  const GAME_OPEN = 'Close VALORANT first (keep the Riot Client open), then press Copy settings again.';
+  const NOT_LOADED = () => (tr('sy.settingsSyncDidntLoad', null, 'Settings sync didn’t load. Restart Entry to try again.'));
+  const GAME_OPEN = () => (tr('sy.closeValorantFirstKeep', null, 'Close VALORANT first (keep the Riot Client open), then press Copy settings again.'));
 
   // A friendly sentence for every failure the main process can answer with.
   const MESSAGES = {
-    NOT_SIGNED_IN: 'Sign in to the Riot Client first, then try again.',
-    NOT_FOUND: 'Those settings aren’t saved any more. The list has been refreshed.',
-    GAME_OPEN,
-    NETWORK: 'Couldn’t reach Riot’s settings service. Check your internet connection, then try again.',
-    WRITE: 'Couldn’t write the settings. Try again in a moment; if it keeps happening, restart Entry.',
-    MISSING: NOT_LOADED,
+    get NOT_SIGNED_IN() { return tr('sy.signInToThe', null, 'Sign in to the Riot Client first, then try again.'); },
+    get NOT_FOUND() { return tr('sy.thoseSettingsArentSaved', null, 'Those settings aren’t saved any more. The list has been refreshed.'); },
+    get GAME_OPEN() { return GAME_OPEN(); },
+    get NETWORK() { return tr('sy.couldntReachRiotsSettings', null, 'Couldn’t reach Riot’s settings service. Check your internet connection, then try again.'); },
+    get WRITE() { return tr('sy.couldntWriteTheSettings', null, 'Couldn’t write the settings. Try again in a moment; if it keeps happening, restart Entry.'); },
+    get MISSING() { return NOT_LOADED(); },
   };
   function failText(r, fallback) {
     const code = r && typeof r.code === 'string' ? r.code : null;
     if (code && MESSAGES[code]) return MESSAGES[code];
     if (r && typeof r.message === 'string' && r.message.trim()) {
-      const m = r.message.trim();
+      const m = kn(r.message.trim());
       return /[.!?]$/.test(m) ? m : m + '.';
     }
-    return fallback || 'Something went wrong. Try again.';
+    return fallback || tr('sy.somethingWentWrongTry', null, 'Something went wrong. Try again.');
   }
 
   async function call(name, ...args) {
@@ -67,7 +70,7 @@
     const s = p.summary && typeof p.summary === 'object' ? p.summary : {};
     return {
       id: p.id,
-      name: str(p.name) || 'Untitled',
+      name: str(p.name) || tr('sy.untitled', null, 'Untitled'),
       kind: p.kind === 'backup' ? 'backup' : 'saved',
       fromAccount: str(p.fromAccount) || null,
       createdAt: numOrNull(p.createdAt) || 0,
@@ -117,7 +120,7 @@
       S.error = null;
       if (S.renameId && !S.data.profiles.some((p) => p.id === S.renameId)) S.renameId = null;
     } else if (S.data === null) {
-      S.error = failText(r, 'Couldn’t read your saved settings.');
+      S.error = failText(r, tr('sy.couldntReadYourSaved', null, 'Couldn’t read your saved settings.'));
     }
     refresh();
   }
@@ -139,15 +142,15 @@
 
   function summaryLine(s) {
     const parts = [];
-    if (s.sensitivity != null) parts.push(`Sensitivity ${sens(s.sensitivity)}`);
-    if (s.adsSensitivity != null) parts.push(`Aim down sights ${sens(s.adsSensitivity)}`);
-    if (s.scopedSensitivity != null) parts.push(`Scoped ${sens(s.scopedSensitivity)}`);
-    if (s.keybindCount != null) parts.push(`${s.keybindCount} keybind${s.keybindCount === 1 ? '' : 's'}`);
-    if (s.settingCount != null) parts.push(`${s.settingCount} setting${s.settingCount === 1 ? '' : 's'} in all`);
-    return parts.length ? parts.join(' · ') : 'No summary for these settings';
+    if (s.sensitivity != null) parts.push(tr('sy.sensitivity', { sensitivity: sens(s.sensitivity) }, 'Sensitivity {sensitivity}'));
+    if (s.adsSensitivity != null) parts.push(tr('sy.aimDownSights', { adsSensitivity: sens(s.adsSensitivity) }, 'Aim down sights {adsSensitivity}'));
+    if (s.scopedSensitivity != null) parts.push(tr('sy.scoped', { scopedSensitivity: sens(s.scopedSensitivity) }, 'Scoped {scopedSensitivity}'));
+    if (s.keybindCount != null) parts.push((s.keybindCount === 1 ? tr('sy.oneKeybind', null, '1 keybind') : tr('sy.keybindsN', { n: s.keybindCount }, '{n} keybinds')));
+    if (s.settingCount != null) parts.push((s.settingCount === 1 ? tr('sy.oneSetting', null, '1 setting in all') : tr('sy.settingsN', { n: s.settingCount }, '{n} settings in all')));
+    return parts.length ? parts.join(' · ') : tr('sy.noSummaryForThese', null, 'No summary for these settings');
   }
 
-  const when = (ts) => (ts ? UI().fmtDate(ts) : 'unknown date');
+  const when = (ts) => (ts ? UI().fmtDate(ts) : tr('sy.unknownDate', null, 'unknown date'));
 
   // ---------- focus kept across redraws ----------
   let root = null;
@@ -205,7 +208,7 @@
     e.preventDefault();
     const name = $.saveName.value.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
     if (!name) {
-      say('bad', 'Give these settings a name first, for example “Main”.');
+      say('bad', tr('sy.giveTheseSettingsA', null, 'Give these settings a name first, for example “Main”.'));
       paint();
       $.saveName.focus();
       return;
@@ -214,9 +217,9 @@
       const r = await call('syncSave', name);
       if (r.ok) {
         $.saveName.value = '';
-        say('ok', `Saved “${name}”. Switch accounts in the Riot Client, then press Copy to this account.`);
+        say('ok', tr('sy.savedSwitchAccountsIn', { name: name }, 'Saved “{name}”. Switch accounts in the Riot Client, then press Copy to this account.'));
       } else {
-        say('bad', failText(r, 'Couldn’t save the settings. Try again.'));
+        say('bad', failText(r, tr('sy.couldntSaveTheSettings', null, 'Couldn’t save the settings. Try again.')));
       }
       await load();
     });
@@ -230,9 +233,9 @@
         // Undo needs the id of the hidden copy, or a main process that undoes the last copy by itself.
         const id = str(r.backupId) || null;
         const canUndo = !!id || r.canUndo === true;
-        say('ok', `Copied “${p.name}” to ${account || 'this account'}. Start VALORANT to play with them.` + (canUndo ? ' Changed your mind? Undo puts back what it had before.' : ''), canUndo ? { id, account } : null);
+        say('ok', tr('sy.copiedToStartValorant', { name: p.name, v: account || tr('sy.thisAccount', null, 'this account') }, 'Copied “{name}” to {v}. Start VALORANT to play with them.') + (canUndo ? tr('sy.changedYourMindUndo', null, ' Changed your mind? Undo puts back what it had before.') : ''), canUndo ? { id, account } : null);
       } else {
-        say('bad', failText(r, 'Couldn’t copy the settings. Nothing was changed.'));
+        say('bad', failText(r, tr('sy.couldntCopyTheSettings', null, 'Couldn’t copy the settings. Nothing was changed.')));
       }
       await load();
     });
@@ -241,8 +244,8 @@
   function undo(u) {
     run('undo', async () => {
       const r = u.id ? await call('syncUndo', u.id) : await call('syncUndo');
-      if (r.ok) say('ok', `Put back the settings ${u.account || 'this account'} had before. Start VALORANT to play with them.`);
-      else say('bad', failText(r, 'Couldn’t put the settings back. Try again.'), r.code === 'GAME_OPEN' || r.code === 'NETWORK' || r.code === 'WRITE' ? u : null);
+      if (r.ok) say('ok', tr('sy.putBackTheSettings', { v: u.account || tr('sy.thisAccount', null, 'this account') }, 'Put back the settings {v} had before. Start VALORANT to play with them.'));
+      else say('bad', failText(r, tr('sy.couldntPutTheSettings', null, 'Couldn’t put the settings back. Try again.')), r.code === 'GAME_OPEN' || r.code === 'NETWORK' || r.code === 'WRITE' ? u : null);
       await load();
     });
   }
@@ -250,8 +253,8 @@
   function makeDefault(p) {
     run('default:' + p.id, async () => {
       const r = await call('syncSetDefault', p.id);
-      if (r.ok) say('ok', `“${p.name}” is your default. When you switch to another account, Entry offers to copy it there with one button.`);
-      else say('bad', failText(r, 'Couldn’t make these the default. Try again.'));
+      if (r.ok) say('ok', tr('sy.isYourDefaultWhen', { name: p.name }, '“{name}” is your default. When you switch to another account, Entry offers to copy it there with one button.'));
+      else say('bad', failText(r, tr('sy.couldntMakeTheseThe', null, 'Couldn’t make these the default. Try again.')));
       await load();
     });
   }
@@ -259,7 +262,7 @@
   function rename(p, input) {
     const name = input.value.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
     if (!name) {
-      say('bad', 'Type a name, or press Cancel.');
+      say('bad', tr('sy.typeANameOr', null, 'Type a name, or press Cancel.'));
       paintNotice();
       input.focus();
       return;
@@ -274,9 +277,9 @@
       const r = await call('syncRename', p.id, name);
       if (r.ok) {
         S.renameId = null;
-        say('ok', `Renamed to “${name}”.`);
+        say('ok', tr('sy.renamedTo', { name: name }, 'Renamed to “{name}”.'));
       } else {
-        say('bad', failText(r, 'Couldn’t rename them. Try again.'));
+        say('bad', failText(r, tr('sy.couldntRenameThemTry', null, 'Couldn’t rename them. Try again.')));
       }
       await load();
     });
@@ -285,8 +288,8 @@
   function remove(p) {
     run('remove:' + p.id, async () => {
       const r = await call('syncRemove', p.id);
-      if (r.ok) say('ok', `Deleted “${p.name}”.`);
-      else say('bad', failText(r, 'Couldn’t delete them. Try again.'));
+      if (r.ok) say('ok', tr('xh.deleted', { name: p.name }, 'Deleted “{name}”.'));
+      else say('bad', failText(r, tr('sy.couldntDeleteThemTry', null, 'Couldn’t delete them. Try again.')));
       await load();
     });
   }
@@ -300,11 +303,11 @@
       ok = false;
     }
     if (ok) {
-      btn.textContent = 'Copied';
+      btn.textContent = tr('ac.copied', null, 'Copied');
       btn.classList.add('sy-copied');
       say(null);
     } else {
-      say('bad', 'Couldn’t copy. Select the crosshair code and press Ctrl+C.');
+      say('bad', tr('sy.couldntCopySelectThe', null, 'Couldn’t copy. Select the crosshair code and press Ctrl+C.'));
     }
     paintNotice();
   }
@@ -336,17 +339,17 @@
 
   function crosshairLine(s, p) {
     const { h } = UI();
-    if (!s.crosshairCode) return h('div', { class: 'sy-cross' }, h('span', { class: 'sy-k', text: 'Crosshair' }), h('span', { class: 'muted', text: 'Not read from these settings' }));
-    const btn = h('button', { class: 'btn btn-quiet sy-btn sy-copy', type: 'button', 'data-fk': `${p.id}:code`, 'aria-label': `Copy the crosshair code of ${p.name}`, text: 'Copy code' });
+    if (!s.crosshairCode) return h('div', { class: 'sy-cross' }, h('span', { class: 'sy-k', text: tr('nav.crosshair', null, 'Crosshair') }), h('span', { class: 'muted', text: tr('sy.notReadFromThese', null, 'Not read from these settings') }));
+    const btn = h('button', { class: 'btn btn-quiet sy-btn sy-copy', type: 'button', 'data-fk': `${p.id}:code`, 'aria-label': tr('sy.copyTheCrosshairCode', { name: p.name }, 'Copy the crosshair code of {name}'), text: tr('xh.copyCode', null, 'Copy code') });
     const reset = () => {
       if (!btn.classList.contains('sy-copied')) return;
       btn.classList.remove('sy-copied');
-      btn.textContent = 'Copy code';
+      btn.textContent = tr('xh.copyCode', null, 'Copy code');
     };
     btn.addEventListener('click', () => copyCode(s.crosshairCode, btn));
     btn.addEventListener('blur', reset);
     btn.addEventListener('pointerleave', reset);
-    return h('div', { class: 'sy-cross' }, h('span', { class: 'sy-k', text: 'Crosshair' }), h('code', { class: 'sy-code', title: s.crosshairCode, text: s.crosshairCode }), btn);
+    return h('div', { class: 'sy-cross' }, h('span', { class: 'sy-k', text: tr('nav.crosshair', null, 'Crosshair') }), h('code', { class: 'sy-code', title: s.crosshairCode, text: s.crosshairCode }), btn);
   }
 
   function renameForm(p) {
@@ -358,7 +361,7 @@
       maxlength: String(NAME_MAX),
       autocomplete: 'off',
       spellcheck: 'false',
-      'aria-label': `New name for ${p.name}`,
+      'aria-label': tr('sy.newNameFor', { name: p.name }, 'New name for {name}'),
       'data-fk': `${p.id}:rename-input`,
     });
     const cancel = () => {
@@ -385,8 +388,8 @@
         },
       },
       input,
-      h('button', { class: 'btn sy-btn', type: 'submit', 'data-fk': `${p.id}:rename-save`, disabled: !!S.busy, text: 'Save name' }),
-      h('button', { class: 'btn btn-quiet sy-btn', type: 'button', 'data-fk': `${p.id}:rename-cancel`, text: 'Cancel', onclick: cancel })
+      h('button', { class: 'btn sy-btn', type: 'submit', 'data-fk': `${p.id}:rename-save`, disabled: !!S.busy, text: tr('sy.saveName', null, 'Save name') }),
+      h('button', { class: 'btn btn-quiet sy-btn', type: 'button', 'data-fk': `${p.id}:rename-cancel`, text: tr('ac.cancel', null, 'Cancel'), onclick: cancel })
     );
   }
 
@@ -400,8 +403,8 @@
     const s = p.summary;
 
     const badges = [];
-    if (isDefault) badges.push(h('span', { class: 'badge badge-you', title: 'Offered with one button when you switch to another account', text: '★ Default' }));
-    if (mine) badges.push(h('span', { class: 'badge', text: 'From this account' }));
+    if (isDefault) badges.push(h('span', { class: 'badge badge-you', title: tr('sy.offeredWithOneButton', null, 'Offered with one button when you switch to another account'), text: tr('sy.default', null, '★ Default') }));
+    if (mine) badges.push(h('span', { class: 'badge', text: tr('sy.fromThisAccount', null, 'From this account') }));
 
     const applying = S.busy === 'apply:' + p.id;
     const actions = [
@@ -410,14 +413,14 @@
         type: 'button',
         'data-fk': `${p.id}:apply`,
         disabled: busy || !cur,
-        title: !cur ? 'Sign in to the Riot Client first' : null,
-        'aria-label': `Copy ${p.name} to ${cur || 'this account'}`,
-        text: applying ? 'Copying…' : 'Copy to this account',
+        title: !cur ? tr('sy.signInToThe2', null, 'Sign in to the Riot Client first') : null,
+        'aria-label': tr('sy.copyTo', { name: p.name, v: cur || tr('sy.thisAccount', null, 'this account') }, 'Copy {name} to {v}'),
+        text: applying ? tr('app.copying', null, 'Copying…') : tr('sy.copyToThisAccount', null, 'Copy to this account'),
         onclick: () => apply(p),
       }),
     ];
     if (!isDefault) {
-      actions.push(h('button', { class: 'btn btn-quiet sy-btn', type: 'button', 'data-fk': `${p.id}:default`, disabled: busy, title: 'Offer these with one button when you switch to another account', text: '★ Make default', onclick: () => makeDefault(p) }));
+      actions.push(h('button', { class: 'btn btn-quiet sy-btn', type: 'button', 'data-fk': `${p.id}:default`, disabled: busy, title: tr('sy.offerTheseWithOne', null, 'Offer these with one button when you switch to another account'), text: tr('sy.makeDefault', null, '★ Make default'), onclick: () => makeDefault(p) }));
     }
     actions.push(
       h('button', {
@@ -425,7 +428,7 @@
         type: 'button',
         'data-fk': `${p.id}:rename`,
         disabled: busy,
-        text: 'Rename',
+        text: tr('bd.rename', null, 'Rename'),
         onclick: () => {
           S.renameId = p.id;
           say(null);
@@ -433,7 +436,7 @@
           focusKey(`${p.id}:rename-input`);
         },
       }),
-      twoStep('Delete', 'Click again to delete', `${p.id}:remove`, () => remove(p), { disabled: busy, 'aria-label': `Delete ${p.name}` })
+      twoStep(tr('bd.delete', null, 'Delete'), tr('bd.clickAgainToDelete', null, 'Click again to delete'), `${p.id}:remove`, () => remove(p), { disabled: busy, 'aria-label': tr('xh.delete', { name: p.name }, 'Delete {name}') })
     );
 
     return h(
@@ -445,7 +448,7 @@
         S.renameId === p.id ? renameForm(p) : h('div', { class: 'sy-line' }, h('span', { class: 'sy-name', text: p.name }), badges),
         h('div', { class: 'sy-meta', text: summaryLine(s) }),
         crosshairLine(s, p),
-        h('div', { class: 'sy-meta muted', title: p.createdAt ? ago(p.createdAt) : null, text: `Saved from ${p.fromAccount || 'an unknown account'} · ${when(p.createdAt)}` })
+        h('div', { class: 'sy-meta muted', title: p.createdAt ? ago(p.createdAt) : null, text: tr('sy.savedFrom', { v: p.fromAccount || tr('sy.anUnknownAccount', null, 'an unknown account'), createdAt: when(p.createdAt) }, 'Saved from {v} · {createdAt}') })
       ),
       h('div', { class: 'sy-actions' }, actions)
     );
@@ -456,11 +459,11 @@
     if (!S.data) return [];
     const c = S.data.current;
     if (!c.account) {
-      return [h('span', { class: 'sy-dot sy-dot-off', 'aria-hidden': 'true' }), h('span', { text: 'Not signed in. Open the Riot Client and sign in to save or copy settings.' })];
+      return [h('span', { class: 'sy-dot sy-dot-off', 'aria-hidden': 'true' }), h('span', { text: tr('sy.notSignedInOpen', null, 'Not signed in. Open the Riot Client and sign in to save or copy settings.') })];
     }
     return [
       h('span', { class: 'sy-dot' + (c.canApply ? ' sy-dot-on' : ' sy-dot-warn'), 'aria-hidden': 'true' }),
-      h('span', {}, 'Signed in as ', h('strong', { text: c.account }), '. ', c.canApply ? h('span', { class: 'sy-good', text: 'You can copy settings to this account now.' }) : h('span', { class: 'sy-warn', text: c.reason || GAME_OPEN })),
+      h('span', {}, ...trParts('sy.signedInAsName', { name: h('strong', { text: c.account }) }, 'Signed in as {name}.'), ' ', c.canApply ? h('span', { class: 'sy-good', text: tr('sy.youCanCopySettings', null, 'You can copy settings to this account now.') }) : h('span', { class: 'sy-warn', text: c.reason || GAME_OPEN() })),
     ];
   }
 
@@ -472,13 +475,13 @@
           h(
             'div',
             { class: 'sy-state sy-state-error', role: 'alert' },
-            h('strong', { text: 'Couldn’t load Settings sync' }),
+            h('strong', { text: tr('sy.couldntLoadSettingsSync', null, 'Couldn’t load Settings sync') }),
             h('p', { text: S.error }),
             h('button', {
               class: 'btn btn-quiet',
               type: 'button',
               'data-fk': 'retry',
-              text: 'Try again',
+              text: tr('ac.tryAgain', null, 'Try again'),
               onclick: () => {
                 S.error = null;
                 load();
@@ -488,14 +491,14 @@
           ),
         ];
       }
-      return [h('div', { class: 'sy-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: 'Loading your saved settings…' }))];
+      return [h('div', { class: 'sy-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: tr('sy.loadingYourSavedSettings', null, 'Loading your saved settings…') }))];
     }
     const saved = S.data.profiles;
-    const kids = [h('div', { class: 'sy-sub' }, h('h3', { text: 'Saved settings' }), saved.length ? h('span', { class: 'muted', text: String(saved.length) }) : null)];
+    const kids = [h('div', { class: 'sy-sub' }, h('h3', { text: tr('sy.savedSettings', null, 'Saved settings') }), saved.length ? h('span', { class: 'muted', text: String(saved.length) }) : null)];
     if (!saved.length) {
-      kids.push(h('p', { class: 'sy-empty muted', text: 'Nothing saved yet. Sign in to the account whose settings you like and press Save current settings.' }));
+      kids.push(h('p', { class: 'sy-empty muted', text: tr('sy.nothingSavedYetSign', null, 'Nothing saved yet. Sign in to the account whose settings you like and press Save current settings.') }));
     } else {
-      kids.push(h('div', { class: 'sy-list', role: 'list', 'aria-label': 'Saved settings' }, saved.map(profileRow)));
+      kids.push(h('div', { class: 'sy-list', role: 'list', 'aria-label': tr('sy.savedSettings', null, 'Saved settings') }, saved.map(profileRow)));
     }
     return kids;
   }
@@ -503,8 +506,8 @@
   function build() {
     const { h } = UI();
     $.status = h('p', { class: 'sy-status', role: 'status' });
-    $.saveName = h('input', { class: 'sy-input', type: 'text', maxlength: String(NAME_MAX), placeholder: 'Name, e.g. Main', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Name for these settings', 'data-fk': 'save-name' });
-    $.saveBtn = h('button', { class: 'btn', type: 'submit', 'data-fk': 'save', text: 'Save current settings' });
+    $.saveName = h('input', { class: 'sy-input', type: 'text', maxlength: String(NAME_MAX), placeholder: tr('sy.nameEGMain', null, 'Name, e.g. Main'), autocomplete: 'off', spellcheck: 'false', 'aria-label': tr('sy.nameForTheseSettings', null, 'Name for these settings'), 'data-fk': 'save-name' });
+    $.saveBtn = h('button', { class: 'btn', type: 'submit', 'data-fk': 'save', text: tr('sy.saveCurrentSettings', null, 'Save current settings') });
     $.saveLabel = h('span', { class: 'sy-label' });
     $.saveForm = h(
       'form',
@@ -528,17 +531,17 @@
     root = h(
       'div',
       { class: 'sy-root' },
-      h('div', { class: 'section-head' }, h('h2', { text: 'Settings sync' })),
-      h('p', { class: 'note sy-intro', text: 'Copies your VALORANT settings (sensitivity, crosshair, keybinds, HUD, minimap, audio and most of the Settings menu) from one of your accounts to another.' }),
-      h('p', { class: 'note sy-warn', text: 'It will not change your graphics settings or your enemy highlight (player outline) colour. Set those in the game on each account.' }),
+      h('div', { class: 'section-head' }, h('h2', { text: tr('nav.sync', null, 'Settings sync') })),
+      h('p', { class: 'note sy-intro', text: tr('sy.copiesYourValorantSettings', null, 'Copies your VALORANT settings (sensitivity, crosshair, keybinds, HUD, minimap, audio and most of the Settings menu) from one of your accounts to another.') }),
+      h('p', { class: 'note sy-warn', text: tr('sy.itWillNotChange', null, 'It will not change your graphics settings or your enemy highlight (player outline) colour. Set those in the game on each account.') }),
       $.status,
       h(
         'ol',
-        { class: 'sy-steps', 'aria-label': 'How it works' },
-        step(1, 'Sign in to the account with the settings you like → Save.'),
-        step(2, 'Switch accounts in the Riot Client.'),
-        step(3, 'Press Copy settings.'),
-        step(4, 'Start VALORANT.')
+        { class: 'sy-steps', 'aria-label': tr('sy.howItWorks', null, 'How it works') },
+        step(1, tr('sy.signInToThe3', null, 'Sign in to the account with the settings you like → Save.')),
+        step(2, tr('sy.switchAccountsInThe', null, 'Switch accounts in the Riot Client.')),
+        step(3, tr('sy.pressCopySettings', null, 'Press Copy settings.')),
+        step(4, tr('sy.startValorant', null, 'Start VALORANT.'))
       ),
       $.saveForm,
       $.notice,
@@ -568,8 +571,8 @@
           type: 'button',
           'data-fk': 'notice-undo',
           disabled: !!S.busy || other || !cur,
-          title: other ? `Sign in to ${u.account} again to undo.` : `Put back the settings ${u.account || 'this account'} had before the copy`,
-          text: S.busy === 'undo' ? 'Undoing…' : 'Undo',
+          title: other ? tr('sy.signInToAgain', { account: u.account }, 'Sign in to {account} again to undo.') : tr('sy.putBackTheSettings2', { v: u.account || tr('sy.thisAccount', null, 'this account') }, 'Put back the settings {v} had before the copy'),
+          text: S.busy === 'undo' ? tr('sy.undoing', null, 'Undoing…') : tr('app.undo', null, 'Undo'),
           onclick: () => undo(u),
         })
       );
@@ -584,10 +587,10 @@
     const account = d && d.current.account;
     $.status.hidden = !d;
     $.status.replaceChildren(...statusKids());
-    $.saveLabel.textContent = account ? `Save the settings ${account} has right now` : 'Sign in to the Riot Client to save its settings';
+    $.saveLabel.textContent = account ? tr('sy.saveTheSettingsHas', { account: account }, 'Save the settings {account} has right now') : tr('sy.signInToThe4', null, 'Sign in to the Riot Client to save its settings');
     $.saveName.disabled = !account || !!S.busy;
     $.saveBtn.disabled = !account || !!S.busy;
-    $.saveBtn.textContent = S.busy === 'save' ? 'Saving…' : 'Save current settings';
+    $.saveBtn.textContent = S.busy === 'save' ? tr('mt.saving', null, 'Saving…') : tr('sy.saveCurrentSettings', null, 'Save current settings');
     paintNotice();
     $.list.replaceChildren(...listKids());
     restore(keep);
@@ -611,5 +614,9 @@
     return root;
   }
 
+  // A new language: the page is built again (app.js draws it a tick later).
+  window.addEventListener('scout:lang', () => {
+    root = null;
+  });
   window.ScoutSync = { view };
 })();

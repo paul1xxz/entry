@@ -1,5 +1,8 @@
 (function () {
   'use strict';
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
+  const kn = (s) => (s && typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.known ? window.ScoutI18n.known(s) : s);
+  const loc = () => (typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.locale ? window.ScoutI18n.locale() : undefined);
   // =====================================================================================
   // Strategy board (window.ScoutBoard): pick a map, drag agents and abilities onto it,
   // draw, and show a play in up to five steps. Everything is local: the board is a small
@@ -20,6 +23,7 @@
   const MAX_STEPS = 5;
   const DRAFT_KEY = 'scoutboard.board';
   const ROLES = ['All', 'Duelist', 'Initiator', 'Controller', 'Sentinel'];
+  const roleName = (r) => ({ All: tr('bd.all', null, 'All'), Duelist: tr('bd.duelist', null, 'Duelist'), Initiator: tr('bd.initiator', null, 'Initiator'), Controller: tr('bd.controller', null, 'Controller'), Sentinel: tr('bd.sentinel', null, 'Sentinel') })[r] || r;
   const STAGE_BG = '#141217';
   const SHORTCUTS = { v: 'move', p: 'pen', a: 'arrow', c: 'area', t: 'text', e: 'eraser' };
 
@@ -83,7 +87,7 @@
   const mapOf = (id) => S.maps.find((m) => m.id === id) || null;
   const curMap = () => mapOf(S.board.mapId);
   const curItems = () => S.board.steps[S.step].items;
-  const sideName = (s) => (s === 'defence' ? 'Defence' : 'Attack');
+  const sideName = (s) => (s === 'defence' ? tr('bd.defence', null, 'Defence') : tr('bd.attack', null, 'Attack'));
   const lookup = (agentId) => S.byAgent.get(agentId) || null;
   const isEmpty = () => S.board.steps.every((s) => !s.items.length);
 
@@ -313,7 +317,7 @@
       item = { type: 'ability', agentId: payload.agentId, slot: payload.slot, team: payload.team, u: clamp(spot.u), v: clamp(spot.v) };
     }
     const id = layer.add(item, { select: payload.type === 'agent' });
-    if (!id) flash(`A step holds at most ${D.MAX_ITEMS} things.`);
+    if (!id) flash(tr('bd.aStepHoldsAt', { MAX_ITEMS: D.MAX_ITEMS }, 'A step holds at most {MAX_ITEMS} things.'));
   }
 
   /** Drag a tile from the side panel onto the map (pointer events; a plain click drops it at a sensible spot). */
@@ -418,7 +422,7 @@
     window.addEventListener('pointermove', c.move, true);
     window.addEventListener('pointerdown', c.down, true);
     window.addEventListener('keydown', c.key, true);
-    flash('Click on the map to place it. Esc cancels.');
+    flash(tr('bd.clickOnTheMap', null, 'Click on the map to place it. Esc cancels.'));
   }
 
   /** An agent's face (or initials when there is no picture). */
@@ -447,12 +451,12 @@
     const q = S.q.trim().toLowerCase();
     const list = S.agents.filter((a) => (S.role === 'All' || a.role === S.role) && (!q || a.name.toLowerCase().includes(q)));
     const tiles = list.map((a) => {
-      const b = h('button', { type: 'button', class: 'bd-agent', title: `${a.name}${a.role ? ' · ' + a.role : ''}: drag onto the map, or click`, 'aria-label': `Add ${a.name}` }, face(a), h('span', { class: 'bd-agent-name', text: a.name }));
+      const b = h('button', { type: 'button', class: 'bd-agent', title: tr('bd.dragOntoTheMap', { name: a.name, v: a.role ? ' · ' + roleName(a.role) : '' }, '{name}{v}: drag onto the map, or click'), 'aria-label': tr('bd.add', { name: a.name }, 'Add {name}') }, face(a), h('span', { class: 'bd-agent-name', text: a.name }));
       dragSource(b, { type: 'agent', agentId: a.id }, () => face(a));
       return b;
     });
-    if (!S.agents.length) ui.grid.replaceChildren(h('p', { class: 'note bd-none', text: S.loaded ? 'Agents could not be loaded. You can still draw on the map.' : 'Loading agents…' }));
-    else if (!tiles.length) ui.grid.replaceChildren(h('p', { class: 'note bd-none', text: 'No agent matches.' }));
+    if (!S.agents.length) ui.grid.replaceChildren(h('p', { class: 'note bd-none', text: S.loaded ? tr('bd.agentsCouldNotBe', null, 'Agents could not be loaded. You can still draw on the map.') : tr('bd.loadingAgents', null, 'Loading agents…') }));
+    else if (!tiles.length) ui.grid.replaceChildren(h('p', { class: 'note bd-none', text: tr('bd.noAgentMatches', null, 'No agent matches.') }));
     else ui.grid.replaceChildren(...tiles);
     for (const b of ui.roles.children) b.setAttribute('aria-pressed', String(b.dataset.role === S.role));
     for (const b of ui.teamSeg.children) b.setAttribute('aria-pressed', String(b.dataset.team === S.team));
@@ -467,27 +471,27 @@
       return;
     }
     const a = it.agentId ? lookup(it.agentId) : null;
-    const remove = h('button', { type: 'button', class: 'btn btn-quiet bd-small', onclick: () => layer.remove(it.id) }, 'Remove');
+    const remove = h('button', { type: 'button', class: 'btn btn-quiet bd-small', onclick: () => layer.remove(it.id) }, tr('ac.remove2', null, 'Remove'));
     const kids = [];
     if (it.type === 'agent') {
-      const seg = h('div', { class: 'seg bd-seg', role: 'group', 'aria-label': 'Team' });
-      for (const [t, label] of [['ally', 'Your team'], ['enemy', 'Enemy']]) {
+      const seg = h('div', { class: 'seg bd-seg', role: 'group', 'aria-label': tr('bd.team', null, 'Team') });
+      for (const [t, label] of [['ally', tr('page.yourTeam', null, 'Your team')], ['enemy', tr('bd.enemy', null, 'Enemy')]]) {
         seg.append(h('button', { type: 'button', class: 'seg-btn bd-team-' + t, 'aria-pressed': String(it.team === t), onclick: () => layer.update(it.id, { team: t }) }, label));
       }
-      kids.push(h('div', { class: 'bd-sel-head' }, face(a, 'bd-face-sm'), h('strong', { text: a ? a.name : 'Agent' }), remove), seg);
+      kids.push(h('div', { class: 'bd-sel-head' }, face(a, 'bd-face-sm'), h('strong', { text: a ? a.name : tr('bd.agent', null, 'Agent') }), remove), seg);
       const abs = a && a.abilities ? a.abilities : [];
       if (abs.length) {
         const row = h('div', { class: 'bd-abils' });
         for (const ab of abs) {
-          const b = h('button', { type: 'button', class: 'bd-abil', title: `${ab.name} (${ab.key}): drag onto the map, or click`, 'aria-label': `Add ${ab.name}` }, abilityFace(ab), h('span', { class: 'bd-abil-name', text: ab.name }));
+          const b = h('button', { type: 'button', class: 'bd-abil', title: tr('bd.dragOntoTheMap2', { name: ab.name, key: ab.key }, '{name} ({key}): drag onto the map, or click'), 'aria-label': tr('bd.add', { name: ab.name }, 'Add {name}') }, abilityFace(ab), h('span', { class: 'bd-abil-name', text: ab.name }));
           dragSource(b, { type: 'ability', agentId: it.agentId, slot: ab.key, team: it.team }, () => abilityFace(ab));
           row.append(b);
         }
         kids.push(row);
       }
     } else {
-      const names = { pen: 'Line', arrow: 'Arrow', area: 'Area', text: 'Text', ability: 'Ability' };
-      let label = names[it.type] || 'Item';
+      const names = { pen: tr('bd.line', null, 'Line'), arrow: tr('bd.arrow', null, 'Arrow'), area: tr('bd.area', null, 'Area'), text: tr('bd.text', null, 'Text'), ability: tr('bd.ability', null, 'Ability') };
+      let label = names[it.type] || tr('app.item', null, 'Item');
       if (it.type === 'ability' && a) label = ((a.abilities || []).find((x) => x.key === it.slot) || {}).name || label;
       kids.push(h('div', { class: 'bd-sel-head' }, h('strong', { text: label }), remove));
     }
@@ -501,7 +505,7 @@
   function paintTop() {
     if (!ui) return;
     const map = curMap();
-    ui.mapLabel.textContent = map ? map.name : S.maps.length ? 'Choose a map' : 'Blank map';
+    ui.mapLabel.textContent = map ? map.name : S.maps.length ? tr('bd.chooseAMap', null, 'Choose a map') : tr('bd.blankMap', null, 'Blank map');
     ui.mapBtn.disabled = !S.maps.length;
     for (const b of ui.sideSeg.children) b.setAttribute('aria-pressed', String(b.dataset.side === S.board.side));
     if (document.activeElement !== ui.name) ui.name.value = S.board.name;
@@ -509,7 +513,7 @@
     ui.redo.disabled = !hist.canRedo() || S.playing;
     ui.callouts.setAttribute('aria-pressed', String(S.board.callouts));
     ui.callouts.disabled = !map || !map.callouts.length;
-    ui.status.textContent = S.note || (S.dirty ? (isEmpty() && !S.board.id ? '' : 'Not saved') : S.board.id ? 'Saved' : '');
+    ui.status.textContent = S.note || (S.dirty ? (isEmpty() && !S.board.id ? '' : tr('bd.notSaved', null, 'Not saved')) : S.board.id ? tr('ac.saved', null, 'Saved') : '');
     ui.save.disabled = !S.dirty || (isEmpty() && !S.board.id);
   }
   let noteTimer = 0;
@@ -528,15 +532,15 @@
     if (!ui) return;
     const n = S.board.steps.length;
     const chips = S.board.steps.map((s, i) =>
-      h('button', { type: 'button', class: 'bd-step', 'aria-pressed': String(i === S.step), title: s.note ? `Step ${i + 1}: ${s.note}` : `Step ${i + 1}`, onclick: () => (S.playing ? null : showStep(i, true)) }, String(i + 1))
+      h('button', { type: 'button', class: 'bd-step', 'aria-pressed': String(i === S.step), title: s.note ? tr('bd.step', { v: i + 1, note: s.note }, 'Step {v}: {note}') : tr('bd.step2', { v: i + 1 }, 'Step {v}'), onclick: () => (S.playing ? null : showStep(i, true)) }, String(i + 1))
     );
-    if (n < MAX_STEPS) chips.push(h('button', { type: 'button', class: 'bd-step bd-step-add', title: 'Add a step (agents stay where they are)', 'aria-label': 'Add a step', disabled: S.playing, onclick: addStep }, icon('plus')));
+    if (n < MAX_STEPS) chips.push(h('button', { type: 'button', class: 'bd-step bd-step-add', title: tr('bd.addAStepAgents', null, 'Add a step (agents stay where they are)'), 'aria-label': tr('bd.addAStep', null, 'Add a step'), disabled: S.playing, onclick: addStep }, icon('plus')));
     ui.stepList.replaceChildren(...chips);
     ui.play.disabled = n < 2;
-    ui.play.replaceChildren(icon(S.playing ? 'stop' : 'play'), S.playing ? 'Stop' : 'Play');
-    ui.play.title = n < 2 ? 'Add a step to play your plan in order' : 'Play the steps in order (Space)';
+    ui.play.replaceChildren(icon(S.playing ? 'stop' : 'play'), S.playing ? tr('bd.stop', null, 'Stop') : tr('navg.play', null, 'Play'));
+    ui.play.title = n < 2 ? tr('bd.addAStepTo', null, 'Add a step to play your plan in order') : tr('bd.playTheStepsIn', null, 'Play the steps in order (Space)');
     if (document.activeElement !== ui.stepNote) ui.stepNote.value = S.board.steps[S.step].note;
-    ui.stepNote.placeholder = `Note for step ${S.step + 1} (optional)`;
+    ui.stepNote.placeholder = tr('bd.noteForStepOptional', { v: S.step + 1 }, 'Note for step {v} (optional)');
     ui.stepNote.disabled = S.playing;
     ui.stepDel.hidden = n < 2;
     ui.stepDel.disabled = S.playing;
@@ -577,7 +581,7 @@
       const b = h('button', { type: 'button', class: 'bd-mapopt', 'aria-pressed': String(m.id === S.board.mapId), onclick: () => (closePop(), setMap(m.id)) }, h('span', { text: m.name }), m.sites ? h('span', { class: 'muted', text: m.sites.replace(/\//g, ' ') }) : null);
       list.append(b);
     }
-    openPop('Maps', ui.mapBtn, list);
+    openPop(tr('bd.maps', null, 'Maps'), ui.mapBtn, list);
   }
   function openClear() {
     const one = S.board.steps.length < 2;
@@ -593,18 +597,18 @@
       commit();
     };
     openPop(
-      'Clear',
+      tr('bd.clear', null, 'Clear'),
       ui.clear,
       [
-        h('p', { class: 'bd-pop-q', text: one ? 'Clear everything on the map?' : 'Clear what?' }),
-        h('div', { class: 'bd-pop-row' }, one ? null : h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => wipe(false) }, `Step ${S.step + 1}`), h('button', { type: 'button', class: 'btn bd-danger', onclick: () => wipe(true) }, one ? 'Clear' : 'All steps'), h('button', { type: 'button', class: 'btn btn-quiet', onclick: closePop }, 'Cancel')),
-        h('p', { class: 'note', text: 'Undo brings it back.' }),
+        h('p', { class: 'bd-pop-q', text: one ? tr('bd.clearEverythingOnThe', null, 'Clear everything on the map?') : tr('bd.clearWhat', null, 'Clear what?') }),
+        h('div', { class: 'bd-pop-row' }, one ? null : h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => wipe(false) }, tr('bd.step2', { v: S.step + 1 }, 'Step {v}')), h('button', { type: 'button', class: 'btn bd-danger', onclick: () => wipe(true) }, one ? tr('bd.clear', null, 'Clear') : tr('bd.allSteps', null, 'All steps')), h('button', { type: 'button', class: 'btn btn-quiet', onclick: closePop }, tr('ac.cancel', null, 'Cancel'))),
+        h('p', { class: 'note', text: tr('bd.undoBringsItBack', null, 'Undo brings it back.') }),
       ],
       'bd-pop-right'
     );
   }
 
-  const fileName = () => `${(S.board.name || (curMap() ? curMap().name + ' plan' : 'Strategy board')).replace(/[^\w .-]+/g, ' ').trim() || 'board'}${S.board.steps.length > 1 ? ' step ' + (S.step + 1) : ''}.png`;
+  const fileName = () => `${(S.board.name || (curMap() ? curMap().name + ' plan' : tr('nav.board', null, 'Strategy board'))).replace(/[^\w .-]+/g, ' ').trim() || 'board'}${S.board.steps.length > 1 ? ' step ' + (S.step + 1) : ''}.png`;
   async function picture() {
     layer.select(null);
     const r = await D.toPng(ui.svg, { size: 1600, background: STAGE_BG });
@@ -614,29 +618,29 @@
     closePop();
     try {
       const { blob, missing } = await picture();
-      const without = missing ? ' (without pictures that could not be read)' : '';
+      const without = missing ? tr('bd.withoutPicturesThatCould', null, ' (without pictures that could not be read)') : '';
       if (copy) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-        flash('Picture copied' + without);
+        flash(tr('bd.pictureCopied', null, 'Picture copied') + without);
       } else {
         D.download(blob, fileName());
-        if (missing) flash('Saved' + without);
+        if (missing) flash(tr('ac.saved', null, 'Saved') + without);
       }
     } catch {
-      flash(copy ? 'Could not copy. Use Save as PNG.' : 'The picture could not be made.');
+      flash(copy ? tr('bd.couldNotCopyUse', null, 'Could not copy. Use Save as PNG.') : tr('bd.thePictureCouldNot', null, 'The picture could not be made.'));
     }
   }
   function openShare() {
     openPop(
-      'Picture',
+      tr('bd.picture', null, 'Picture'),
       ui.share,
       h(
         'div',
         { class: 'bd-menu' },
-        h('button', { type: 'button', class: 'bd-menu-item', onclick: () => exportPng(false) }, icon('share'), 'Save as PNG'),
-        h('button', { type: 'button', class: 'bd-menu-item', onclick: () => exportPng(true) }, icon('copy'), 'Copy picture'),
-        h('button', { type: 'button', class: 'bd-menu-item', onclick: exportFile }, icon('share'), 'Save as .scoutboard file'),
-        h('button', { type: 'button', class: 'bd-menu-item', onclick: importFile }, icon('folder'), 'Open a .scoutboard file')
+        h('button', { type: 'button', class: 'bd-menu-item', onclick: () => exportPng(false) }, icon('share'), tr('bd.saveAsPng', null, 'Save as PNG')),
+        h('button', { type: 'button', class: 'bd-menu-item', onclick: () => exportPng(true) }, icon('copy'), tr('bd.copyPicture', null, 'Copy picture')),
+        h('button', { type: 'button', class: 'bd-menu-item', onclick: exportFile }, icon('share'), tr('bd.saveAsScoutboardFile', null, 'Save as .scoutboard file')),
+        h('button', { type: 'button', class: 'bd-menu-item', onclick: importFile }, icon('folder'), tr('bd.openAScoutboardFile', null, 'Open a .scoutboard file'))
       ),
       'bd-pop-right'
     );
@@ -663,7 +667,7 @@
       } catch {
         doc = null;
       }
-      if (!doc || doc.format !== 'scoutboard' || !Array.isArray(doc.steps)) return flash('That file is not an Entry board (.scoutboard).');
+      if (!doc || doc.format !== 'scoutboard' || !Array.isArray(doc.steps)) return flash(tr('bd.thatFileIsNot', null, 'That file is not an Entry board (.scoutboard).'));
       stopPlay();
       closeTimeline();
       const b = tidyBoard(Object.assign({}, doc, { id: null }));
@@ -678,7 +682,7 @@
       S.dirty = true;
       saveDraft();
       paintTop();
-      flash('Board opened. Press Save to keep it.');
+      flash(tr('bd.boardOpenedPressSave', null, 'Board opened. Press Save to keep it.'));
     });
     document.body.append(input);
     input.click();
@@ -730,10 +734,10 @@
     const tl = timeline;
     if (!ui.tl) {
       const btn = h('button', { type: 'button', class: 'btn btn-quiet bd-tl-play' });
-      const range = h('input', { type: 'range', class: 'bd-tl-range', min: '0', max: String(tl.duration), step: '50', 'aria-label': 'Round time' });
+      const range = h('input', { type: 'range', class: 'bd-tl-range', min: '0', max: String(tl.duration), step: '50', 'aria-label': tr('bd.roundTime', null, 'Round time') });
       const time = h('span', { class: 'bd-tl-time muted' });
-      const use = h('button', { type: 'button', class: 'btn btn-quiet', title: 'Put the agents where they are at this moment into the step, then close the round', onclick: () => closeTimeline(true) }, 'Use this moment');
-      const close = h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => closeTimeline(false) }, 'Close round');
+      const use = h('button', { type: 'button', class: 'btn btn-quiet', title: tr('bd.putTheAgentsWhere', null, 'Put the agents where they are at this moment into the step, then close the round'), onclick: () => closeTimeline(true) }, tr('bd.useThisMoment', null, 'Use this moment'));
+      const close = h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => closeTimeline(false) }, tr('bd.closeRound', null, 'Close round'));
       btn.addEventListener('click', () => (timeline && timeline.playing ? pauseTimeline() : playTimeline()));
       range.addEventListener('input', () => {
         if (!timeline) return;
@@ -741,14 +745,14 @@
         timeline.t = Number(range.value);
         showTimeline();
       });
-      ui.tl = h('div', { class: 'bd-tl' }, h('span', { class: 'seg-label', text: 'Round' }), btn, range, time, use, close);
+      ui.tl = h('div', { class: 'bd-tl' }, h('span', { class: 'seg-label', text: tr('bd.round', null, 'Round') }), btn, range, time, use, close);
       ui.tlBtn = btn;
       ui.tlRange = range;
       ui.tlTime = time;
       ui.root.insertBefore(ui.tl, ui.root.lastChild);
     }
     ui.tl.hidden = false;
-    ui.tlBtn.textContent = tl.playing ? 'Pause' : tl.t >= tl.duration ? 'Replay' : 'Play';
+    ui.tlBtn.textContent = tl.playing ? tr('bd.pause', null, 'Pause') : tl.t >= tl.duration ? tr('bd.replay', null, 'Replay') : tr('navg.play', null, 'Play');
     ui.tlRange.max = String(tl.duration);
     ui.tlRange.value = String(Math.round(tl.t));
     ui.tlTime.textContent = `${mmss(tl.t)} / ${mmss(tl.duration)}`;
@@ -800,18 +804,18 @@
   }
 
   // ----- saved boards -----
-  const defaultName = () => (curMap() ? `${curMap().name} ${S.board.side === 'defence' ? 'defence' : 'attack'}` : 'Untitled board');
+  const defaultName = () => (curMap() ? `${curMap().name} ${S.board.side === 'defence' ? 'defence' : 'attack'}` : tr('bd.untitledBoard', null, 'Untitled board'));
   async function save() {
-    if (!api.boardSave) return flash('Saving is not available.');
+    if (!api.boardSave) return flash(tr('bd.savingIsNotAvailable', null, 'Saving is not available.'));
     const map = curMap();
     if (!S.board.name) S.board.name = defaultName();
     const r = await api.boardSave(Object.assign({}, S.board, { id: S.board.id || undefined, mapName: map ? map.name : null })).catch(() => null);
-    if (!r || !r.ok) return flash((r && r.message) || 'The board could not be saved.');
+    if (!r || !r.ok) return flash(kn(r && r.message) || tr('bd.theBoardCouldNot', null, 'The board could not be saved.'));
     S.board.id = r.id;
     S.dirty = false;
     S.saved = null;
     saveDraft();
-    flash('Saved');
+    flash(tr('ac.saved', null, 'Saved'));
   }
   function newBoard() {
     closePop();
@@ -826,7 +830,7 @@
   }
   async function openSaved(id) {
     const r = await api.boardGet(id).catch(() => null);
-    if (!r || !r.ok || !r.board) return flash((r && r.message) || 'That board could not be opened.');
+    if (!r || !r.ok || !r.board) return flash(kn(r && r.message) || tr('bd.thatBoardCouldNot', null, 'That board could not be opened.'));
     closePop();
     stopPlay();
     closeTimeline(false);
@@ -841,34 +845,34 @@
   }
   const fmtDate = (ms) => {
     try {
-      return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      return new Date(ms).toLocaleDateString(loc(), { month: 'short', day: 'numeric' });
     } catch {
       return '';
     }
   };
   async function openBoards() {
-    const body = h('div', { class: 'bd-saved' }, h('p', { class: 'note', text: 'Loading…' }));
-    const el = openPop('Saved boards', ui.boards, [h('div', { class: 'bd-saved-head' }, h('strong', { text: 'Saved boards' }), h('button', { type: 'button', class: 'btn btn-quiet bd-small', onclick: newBoard }, icon('plus'), 'New board')), body], 'bd-pop-right bd-pop-wide');
+    const body = h('div', { class: 'bd-saved' }, h('p', { class: 'note', text: tr('lg.loading', null, 'Loading…') }));
+    const el = openPop(tr('bd.savedBoards', null, 'Saved boards'), ui.boards, [h('div', { class: 'bd-saved-head' }, h('strong', { text: tr('bd.savedBoards', null, 'Saved boards') }), h('button', { type: 'button', class: 'btn btn-quiet bd-small', onclick: newBoard }, icon('plus'), tr('bd.newBoard', null, 'New board'))), body], 'bd-pop-right bd-pop-wide');
     if (!el) return;
     const fill = async () => {
       const r = api.boardsList ? await api.boardsList().catch(() => null) : null;
       if (!S.pop || S.pop.el !== el) return;
-      if (!r || !r.ok) return body.replaceChildren(h('p', { class: 'note', text: (r && r.message) || 'Saved boards could not be read.' }));
-      if (!r.items.length) return body.replaceChildren(h('p', { class: 'note', text: 'Nothing saved yet. Press Save to keep the board you are working on.' }));
+      if (!r || !r.ok) return body.replaceChildren(h('p', { class: 'note', text: kn(r && r.message) || tr('bd.savedBoardsCouldNot', null, 'Saved boards could not be read.') }));
+      if (!r.items.length) return body.replaceChildren(h('p', { class: 'note', text: tr('bd.nothingSavedYetPress', null, 'Nothing saved yet. Press Save to keep the board you are working on.') }));
       body.replaceChildren(...r.items.map(row));
     };
     const act = async (p) => {
       const r = await p.catch(() => null);
-      if (!r || !r.ok) flash((r && r.message) || 'That did not work.');
+      if (!r || !r.ok) flash(kn(r && r.message) || tr('bd.thatDidNotWork', null, 'That did not work.'));
       await fill();
       return r;
     };
     const row = (b) => {
-      const meta = [b.mapName, sideName(b.side), b.steps > 1 ? `${b.steps} steps` : null, fmtDate(b.updatedAt)].filter(Boolean).join(' · ');
-      const main = h('button', { type: 'button', class: 'bd-saved-open', title: 'Open this board', onclick: () => openSaved(b.id) }, h('span', { class: 'bd-saved-name', text: b.name }), h('span', { class: 'muted', text: meta }));
+      const meta = [b.mapName, sideName(b.side), b.steps > 1 ? tr('bd.steps', { steps: b.steps }, '{steps} steps') : null, fmtDate(b.updatedAt)].filter(Boolean).join(' · ');
+      const main = h('button', { type: 'button', class: 'bd-saved-open', title: tr('bd.openThisBoard', null, 'Open this board'), onclick: () => openSaved(b.id) }, h('span', { class: 'bd-saved-name', text: b.name }), h('span', { class: 'muted', text: meta }));
       const line = h('div', { class: 'bd-saved-row' + (b.id === S.board.id ? ' on' : '') }, main);
       const rename = () => {
-        const input = h('input', { type: 'text', class: 'bd-input', maxlength: '80', value: b.name, 'aria-label': 'Board name' });
+        const input = h('input', { type: 'text', class: 'bd-input', maxlength: '80', value: b.name, 'aria-label': tr('bd.boardName', null, 'Board name') });
         let done = false;
         const finish = async (ok) => {
           if (done) return;
@@ -893,7 +897,7 @@
         input.focus();
         input.select();
       };
-      const del = iconBtn('trash', 'Delete', () => {
+      const del = iconBtn('trash', tr('bd.delete', null, 'Delete'), () => {
         if (del.dataset.sure) {
           if (b.id === S.board.id) {
             S.board.id = null;
@@ -905,10 +909,10 @@
         }
         del.dataset.sure = '1';
         del.classList.add('bd-sure');
-        del.replaceChildren('Delete?');
-        del.title = 'Click again to delete';
+        del.replaceChildren(tr('bd.delete2', null, 'Delete?'));
+        del.title = tr('bd.clickAgainToDelete', null, 'Click again to delete');
       });
-      line.append(iconBtn('pencil', 'Rename', rename), iconBtn('copy', 'Duplicate', () => act(api.boardDuplicate(b.id))), del);
+      line.append(iconBtn('pencil', tr('bd.rename', null, 'Rename'), rename), iconBtn('copy', tr('bd.duplicate', null, 'Duplicate'), () => act(api.boardDuplicate(b.id))), del);
       return line;
     };
     fill();
@@ -918,11 +922,11 @@
   // building the page
   // ---------------------------------------------------------------------------
   function build() {
-    const sideSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Side' });
-    for (const s of ['attack', 'defence']) sideSeg.append(h('button', { type: 'button', class: 'seg-btn', 'data-side': s, title: `See the map from the ${s === 'attack' ? 'attackers’' : 'defenders’'} side`, onclick: () => setSide(s) }, sideName(s)));
-    const mapLabel = h('span', { text: 'Map' });
+    const sideSeg = h('div', { class: 'seg', role: 'group', 'aria-label': tr('bd.side', null, 'Side') });
+    for (const s of ['attack', 'defence']) sideSeg.append(h('button', { type: 'button', class: 'seg-btn', 'data-side': s, title: s === 'attack' ? tr('bd.seeFromAttack', null, 'See the map from the attackers’ side') : tr('bd.seeFromDefence', null, 'See the map from the defenders’ side'), onclick: () => setSide(s) }, sideName(s)));
+    const mapLabel = h('span', { text: tr('bd.map', null, 'Map') });
     const mapBtn = h('button', { type: 'button', class: 'btn btn-quiet bd-mapbtn', 'aria-haspopup': 'dialog', onclick: openMaps }, mapLabel, icon('chevron'));
-    const name = h('input', { type: 'text', class: 'bd-name', maxlength: '80', placeholder: 'Untitled board', 'aria-label': 'Board name', spellcheck: 'false' });
+    const name = h('input', { type: 'text', class: 'bd-name', maxlength: '80', placeholder: tr('bd.untitledBoard', null, 'Untitled board'), 'aria-label': tr('bd.boardName', null, 'Board name'), spellcheck: 'false' });
     name.addEventListener('input', () => {
       S.board.name = name.value.replace(/\s+/g, ' ').slice(0, 80);
       S.dirty = true;
@@ -934,17 +938,17 @@
       commit();
     });
     const status = h('span', { class: 'bd-status muted', role: 'status' });
-    const undo = iconBtn('undo', 'Undo (Ctrl+Z)', () => restore(hist.undo()));
-    const redo = iconBtn('redo', 'Redo (Ctrl+Y)', () => restore(hist.redo()));
-    const callouts = iconBtn('labels', 'Callout names', () => {
+    const undo = iconBtn('undo', tr('bd.undoCtrlZ', null, 'Undo (Ctrl+Z)'), () => restore(hist.undo()));
+    const redo = iconBtn('redo', tr('bd.redoCtrlY', null, 'Redo (Ctrl+Y)'), () => restore(hist.redo()));
+    const callouts = iconBtn('labels', tr('bd.calloutNames', null, 'Callout names'), () => {
       S.board.callouts = !S.board.callouts;
       paintMap();
       commit();
     });
-    const clear = iconBtn('trash', 'Clear…', openClear);
-    const boards = h('button', { type: 'button', class: 'btn btn-quiet', 'aria-haspopup': 'dialog', onclick: openBoards }, icon('folder'), 'Boards');
-    const share = h('button', { type: 'button', class: 'btn btn-quiet', 'aria-haspopup': 'dialog', title: 'Save or copy a picture of the map', onclick: openShare }, icon('share'), 'Export');
-    const saveBtn = h('button', { type: 'button', class: 'btn', onclick: save }, 'Save');
+    const clear = iconBtn('trash', tr('bd.clear2', null, 'Clear…'), openClear);
+    const boards = h('button', { type: 'button', class: 'btn btn-quiet', 'aria-haspopup': 'dialog', onclick: openBoards }, icon('folder'), tr('bd.boards', null, 'Boards'));
+    const share = h('button', { type: 'button', class: 'btn btn-quiet', 'aria-haspopup': 'dialog', title: tr('bd.saveOrCopyA', null, 'Save or copy a picture of the map'), onclick: openShare }, icon('share'), tr('bd.export', null, 'Export'));
+    const saveBtn = h('button', { type: 'button', class: 'btn', onclick: save }, tr('ac.save', null, 'Save'));
     const anchor = (...kids) => h('span', { class: 'bd-anchor' }, kids);
     const top = h('div', { class: 'bd-top' }, anchor(mapBtn), sideSeg, name, status, h('span', { class: 'bd-tools-r' }, undo, redo, callouts, anchor(clear)), anchor(boards), anchor(share), saveBtn);
 
@@ -952,7 +956,7 @@
     const svg = D.svgRoot('sd-svg bd-svg');
     const bg = D.el('g', { class: 'bd-bg' });
     svg.append(bg);
-    const hint = h('div', { class: 'bd-hint' }, 'Drag agents onto the map, or pick a tool and draw.');
+    const hint = h('div', { class: 'bd-hint' }, tr('bd.dragAgentsOntoThe', null, 'Drag agents onto the map, or pick a tool and draw.'));
     const caption = h('div', { class: 'bd-caption', hidden: true });
     const stage = h('div', { class: 'bd-stage' }, svg, hint, caption);
     layer = D.layer(svg, {
@@ -981,23 +985,23 @@
     for (const b of bar.querySelectorAll('[data-tool]')) b.title = `${b.title} (${keys[b.dataset.tool]})`;
 
     // agents
-    const search = h('input', { type: 'search', class: 'bd-input', placeholder: 'Find an agent', 'aria-label': 'Find an agent', spellcheck: 'false' });
+    const search = h('input', { type: 'search', class: 'bd-input', placeholder: tr('bd.findAnAgent', null, 'Find an agent'), 'aria-label': tr('bd.findAnAgent', null, 'Find an agent'), spellcheck: 'false' });
     search.addEventListener('input', () => {
       S.q = search.value;
       paintStrip();
     });
-    const roles = h('div', { class: 'bd-roles', role: 'group', 'aria-label': 'Role' });
-    for (const r of ROLES) roles.append(h('button', { type: 'button', class: 'chip', 'data-role': r, onclick: () => ((S.role = r), paintStrip()) }, r));
-    const teamSeg = h('div', { class: 'seg bd-seg', role: 'group', 'aria-label': 'Add agents as' });
-    for (const [t, label] of [['ally', 'Your team'], ['enemy', 'Enemy']]) teamSeg.append(h('button', { type: 'button', class: 'seg-btn bd-team-' + t, 'data-team': t, title: t === 'ally' ? 'New agents get a blue ring' : 'New agents get a red ring', onclick: () => ((S.team = t), paintStrip()) }, label));
+    const roles = h('div', { class: 'bd-roles', role: 'group', 'aria-label': tr('bd.role', null, 'Role') });
+    for (const r of ROLES) roles.append(h('button', { type: 'button', class: 'chip', 'data-role': r, onclick: () => ((S.role = r), paintStrip()) }, roleName(r)));
+    const teamSeg = h('div', { class: 'seg bd-seg', role: 'group', 'aria-label': tr('bd.addAgentsAs', null, 'Add agents as') });
+    for (const [t, label] of [['ally', tr('page.yourTeam', null, 'Your team')], ['enemy', tr('bd.enemy', null, 'Enemy')]]) teamSeg.append(h('button', { type: 'button', class: 'seg-btn bd-team-' + t, 'data-team': t, title: t === 'ally' ? tr('bd.newAgentsGetA', null, 'New agents get a blue ring') : tr('bd.newAgentsGetA2', null, 'New agents get a red ring'), onclick: () => ((S.team = t), paintStrip()) }, label));
     const grid = h('div', { class: 'bd-grid' });
     const sel = h('div', { class: 'bd-sel', hidden: true });
-    const side = h('aside', { class: 'bd-side', 'aria-label': 'Agents' }, sel, teamSeg, search, roles, grid);
+    const side = h('aside', { class: 'bd-side', 'aria-label': tr('bd.agents', null, 'Agents') }, sel, teamSeg, search, roles, grid);
 
     // steps
-    const stepList = h('div', { class: 'bd-steplist', role: 'group', 'aria-label': 'Steps' });
+    const stepList = h('div', { class: 'bd-steplist', role: 'group', 'aria-label': tr('bd.steps2', null, 'Steps') });
     const playBtn = h('button', { type: 'button', class: 'btn btn-quiet bd-play', onclick: play });
-    const stepNote = h('input', { type: 'text', class: 'bd-input bd-stepnote', maxlength: '80', 'aria-label': 'Note for this step', spellcheck: 'false' });
+    const stepNote = h('input', { type: 'text', class: 'bd-input bd-stepnote', maxlength: '80', 'aria-label': tr('bd.noteForThisStep', null, 'Note for this step'), spellcheck: 'false' });
     stepNote.addEventListener('input', () => {
       S.board.steps[S.step].note = stepNote.value.slice(0, 80);
       S.dirty = true;
@@ -1006,9 +1010,9 @@
       paintTop();
     });
     stepNote.addEventListener('change', () => commit());
-    const trailsBtn = h('button', { type: 'button', class: 'chip bd-trailsbtn', title: 'Show where each agent came from in the step before', onclick: () => ((S.board.trails = !S.board.trails), paintTrails(), commit()) }, 'Trails');
-    const stepDel = iconBtn('close', 'Delete this step', removeStep);
-    const steps = h('div', { class: 'bd-steps' }, h('span', { class: 'seg-label', text: 'Steps' }), stepList, playBtn, stepNote, trailsBtn, stepDel);
+    const trailsBtn = h('button', { type: 'button', class: 'chip bd-trailsbtn', title: tr('bd.showWhereEachAgent', null, 'Show where each agent came from in the step before'), onclick: () => ((S.board.trails = !S.board.trails), paintTrails(), commit()) }, tr('bd.trails', null, 'Trails'));
+    const stepDel = iconBtn('close', tr('bd.deleteThisStep', null, 'Delete this step'), removeStep);
+    const steps = h('div', { class: 'bd-steps' }, h('span', { class: 'seg-label', text: tr('bd.steps2', null, 'Steps') }), stepList, playBtn, stepNote, trailsBtn, stepDel);
 
     const root = h('div', { class: 'bd' }, top, h('div', { class: 'bd-body' }, h('div', { class: 'bd-toolcol' }, bar), h('div', { class: 'bd-mapcell' }, stage), side), steps);
     ui = { root, top, mapBtn, mapLabel, sideSeg, name, status, undo, redo, callouts, clear, boards, share, save: saveBtn, svg, bg, stage, hint, caption, bar, grid, roles, teamSeg, sel, stepList, play: playBtn, stepNote, trailsBtn, stepDel, trails: null };
@@ -1092,7 +1096,7 @@
   // ---------------------------------------------------------------------------
   let started = false;
   function view() {
-    if (!D) return h('div', { class: 'empty' }, h('h2', { text: 'The strategy board is not available' }), h('p', { text: 'The drawing tools did not load. Restart Entry to try again.' }));
+    if (!D) return h('div', { class: 'empty' }, h('h2', { text: tr('app.theStrategyBoardIs', null, 'The strategy board is not available') }), h('p', { text: tr('bd.theDrawingToolsDid', null, 'The drawing tools did not load. Restart Entry to try again.') }));
     if (!started) {
       started = true;
       if (!pending) loadDraft();
@@ -1143,5 +1147,13 @@
     return true;
   }
 
+  // A new language: the page is built again (the board itself is kept; app.js draws it a tick later).
+  window.addEventListener('scout:lang', () => {
+    if (!ui) return;
+    if (S.pop) closePop();
+    if (layer && typeof layer.destroy === 'function') layer.destroy();
+    layer = null;
+    ui = null;
+  });
   window.ScoutBoard = { view, openFrom };
 })();

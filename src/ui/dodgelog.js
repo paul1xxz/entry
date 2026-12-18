@@ -1,5 +1,9 @@
 (() => {
   'use strict';
+  const trParts = (k, els, fb) => { const s = tr(k, null, fb); const out = []; let last = 0; s.replace(/\{(\w+)\}/g, (m, name, at) => { out.push(s.slice(last, at), els[name] != null ? els[name] : m); last = at + m.length; return m; }); out.push(s.slice(last)); return out.filter((x) => x !== ''); };
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
+  const loc = () => (typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.locale ? window.ScoutI18n.locale() : undefined);
+  const kn = (s) => (s && typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.known ? window.ScoutI18n.known(s) : s);
   // The "Dodge log" page: your queue restrictions (the short wait after a dodge, for
   // any queue and for Competitive), and every time agent select ended
   // without a match starting (you pressed Dodge, closed the game, or someone else
@@ -13,7 +17,7 @@
   const api = window.scoutboard || {};
   const UI = () => window.ScoutUI;
 
-  const NOT_LOADED = 'The dodge log didn’t load. Restart Entry to try again.';
+  const NOT_LOADED = () => (tr('dl.theDodgeLogDidnt', null, 'The dodge log didn’t load. Restart Entry to try again.'));
 
   const S = {
     data: null, // { items, delays: { all: endsAt|null, competitive: endsAt|null }, checkedAt }
@@ -47,8 +51,8 @@
   // wait after a dodge before the Play button lets you queue again. Every other kind
   // of penalty (RR, Premier, bans, warnings) is left off this page.
   const QUEUES = [
-    { key: 'all', label: 'Any queue', hint: 'Unrated, Swiftplay, Spike Rush and every other queue' },
-    { key: 'competitive', label: 'Competitive', hint: 'Ranked games only' },
+    { key: 'all', get label() { return tr('dl.anyQueue', null, 'Any queue'); }, get hint() { return tr('dl.unratedSwiftplaySpikeRush', null, 'Unrated, Swiftplay, Spike Rush and every other queue'); } },
+    { key: 'competitive', get label() { return tr('app.competitive', null, 'Competitive'); }, get hint() { return tr('dl.rankedGamesOnly', null, 'Ranked games only'); } },
   ];
   /** { queue: 'all'|'competitive', endsAt } from the new queueDelays list. */
   function cleanDelay(x) {
@@ -105,12 +109,12 @@
   }
 
   function failText(r) {
-    if (r && r.code === 'MISSING') return NOT_LOADED;
+    if (r && r.code === 'MISSING') return NOT_LOADED();
     if (r && typeof r.message === 'string' && r.message.trim()) {
-      const m = r.message.trim();
+      const m = kn(r.message.trim());
       return /[.!?]$/.test(m) ? m : m + '.';
     }
-    return 'Couldn’t read the dodge log. Try again.';
+    return tr('dl.couldntReadTheDodge', null, 'Couldn’t read the dodge log. Try again.');
   }
 
   async function call(name) {
@@ -192,10 +196,10 @@
     S.busy = false;
     if (r.ok) {
       if (S.data) S.data.items = [];
-      say('ok', 'The dodge log is empty now.');
+      say('ok', tr('dl.theDodgeLogIs', null, 'The dodge log is empty now.'));
       await load();
     } else {
-      say('bad', r.code === 'MISSING' || (typeof r.message === 'string' && r.message.trim()) ? failText(r) : 'Couldn’t clear the dodge log. Try again.');
+      say('bad', r.code === 'MISSING' || (typeof r.message === 'string' && r.message.trim()) ? failText(r) : tr('dl.couldntClearTheDodge', null, 'Couldn’t clear the dodge log. Try again.'));
       refresh();
     }
   }
@@ -208,7 +212,7 @@
   function penaltyBlock() {
     const { h, ago, countdown } = UI();
     const d = S.data;
-    const checked = d.checkedAt ? h('span', { class: 'muted dl-checked', title: new Date(d.checkedAt).toLocaleString(), text: Date.now() - d.checkedAt < 60 * 1000 ? 'Checked just now' : `Checked ${ago(d.checkedAt)}` }) : null;
+    const checked = d.checkedAt ? h('span', { class: 'muted dl-checked', title: new Date(d.checkedAt).toLocaleString(loc()), text: Date.now() - d.checkedAt < 60 * 1000 ? tr('dl.checkedJustNow', null, 'Checked just now') : tr('dl.checked', { checkedAt: ago(d.checkedAt) }, 'Checked {checkedAt}') }) : null;
     const snap = currentSnap();
     const online = !!(snap && snap.status === 'connected');
     const now = Date.now();
@@ -221,8 +225,8 @@
       return h(
         'div',
         { class: 'dl-pen dl-pen-unknown' },
-        h('div', { class: 'dl-pen-top' }, h('span', { class: 'dl-pen-dot', 'aria-hidden': 'true' }), h('strong', { text: 'Queue restrictions can’t be checked right now' })),
-        h('span', { class: 'muted', text: 'Open the Riot Client and sign in, then press Check again.' })
+        h('div', { class: 'dl-pen-top' }, h('span', { class: 'dl-pen-dot', 'aria-hidden': 'true' }), h('strong', { text: tr('dl.queueRestrictionsCantBe', null, 'Queue restrictions can’t be checked right now') })),
+        h('span', { class: 'muted', text: tr('dl.openTheRiotClient', null, 'Open the Riot Client and sign in, then press Check again.') })
       );
     }
     const line = (q, endsAt) => {
@@ -233,23 +237,23 @@
         h('span', { class: 'dl-pen-dot', 'aria-hidden': 'true' }),
         h('span', { class: 'dl-q-name', title: q.hint, text: q.label }),
         on
-          ? h('span', { class: 'dl-q-state' }, 'Restricted · ', h('span', { class: 'countdown dl-q-left', 'data-ends': String(endsAt), text: countdown(endsAt - Date.now()) }), ' left')
-          : h('span', { class: 'dl-q-state', text: 'You can queue' })
+          ? h('span', { class: 'dl-q-state' }, ...(window.ScoutI18n ? trParts('dl.restrictedLeft', { time: h('span', { class: 'countdown dl-q-left', 'data-ends': String(endsAt), text: countdown(endsAt - Date.now()) }) }, 'Restricted · {time} left') : []))
+          : h('span', { class: 'dl-q-state', text: tr('dl.youCanQueue', null, 'You can queue') })
       );
     };
     return h(
       'div',
       { class: 'dl-pen ' + (anyOn ? 'dl-pen-on' : 'dl-pen-none'), role: 'status' },
-      h('div', { class: 'dl-pen-top' }, h('strong', { text: anyOn ? 'Queue restriction running' : 'No queue restriction' }), checked),
-      h('ul', { class: 'dl-pen-list', 'aria-label': 'Queue restrictions' }, line(QUEUES[0], all), line(QUEUES[1], comp)),
-      h('p', { class: 'muted dl-pen-note', text: 'The short wait (usually a few minutes) you get after a dodge, the same one the Play button shows.' }),
+      h('div', { class: 'dl-pen-top' }, h('strong', { text: anyOn ? tr('dl.queueRestrictionRunning', null, 'Queue restriction running') : tr('dl.noQueueRestriction', null, 'No queue restriction') }), checked),
+      h('ul', { class: 'dl-pen-list', 'aria-label': tr('dl.queueRestrictions', null, 'Queue restrictions') }, line(QUEUES[0], all), line(QUEUES[1], comp)),
+      h('p', { class: 'muted dl-pen-note', text: tr('dl.theShortWaitUsually', null, 'The short wait (usually a few minutes) you get after a dodge, the same one the Play button shows.') }),
       d.projection
         ? h(
             'p',
-            { class: 'dl-proj', title: [d.projection.source ? `From ${d.projection.source}` : null, d.projection.asOf ? `as of ${UI().fmtDate(d.projection.asOf)}` : null].filter(Boolean).join(', ') || null },
-            h('span', { class: 'dl-proj-label', text: 'Next dodge' }),
+            { class: 'dl-proj', title: [d.projection.source ? tr('dl.from', { source: d.projection.source }, 'From {source}') : null, d.projection.asOf ? tr('dl.asOf', { asOf: UI().fmtDate(d.projection.asOf) }, 'as of {asOf}') : null].filter(Boolean).join(', ') || null },
+            h('span', { class: 'dl-proj-label', text: tr('dl.nextDodge', null, 'Next dodge') }),
             h('span', { class: 'dl-proj-text', text: d.projection.text }),
-            h('span', { class: 'muted dl-proj-note', text: 'An estimate: Riot doesn’t publish the exact steps.' })
+            h('span', { class: 'muted dl-proj-note', text: tr('dl.anEstimateRiotDoesnt', null, 'An estimate: Riot doesn’t publish the exact steps.') })
           )
         : null
     );
@@ -262,45 +266,45 @@
     const tile = (label, value, cls, title) => h('div', { class: 'stat', title }, h('span', { class: 'stat-label', text: label }), h('span', { class: 'stat-value' + (cls ? ' ' + cls : ''), text: value }));
     const n = last ? last.games : 10;
     const count = (v) => (v == null ? '–' : String(v));
-    const unknown = last ? null : 'Counted from your match history, which couldn’t be read right now';
+    const unknown = last ? null : tr('dl.countedFromYourMatch', null, 'Counted from your match history, which couldn’t be read right now');
     return h(
       'div',
       { class: 'stats dl-stats' },
-      tile(`Dodges in your last ${n} games`, count(last && last.dodges), levelCls(last && last.dodges), unknown || `Agent selects that ended without a match since the oldest of your last ${n} games. Yellow at 2, red at 3.`),
-      tile(`Remakes in your last ${n} games`, count(last && last.remakes), levelCls(last && last.remakes), unknown || `How many of your last ${n} games ended by a remake vote (read from your match history). Yellow at 2, red at 3.`),
+      tile(tr('dl.dodgesInYourLast', { n: n }, 'Dodges in your last {n} games'), count(last && last.dodges), levelCls(last && last.dodges), unknown || tr('dl.agentSelectsThatEnded', { n: n }, 'Agent selects that ended without a match since the oldest of your last {n} games. Yellow at 2, red at 3.')),
+      tile(tr('dl.remakesInYourLast', { n: n }, 'Remakes in your last {n} games'), count(last && last.remakes), levelCls(last && last.remakes), unknown || tr('dl.howManyOfYour', { n: n }, 'How many of your last {n} games ended by a remake vote (read from your match history). Yellow at 2, red at 3.')),
       tile(
-        'Last dodge RR loss',
-        loss ? `−${-loss.rr} RR` + (loss.gamesAgo != null ? `, ${loss.gamesAgo} game${loss.gamesAgo === 1 ? '' : 's'} ago` : '') : 'None',
+        tr('dl.lastDodgeRrLoss', null, 'Last dodge RR loss'),
+        loss ? tr('dl.rr', { v: -loss.rr }, '−{v} RR') + (loss.gamesAgo != null ? (loss.gamesAgo === 1 ? tr('dl.oneGameAgo', null, ', 1 game ago') : tr('dl.gamesAgo', { n: loss.gamesAgo }, ', {n} games ago')) : '') : tr('dl.none', null, 'None'),
         loss ? 'down' : null,
-        'The newest dodge in this log that cost you RR, and how many games you have played since'
+        tr('dl.theNewestDodgeIn', null, 'The newest dodge in this log that cost you RR, and how many games you have played since')
       )
     );
   }
 
   function whoText(v) {
-    if (v === true) return ['Probably you', 'dl-who-you'];
-    if (v === false) return ['Someone else', 'dl-who-other'];
-    return ['Not sure', 'dl-who-unsure'];
+    if (v === true) return [tr('dl.probablyYou', null, 'Probably you'), 'dl-who-you'];
+    if (v === false) return [tr('dl.someoneElse', null, 'Someone else'), 'dl-who-other'];
+    return [tr('dl.notSure', null, 'Not sure'), 'dl-who-unsure'];
   }
 
   function itemRow(x) {
     const { h, fmtDate } = UI();
     const d = new Date(x.at);
-    const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const time = d.toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' });
     const sameDay = new Date().toDateString() === d.toDateString();
     const remake = x.how === 'remake';
-    const [who, whoCls] = remake ? ['Remake vote', 'dl-who-other'] : whoText(x.likelyYou);
+    const [who, whoCls] = remake ? [tr('dl.remakeVote', null, 'Remake vote'), 'dl-who-other'] : whoText(x.likelyYou);
     const rr = x.rrChange;
     return h(
       'div',
       { class: 'dl-row' + (remake ? ' dl-row-remake' : ''), role: 'row' },
-      h('div', { class: 'dl-cell', role: 'cell', title: d.toLocaleString() }, h('span', { class: 'dl-time', text: sameDay ? `Today, ${time}` : `${fmtDate(x.at)}, ${time}` })),
-      h('div', { class: 'dl-cell', role: 'cell' }, h('span', { class: 'dl-map', text: x.map || 'Unknown map' }), x.mode ? h('span', { class: 'muted dl-mode', text: x.mode }) : null),
-      h('div', { class: 'dl-cell', role: 'cell' }, remake ? h('span', { class: 'badge dl-remake', title: 'The match ended early by a remake vote', text: 'Remake' }) : x.how === 'button' ? 'Dodge button' : 'Agent select ended'),
+      h('div', { class: 'dl-cell', role: 'cell', title: d.toLocaleString(loc()) }, h('span', { class: 'dl-time', text: sameDay ? tr('dl.today', { time: time }, 'Today, {time}') : `${fmtDate(x.at)}, ${time}` })),
+      h('div', { class: 'dl-cell', role: 'cell' }, h('span', { class: 'dl-map', text: x.map || tr('page.unknownMap', null, 'Unknown map') }), x.mode ? h('span', { class: 'muted dl-mode', text: kn(x.mode) }) : null),
+      h('div', { class: 'dl-cell', role: 'cell' }, remake ? h('span', { class: 'badge dl-remake', title: tr('dl.theMatchEndedEarly', null, 'The match ended early by a remake vote'), text: tr('dl.remake', null, 'Remake') }) : x.how === 'button' ? tr('dl.dodgeButton', null, 'Dodge button') : tr('dl.agentSelectEnded', null, 'Agent select ended')),
       h(
         'div',
         { class: 'dl-cell dl-num', role: 'cell' },
-        rr == null ? h('span', { class: 'muted', title: remake ? 'A remake doesn’t change your rating' : 'Your rating wasn’t read again afterwards', text: '–' }) : h('span', { class: 'delta ' + (rr < 0 ? 'down' : rr > 0 ? 'up' : 'dl-flat'), text: rr > 0 ? `+${rr}` : rr < 0 ? `−${-rr}` : '0' })
+        rr == null ? h('span', { class: 'muted', title: remake ? tr('dl.aRemakeDoesntChange', null, 'A remake doesn’t change your rating') : tr('dl.yourRatingWasntRead', null, 'Your rating wasn’t read again afterwards'), text: '–' }) : h('span', { class: 'delta ' + (rr < 0 ? 'down' : rr > 0 ? 'up' : 'dl-flat'), text: rr > 0 ? `+${rr}` : rr < 0 ? `−${-rr}` : '0' })
       ),
       h('div', { class: 'dl-cell', role: 'cell' }, h('span', { class: 'dl-who ' + whoCls, text: who }))
     );
@@ -308,7 +312,7 @@
 
   function clearButton() {
     const { h } = UI();
-    const label = 'Clear log';
+    const label = tr('dl.clearLog', null, 'Clear log');
     const btn = h('button', { class: 'btn btn-quiet dl-clear', type: 'button', 'data-fk': 'clear', disabled: S.busy || !S.data || !S.data.items.length, text: label });
     const disarm = () => {
       if (!btn.classList.contains('dl-armed')) return;
@@ -319,7 +323,7 @@
       if (btn.classList.contains('dl-armed')) clearLog();
       else {
         btn.classList.add('dl-armed');
-        btn.textContent = 'Click again to clear';
+        btn.textContent = tr('dl.clickAgainToClear', null, 'Click again to clear');
       }
     });
     btn.addEventListener('blur', disarm);
@@ -337,12 +341,12 @@
           h(
             'div',
             { class: 'dl-state dl-state-error', role: 'alert' },
-            h('strong', { text: 'Couldn’t load the dodge log' }),
+            h('strong', { text: tr('dl.couldntLoadTheDodge', null, 'Couldn’t load the dodge log') }),
             h('p', { text: S.error }),
             h('button', {
               class: 'btn btn-quiet',
               type: 'button',
-              text: 'Try again',
+              text: tr('ac.tryAgain', null, 'Try again'),
               onclick: () => {
                 S.error = null;
                 load();
@@ -352,28 +356,28 @@
           ),
         ];
       }
-      return [h('div', { class: 'dl-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: 'Loading the dodge log…' }))];
+      return [h('div', { class: 'dl-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: tr('dl.loadingTheDodgeLog', null, 'Loading the dodge log…') }))];
     }
     const kids = [penaltyBlock(), summary()];
-    kids.push(h('div', { class: 'dl-sub' }, h('h3', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.dodgesRemakes', null, 'Dodges and remakes') : 'Dodges and remakes') }), S.data.items.length ? h('span', { class: 'muted', text: String(S.data.items.length) }) : null, clearButton()));
+    kids.push(h('div', { class: 'dl-sub' }, h('h3', { text: tr('page.dodgesRemakes', null, 'Dodges and remakes') }), S.data.items.length ? h('span', { class: 'muted', text: String(S.data.items.length) }) : null, clearButton()));
     if (S.notice) kids.push(h('p', { class: 'dl-notice dl-notice-' + S.notice.tone, role: 'status', text: S.notice.text }));
     if (!S.data.items.length) {
-      kids.push(h('p', { class: 'dl-empty muted', text: 'Nothing here for this account yet. When agent select ends without the match starting, it is added here by itself, with how your rating moved. Remakes are read from your match history. Entries are kept for 30 days.' }));
+      kids.push(h('p', { class: 'dl-empty muted', text: tr('dl.nothingHereForThis', null, 'Nothing here for this account yet. When agent select ends without the match starting, it is added here by itself, with how your rating moved. Remakes are read from your match history. Entries are kept for 30 days.') }));
     } else {
       kids.push(
         h(
           'div',
-          { class: 'dl-table', role: 'table', 'aria-label': 'Dodges and remakes' },
+          { class: 'dl-table', role: 'table', 'aria-label': tr('page.dodgesRemakes', null, 'Dodges and remakes') },
           h(
             'div',
             { class: 'dl-row dl-head', role: 'row' },
-            ['When', 'Map', 'What happened', 'RR', 'Who dodged'].map((t, i) => h('div', { class: 'dl-cell' + (i === 3 ? ' dl-num' : ''), role: 'columnheader', text: t }))
+            [tr('dl.when', null, 'When'), tr('bd.map', null, 'Map'), tr('dl.whatHappened', null, 'What happened'), 'RR', tr('dl.whoDodged', null, 'Who dodged')].map((t, i) => h('div', { class: 'dl-cell' + (i === 3 ? ' dl-num' : ''), role: 'columnheader', text: t }))
           ),
           S.data.items.map(itemRow)
         )
       );
     }
-    kids.push(h('p', { class: 'note', text: 'RR change is your rating before and after; Riot doesn’t say who dodged.' }));
+    kids.push(h('p', { class: 'note', text: tr('dl.rrChangeIsYour', null, 'RR change is your rating before and after; Riot doesn’t say who dodged.') }));
     return kids;
   }
 
@@ -390,12 +394,12 @@
       h(
         'div',
         { class: 'section-head' },
-        h('h2', { text: (window.ScoutI18n ? window.ScoutI18n.t('page.dodgelog', null, 'Dodge log') : 'Dodge log') }),
+        h('h2', { text: tr('page.dodgelog', null, 'Dodge log') }),
         h('button', {
           class: 'btn btn-quiet',
           type: 'button',
           'data-fk': 'refresh',
-          text: 'Check again',
+          text: tr('dl.checkAgain', null, 'Check again'),
           onclick: () => {
             say(null);
             load();
@@ -433,5 +437,9 @@
     return root;
   }
 
+  // A new language: the page is built again (app.js draws it a tick later).
+  window.addEventListener('scout:lang', () => {
+    root = null;
+  });
   window.ScoutDodgeLog = { view };
 })();

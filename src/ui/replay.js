@@ -1,5 +1,7 @@
 (function () {
   'use strict';
+  const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
+  const kn = (s) => (s && typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.known ? window.ScoutI18n.known(s) : s);
   // =====================================================================================
   // Replays: a 2D replay of a match, built from match data (window.ScoutReplay).
   //
@@ -30,15 +32,15 @@
   const PREFS_KEY = 'scoutboard.replay';
 
   const call = async (name, ...args) => {
-    if (typeof api[name] !== 'function') return { ok: false, code: 'UNAVAILABLE', message: 'Replays are not available in this version.' };
+    if (typeof api[name] !== 'function') return { ok: false, code: 'UNAVAILABLE', message: tr('rp.replaysAreNotAvailable', null, 'Replays are not available in this version.') };
     try {
       const r = await api[name](...args);
-      return r && typeof r === 'object' ? r : { ok: false, code: 'ERROR', message: 'Something went wrong.' };
+      return r && typeof r === 'object' ? r : { ok: false, code: 'ERROR', message: tr('fr.somethingWentWrong', null, 'Something went wrong.') };
     } catch {
-      return { ok: false, code: 'ERROR', message: 'Something went wrong.' };
+      return { ok: false, code: 'ERROR', message: tr('fr.somethingWentWrong', null, 'Something went wrong.') };
     }
   };
-  const msg = (r, fallback) => (r && typeof r.message === 'string' && r.message.trim()) || fallback;
+  const msg = (r, fallback) => kn(r && typeof r.message === 'string' && r.message.trim()) || fallback;
   const clock = (ms) => {
     const s = Math.max(0, Math.floor(ms / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -147,7 +149,7 @@
     const [saved, recent] = await Promise.all([more ? null : call('replaysList'), call('matches', page)]);
     if (saved) {
       S.saved = (saved.ok ? saved.items || [] : S.saved || []).filter((e) => !isDM(e));
-      S.savedError = saved.ok ? null : msg(saved, 'Saved replays could not be read.');
+      S.savedError = saved.ok ? null : msg(saved, tr('rp.savedReplaysCouldNot', null, 'Saved replays could not be read.'));
     }
     if (recent.ok) {
       const items = (Array.isArray(recent.items) ? recent.items : []).filter((m) => !isDM(m));
@@ -157,7 +159,7 @@
       S.recentError = null;
     } else {
       if (!more) S.recent = [];
-      S.recentError = msg(recent, 'Your matches could not be read.');
+      S.recentError = msg(recent, tr('rp.yourMatchesCouldNot', null, 'Your matches could not be read.'));
     }
     S.loadingHome = false;
     drawHome();
@@ -166,8 +168,8 @@
   // No deathmatch in Replays: those games have no rounds to replay.
   const isDM = (m) => !!m && (R() && typeof R().isDeathmatch === 'function' ? R().isDeathmatch(m.mode, m.queue) : /deathmatch/i.test(String(m.mode || '')));
 
-  const resultWord = { win: 'Win', loss: 'Loss', draw: 'Draw' };
-  const scoreText = (s) => (s ? `${s.us}–${s.them}` : '');
+  const resultWord = { get win() { return tr('app.win', null, 'Win'); }, get loss() { return tr('app.loss', null, 'Loss'); }, get draw() { return tr('mt.draw', null, 'Draw'); } };
+  const scoreText = (s) => (s ? `\u2066${s.us}–${s.them}\u2069` : ''); // stays 13–9 in Arabic too
   const savedIdFor = (matchId) => {
     const e = (S.saved || []).find((x) => x.matchId === matchId);
     return e ? e.id : null;
@@ -178,14 +180,14 @@
     const state = S.busy.get('s:' + e.id);
     const res = e.result || 'none';
     if (state === 'rename') {
-      const input = h('input', { type: 'text', class: 'rp-rename', maxlength: '80', value: e.name, 'aria-label': 'Replay name' });
+      const input = h('input', { type: 'text', class: 'rp-rename', maxlength: '80', value: e.name, 'aria-label': tr('rp.replayName', null, 'Replay name') });
       const done = async (keep) => {
         S.busy.delete('s:' + e.id);
         const name = input.value.trim();
         if (keep && name && name !== e.name) {
           const r = await call('replayRename', e.id, name);
           if (r.ok) e.name = r.name || name;
-          else S.notice = msg(r, 'The replay could not be renamed.');
+          else S.notice = msg(r, tr('rp.theReplayCouldNot', null, 'The replay could not be renamed.'));
         }
         drawHome();
       };
@@ -197,24 +199,24 @@
         input.focus();
         input.select();
       }, 0);
-      return h('div', { class: 'rp-row rp-row-edit' }, input, h('button', { class: 'btn btn-quiet', type: 'button', text: 'Save', onclick: () => done(true) }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'Cancel', onclick: () => done(false) }));
+      return h('div', { class: 'rp-row rp-row-edit' }, input, h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.save', null, 'Save'), onclick: () => done(true) }), h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.cancel', null, 'Cancel'), onclick: () => done(false) }));
     }
-    const notes = e.notes ? `${e.notes} note${e.notes === 1 ? '' : 's'}` : 'No notes';
+    const notes = e.notes ? (e.notes === 1 ? tr('rp.oneNote', null, '1 note') : tr('rp.notesN', { n: e.notes }, '{n} notes')) : tr('rp.noNotes', null, 'No notes');
     return h(
       'div',
       { class: 'rp-row rp-res-' + res },
       h(
         'button',
-        { class: 'rp-row-main', type: 'button', title: 'Open this replay', onclick: () => openSaved(e.id) },
-        h('span', { class: 'rp-row-name' }, h('strong', { text: e.name }), h('span', { class: 'muted', text: [e.map, e.mode].filter(Boolean).join(' · ') })),
+        { class: 'rp-row-main', type: 'button', title: tr('rp.openThisReplay', null, 'Open this replay'), onclick: () => openSaved(e.id) },
+        h('span', { class: 'rp-row-name' }, h('strong', { text: e.name }), h('span', { class: 'muted', text: [e.map, kn(e.mode)].filter(Boolean).join(' · ') })),
         h('span', { class: 'rp-row-res' }, h('span', { class: 'rp-res', text: resultWord[e.result] || '' }), h('span', { class: 'rp-score', text: scoreText(e.score) })),
         h('span', { class: 'rp-row-notes' + (e.notes ? ' rp-has-notes' : ' muted'), text: notes }),
         h('span', { class: 'rp-row-when muted', text: e.at ? fmtDate(e.at) : '' })
       ),
-      h('button', { class: 'linklike', type: 'button', text: 'Rename', onclick: () => (S.busy.set('s:' + e.id, 'rename'), drawHome()) }),
+      h('button', { class: 'linklike', type: 'button', text: tr('bd.rename', null, 'Rename'), onclick: () => (S.busy.set('s:' + e.id, 'rename'), drawHome()) }),
       state === 'confirm'
-        ? h('span', { class: 'rp-confirm' }, h('button', { class: 'btn btn-quiet rp-danger', type: 'button', text: 'Delete replay and notes', onclick: () => removeSaved(e.id) }), h('button', { class: 'linklike', type: 'button', text: 'Keep', onclick: () => (S.busy.delete('s:' + e.id), drawHome()) }))
-        : h('button', { class: 'linklike', type: 'button', text: 'Delete', onclick: () => (S.busy.set('s:' + e.id, 'confirm'), drawHome()) })
+        ? h('span', { class: 'rp-confirm' }, h('button', { class: 'btn btn-quiet rp-danger', type: 'button', text: tr('rp.deleteReplayAndNotes', null, 'Delete replay and notes'), onclick: () => removeSaved(e.id) }), h('button', { class: 'linklike', type: 'button', text: tr('rp.keep', null, 'Keep'), onclick: () => (S.busy.delete('s:' + e.id), drawHome()) }))
+        : h('button', { class: 'linklike', type: 'button', text: tr('bd.delete', null, 'Delete'), onclick: () => (S.busy.set('s:' + e.id, 'confirm'), drawHome()) })
     );
   }
 
@@ -222,7 +224,7 @@
     S.busy.delete('s:' + id);
     const r = await call('replayRemove', id);
     if (r.ok || r.code === 'NOT_FOUND') S.saved = (S.saved || []).filter((x) => x.id !== id);
-    else S.notice = msg(r, 'The replay could not be deleted.');
+    else S.notice = msg(r, tr('rp.theReplayCouldNot2', null, 'The replay could not be deleted.'));
     drawHome();
   }
 
@@ -235,15 +237,15 @@
       { class: 'rp-row rp-res-' + (m.result || 'none') },
       h(
         'button',
-        { class: 'rp-row-main', type: 'button', title: savedId ? 'Open the saved replay' : 'Watch this match in 2D', onclick: () => (savedId ? openSaved(savedId) : openMatch(m.id)) },
+        { class: 'rp-row-main', type: 'button', title: savedId ? tr('rp.openTheSavedReplay', null, 'Open the saved replay') : tr('rp.watchThisMatchIn', null, 'Watch this match in 2D'), onclick: () => (savedId ? openSaved(savedId) : openMatch(m.id)) },
         h('span', { class: 'rp-row-agent' }, m.agent ? agentChip(m.agent, m.agent.name) : null),
-        h('span', { class: 'rp-row-name' }, h('strong', { text: m.map || 'Unknown map' }), h('span', { class: 'muted', text: m.mode || '' })),
+        h('span', { class: 'rp-row-name' }, h('strong', { text: m.map || tr('page.unknownMap', null, 'Unknown map') }), h('span', { class: 'muted', text: kn(m.mode) || '' })),
         h('span', { class: 'rp-row-res' }, h('span', { class: 'rp-res', text: resultWord[m.result] || '' }), h('span', { class: 'rp-score', text: scoreText(m.score) })),
         h('span', { class: 'rp-row-when muted', text: m.at ? ago(m.at) : '' })
       ),
       savedId
-        ? h('span', { class: 'rp-saved-tag', text: 'Saved' })
-        : h('button', { class: 'btn btn-quiet rp-save', type: 'button', disabled: state === 'saving', text: state === 'saving' ? 'Saving…' : 'Save replay', title: 'Keep this match in Replays, even after Riot’s match history drops it', onclick: () => saveMatch(m.id) })
+        ? h('span', { class: 'rp-saved-tag', text: tr('ac.saved', null, 'Saved') })
+        : h('button', { class: 'btn btn-quiet rp-save', type: 'button', disabled: state === 'saving', text: state === 'saving' ? tr('mt.saving', null, 'Saving…') : tr('mt.saveReplay', null, 'Save replay'), title: tr('rp.keepThisMatchIn', null, 'Keep this match in Replays, even after Riot’s match history drops it'), onclick: () => saveMatch(m.id) })
     );
   }
 
@@ -255,30 +257,30 @@
     if (r.ok || r.code === 'EXISTS') {
       const list = await call('replaysList');
       if (list.ok) S.saved = list.items || [];
-    } else S.notice = msg(r, 'This match could not be saved.');
+    } else S.notice = msg(r, tr('rp.thisMatchCouldNot', null, 'This match could not be saved.'));
     drawHome();
   }
 
   function drawHome() {
     if (!root || S.screen !== 'home') return;
     const kids = [
-      h('div', { class: 'section-head' }, h('h2', { text: 'Replays' }), h('span', { class: 'muted rp-lead', text: '2D replays built from match data. Positions are exact at kills and estimated in between.' }), h('button', { class: 'btn btn-quiet', type: 'button', text: 'Import file', title: 'Open a .scoutreplay file a friend shared', onclick: importReplayFile }), h('button', { class: 'btn btn-quiet', type: 'button', disabled: S.loadingHome, text: 'Refresh', onclick: () => refreshHome(false) })),
+      h('div', { class: 'section-head' }, h('h2', { text: tr('nav.replays', null, 'Replays') }), h('span', { class: 'muted rp-lead', text: '2D replays built from match data. Positions are exact at kills and estimated in between.' }), h('button', { class: 'btn btn-quiet', type: 'button', text: tr('rp.importFile', null, 'Import file'), title: tr('rp.openAScoutreplayFile', null, 'Open a .scoutreplay file a friend shared'), onclick: importReplayFile }), h('button', { class: 'btn btn-quiet', type: 'button', disabled: S.loadingHome, text: tr('ac.refresh', null, 'Refresh'), onclick: () => refreshHome(false) })),
     ];
     if (S.opening) kids.push(h('div', { class: 'rp-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: S.opening })));
     if (S.openError) kids.push(h('p', { class: 'rp-notice rp-notice-bad', role: 'alert', text: S.openError }));
     if (S.notice) kids.push(h('p', { class: 'rp-notice rp-notice-bad', role: 'alert', text: S.notice }));
-    kids.push(h('div', { class: 'rp-sub' }, h('h3', { text: 'Saved replays' }), S.saved && S.saved.length ? h('span', { class: 'muted', text: String(S.saved.length) }) : null));
-    if (S.saved === null) kids.push(h('div', { class: 'rp-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: 'Loading…' })));
+    kids.push(h('div', { class: 'rp-sub' }, h('h3', { text: tr('rp.savedReplays', null, 'Saved replays') }), S.saved && S.saved.length ? h('span', { class: 'muted', text: String(S.saved.length) }) : null));
+    if (S.saved === null) kids.push(h('div', { class: 'rp-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: tr('lg.loading', null, 'Loading…') })));
     else if (S.savedError) kids.push(h('p', { class: 'rp-notice rp-notice-bad', role: 'alert', text: S.savedError }));
-    else if (!S.saved.length) kids.push(h('p', { class: 'rp-empty muted', text: 'Nothing saved yet. Save a match below to keep it, with your notes, even after Riot’s match history drops it.' }));
+    else if (!S.saved.length) kids.push(h('p', { class: 'rp-empty muted', text: tr('rp.nothingSavedYetSave', null, 'Nothing saved yet. Save a match below to keep it, with your notes, even after Riot’s match history drops it.') }));
     else kids.push(h('div', { class: 'rp-list' }, S.saved.map(savedRow)));
-    kids.push(h('div', { class: 'rp-sub' }, h('h3', { text: 'Your recent matches' })));
-    if (S.recent === null) kids.push(h('div', { class: 'rp-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: 'Loading your matches…' })));
+    kids.push(h('div', { class: 'rp-sub' }, h('h3', { text: tr('rp.yourRecentMatches', null, 'Your recent matches') })));
+    if (S.recent === null) kids.push(h('div', { class: 'rp-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: tr('mt.loadingYourMatches', null, 'Loading your matches…') })));
     else {
-      if (S.recentError) kids.push(h('p', { class: 'rp-empty muted', text: `${S.recentError} Saved replays open without the game.` }));
-      else if (!S.recent.length) kids.push(h('p', { class: 'rp-empty muted', text: 'No recent matches.' }));
+      if (S.recentError) kids.push(h('p', { class: 'rp-empty muted', text: tr('rp.savedReplaysOpenWithout', { recentError: S.recentError }, '{recentError} Saved replays open without the game.') }));
+      else if (!S.recent.length) kids.push(h('p', { class: 'rp-empty muted', text: tr('rp.noRecentMatches', null, 'No recent matches.') }));
       if (S.recent.length) kids.push(h('div', { class: 'rp-list' }, S.recent.map(recentRow)));
-      if (S.recentMore) kids.push(h('button', { class: 'btn btn-quiet rp-more', type: 'button', disabled: S.loadingHome, text: S.loadingHome ? 'Loading…' : 'Load more', onclick: () => refreshHome(true) }));
+      if (S.recentMore) kids.push(h('button', { class: 'btn btn-quiet rp-more', type: 'button', disabled: S.loadingHome, text: S.loadingHome ? tr('lg.loading', null, 'Loading…') : tr('mt.loadMore', null, 'Load more'), onclick: () => refreshHome(true) }));
     }
     root.className = 'rp-root rp-home';
     root.replaceChildren(...kids.filter(Boolean));
@@ -291,11 +293,11 @@
   async function start(doc) {
     // doc: { id|null, matchId, name, source, edits }
     const [okCore] = await Promise.all([loadCore(), loadCatalog()]);
-    if (!okCore) return 'The replay player did not load. Restart Entry to try again.';
+    if (!okCore) return tr('rp.theReplayPlayerDid', null, 'The replay player did not load. Restart Entry to try again.');
     const map = mapFor(doc.source);
     const replay = R().buildReplay(doc.source, map);
-    if (!replay) return 'This match has nothing to replay.';
-    if (!replay.rounds.length) return 'This match has no rounds to replay (deathmatch games have no round data).';
+    if (!replay) return tr('rp.thisMatchHasNothing', null, 'This match has nothing to replay.');
+    if (!replay.rounds.length) return tr('rp.thisMatchHasNo', null, 'This match has no rounds to replay (deathmatch games have no round data).');
     // An agent the match data gave no name for takes it from the public catalogue (never a player name).
     for (const p of replay.players) {
       const info = agentInfo(p.agentId);
@@ -327,11 +329,11 @@
     if (S.opening) return;
     await leavePlayer();
     S.screen = 'home';
-    S.opening = 'Opening the replay…';
+    S.opening = tr('rp.openingTheReplay', null, 'Opening the replay…');
     S.openError = null;
     drawHome();
     const r = await call('replayGet', id);
-    let err = r.ok && r.replay ? null : msg(r, 'That replay could not be opened.');
+    let err = r.ok && r.replay ? null : msg(r, tr('rp.thatReplayCouldNot', null, 'That replay could not be opened.'));
     if (!err) err = await start({ id: r.id || id, matchId: r.replay.matchId, name: r.name, source: r.replay, edits: r.edits });
     S.opening = null;
     if (err) {
@@ -342,11 +344,11 @@
 
   async function openMatch(matchId) {
     if (S.opening) return;
-    S.opening = 'Building the 2D replay…';
+    S.opening = tr('rp.buildingTheDReplay', null, 'Building the 2D replay…');
     S.openError = null;
     drawHome();
     const r = await call('replaySource', { matchId });
-    let err = r.ok && r.replay ? null : msg(r, 'That match could not be read.');
+    let err = r.ok && r.replay ? null : msg(r, tr('rp.thatMatchCouldNot', null, 'That match could not be read.'));
     if (!err) err = await start({ id: null, matchId, name: '', source: r.replay, edits: null });
     S.opening = null;
     if (err) {
@@ -423,14 +425,14 @@
         c.id = r.id || (e && e.id) || null;
       }
       if (!c.id) {
-        S.saveState = msg(r, 'Your notes could not be saved.');
+        S.saveState = msg(r, tr('rp.yourNotesCouldNot', null, 'Your notes could not be saved.'));
         return renderSaveState();
       }
       if (S.cur === c) renderHeader();
     }
     const r = await call('replaySaveEdits', c.id, edits);
     if (S.cur !== c) return;
-    if (!saveTimer) S.saveState = r.ok ? 'saved' : msg(r, 'Your notes could not be saved.');
+    if (!saveTimer) S.saveState = r.ok ? 'saved' : msg(r, tr('rp.yourNotesCouldNot', null, 'Your notes could not be saved.'));
     renderSaveState();
   }
 
@@ -462,7 +464,7 @@
   }
   /** What a player is called: the name the scoreboard showed, else the agent. */
   const labelOf = (p) => p.label;
-  const fullLabel = (p) => (p.shownName && p.agent ? `${p.label} · ${p.agent.name}` : p.label) + (p.isSelf ? ' (you)' : '');
+  const fullLabel = (p) => (p.shownName && p.agent ? `${p.label} · ${p.agent.name}` : p.label) + (p.isSelf ? tr('rp.you', null, ' (you)') : '');
 
   /** One dot as SVG (used on the live map and in storyboard pictures). */
   function dotNode(p, clipId) {
@@ -540,7 +542,7 @@
     const t = el('text', { x: 0, y: 1, fill: color, 'font-size': 18, 'font-weight': 800, 'font-family': 'Inter, Segoe UI, system-ui, sans-serif', 'text-anchor': 'middle', 'dominant-baseline': 'central' });
     t.textContent = sp.site || '';
     const title = el('title');
-    title.textContent = sp.defused ? 'Spike defused' : sp.blown ? 'Spike detonated' : 'Spike planted';
+    title.textContent = sp.defused ? tr('rp.spikeDefused', null, 'Spike defused') : sp.blown ? tr('rp.spikeDetonated', null, 'Spike detonated') : tr('rp.spikePlanted', null, 'Spike planted');
     g.append(t, title);
     return g;
   }
@@ -618,7 +620,7 @@
     const mapWrap = h('div', { class: 'rp-map' }, svg);
     const hud = h('div', { class: 'rp-hud' }, h('span', { class: 'rp-clock' }), h('span', { class: 'rp-exact' }));
     mapWrap.append(hud);
-    const margin = h('div', { class: 'rp-margin', 'aria-label': 'Notes for this moment' });
+    const margin = h('div', { class: 'rp-margin', 'aria-label': tr('rp.notesForThisMoment', null, 'Notes for this moment') });
     const leaders = el('svg', { class: 'rp-leaders', 'aria-hidden': 'true' });
     const stage = h('div', { class: 'rp-stage' }, mapWrap, margin, leaders);
     // A click on the map while a popped-up note is frozen means "move on": it goes away first.
@@ -638,7 +640,7 @@
     });
     const tools = D().toolbar(layer, { vertical: false, onChange: () => S.popup && !S.playing && dropPopup() });
 
-    const scrub = h('div', { class: 'rp-scrub', role: 'slider', tabindex: '0', 'aria-label': 'Time in the round', 'aria-valuemin': '0' }, h('div', { class: 'rp-track' }, h('div', { class: 'rp-fill' })), h('div', { class: 'rp-marks' }), h('div', { class: 'rp-knob' }));
+    const scrub = h('div', { class: 'rp-scrub', role: 'slider', tabindex: '0', 'aria-label': tr('rp.timeInTheRound', null, 'Time in the round'), 'aria-valuemin': '0' }, h('div', { class: 'rp-track' }, h('div', { class: 'rp-fill' })), h('div', { class: 'rp-marks' }), h('div', { class: 'rp-knob' }));
     scrub.addEventListener('pointerdown', scrubDown);
     scrub.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 5000 : 1000;
@@ -655,8 +657,8 @@
       b.append(el('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' }, el('path', { d: path, fill: 'currentColor' })));
       return b;
     };
-    const playBtn = btn('rp-play', 'Play', 'M7 4.5v15l12-7.5z', () => toggle());
-    const speed = h('div', { class: 'seg rp-speed', role: 'group', 'aria-label': 'Playback speed' }, SPEEDS.map((s) => h('button', { class: 'seg-btn', type: 'button', 'data-speed': String(s), 'aria-pressed': String(s === prefs.speed), text: `${s}×`, onclick: () => setSpeed(s) })));
+    const playBtn = btn('rp-play', tr('navg.play', null, 'Play'), 'M7 4.5v15l12-7.5z', () => toggle());
+    const speed = h('div', { class: 'seg rp-speed', role: 'group', 'aria-label': tr('rp.playbackSpeed', null, 'Playback speed') }, SPEEDS.map((s) => h('button', { class: 'seg-btn', type: 'button', 'data-speed': String(s), 'aria-pressed': String(s === prefs.speed), text: `${s}×`, onclick: () => setSpeed(s) })));
     const sw = (key, label, title) => {
       const input = h('input', { type: 'checkbox', class: 'switch', checked: prefs[key] });
       input.checked = prefs[key];
@@ -670,12 +672,12 @@
     const controls = h(
       'div',
       { class: 'rp-controls' },
-      h('div', { class: 'rp-ctl-row' }, btn('rp-prev', 'Previous kill', 'M6 5h2.5v14H6zM19 5v14L9.5 12z', () => stepKill(-1)), playBtn, btn('rp-next', 'Next kill', 'M15.5 5H18v14h-2.5zM5 5v14l9.5-7z', () => stepKill(1)), h('span', { class: 'rp-time' }), scrub, speed),
-      h('div', { class: 'rp-ctl-row rp-ctl-sub' }, h('span', { class: 'rp-event muted' }), sw('showNotes', 'Show notes while playing', 'Your notes pop up at their moment while you watch'), sw('pauseAtNotes', 'Pause at my notes', 'Playback stops at each of your notes'))
+      h('div', { class: 'rp-ctl-row' }, btn('rp-prev', tr('rp.previousKill', null, 'Previous kill'), 'M6 5h2.5v14H6zM19 5v14L9.5 12z', () => stepKill(-1)), playBtn, btn('rp-next', tr('rp.nextKill', null, 'Next kill'), 'M15.5 5H18v14h-2.5zM5 5v14l9.5-7z', () => stepKill(1)), h('span', { class: 'rp-time' }), scrub, speed),
+      h('div', { class: 'rp-ctl-row rp-ctl-sub' }, h('span', { class: 'rp-event muted' }), sw('showNotes', tr('rp.showNotesWhilePlaying', null, 'Show notes while playing'), tr('rp.yourNotesPopUp', null, 'Your notes pop up at their moment while you watch')), sw('pauseAtNotes', tr('rp.pauseAtMyNotes', null, 'Pause at my notes'), tr('rp.playbackStopsAtEach', null, 'Playback stops at each of your notes')))
     );
 
-    const addNote = h('button', { class: 'btn btn-quiet rp-addnote', type: 'button', text: 'Add note', title: 'A note for this moment that isn’t about one agent', onclick: () => openNote(null) });
-    const clearMark = h('button', { class: 'btn btn-quiet rp-clearmark', type: 'button', text: 'Clear drawings', title: 'Remove the drawings and moved agents of this moment', onclick: clearMoment });
+    const addNote = h('button', { class: 'btn btn-quiet rp-addnote', type: 'button', text: tr('rp.addNote', null, 'Add note'), title: tr('rp.aNoteForThis', null, 'A note for this moment that isn’t about one agent'), onclick: () => openNote(null) });
+    const clearMark = h('button', { class: 'btn btn-quiet rp-clearmark', type: 'button', text: tr('rp.clearDrawings', null, 'Clear drawings'), title: tr('rp.removeTheDrawingsAnd', null, 'Remove the drawings and moved agents of this moment'), onclick: clearMoment });
     const editHint = h('span', { class: 'rp-edit-hint muted' });
     const editBar = h('div', { class: 'rp-editbar' }, tools, addNote, clearMark, editHint);
 
@@ -701,7 +703,7 @@
       clearMark,
       editHint,
       header: h('div', { class: 'rp-head' }),
-      rounds: h('div', { class: 'rp-rounds', role: 'group', 'aria-label': 'Rounds' }),
+      rounds: h('div', { class: 'rp-rounds', role: 'group', 'aria-label': tr('rp.rounds', null, 'Rounds') }),
       roster: h('div', { class: 'rp-roster' }),
       strip: h('div', { class: 'rp-strip-wrap' }),
       shown: {},
@@ -728,7 +730,7 @@
       P.stage,
       P.controls,
       P.editBar,
-      h('p', { class: 'rp-foot muted', text: c.replay.exact ? 'Positions are exact at kills, the plant and the defuse, and estimated in between (straight lines).' : 'Positions are exact at kills and estimated in between. This map’s picture isn’t available, so the layout is approximate.' }),
+      h('p', { class: 'rp-foot muted', text: c.replay.exact ? tr('rp.positionsAreExactAt', null, 'Positions are exact at kills, the plant and the defuse, and estimated in between (straight lines).') : tr('rp.positionsAreExactAt2', null, 'Positions are exact at kills and estimated in between. This map’s picture isn’t available, so the layout is approximate.') }),
       P.strip
     );
     renderHeader();
@@ -742,16 +744,16 @@
     const c = S.cur;
     const { fmtDate } = UI();
     const rp = c.replay;
-    const sub = [rp.map, rp.mode, rp.at ? fmtDate(rp.at) : null, rp.result ? `${resultWord[rp.result]} ${scoreText(rp.score)}` : scoreText(rp.score)].filter(Boolean).join(' · ');
+    const sub = [rp.map, kn(rp.mode), rp.at ? fmtDate(rp.at) : null, rp.result ? `${resultWord[rp.result]} ${scoreText(rp.score)}` : scoreText(rp.score)].filter(Boolean).join(' · ');
     const board = window.ScoutBoard && typeof window.ScoutBoard.openFrom === 'function';
     P.saveEl = h('span', { class: 'rp-savestate muted', role: 'status' });
     P.header.replaceChildren(
-      h('button', { class: 'btn btn-quiet rp-back', type: 'button', text: '← Replays', onclick: backHome }),
+      h('button', { class: 'btn btn-quiet rp-back', type: 'button', text: tr('rp.replays', null, '← Replays'), onclick: backHome }),
       h('div', { class: 'rp-title' }, h('h2', { text: c.name }), h('span', { class: 'muted', text: sub })),
       P.saveEl,
-      c.id ? h('span', { class: 'rp-saved-tag', text: 'Saved' }) : h('button', { class: 'btn btn-quiet rp-save', type: 'button', text: 'Save replay', title: 'Keep this match in Replays, even after Riot’s match history drops it', onclick: () => scheduleSave() }),
-      h('button', { class: 'btn btn-quiet rp-export', type: 'button', text: 'Export file', title: 'Save this replay with your notes as a .scoutreplay file to share', onclick: exportReplayFile }),
-      h('button', { class: 'btn btn-quiet rp-toboard', type: 'button', disabled: !board, text: 'Open in Strategy board', title: board ? 'Copy this frame (map, agents and positions) into a new board' : 'Turn on the Strategy board tab in Settings to use this', onclick: toBoard })
+      c.id ? h('span', { class: 'rp-saved-tag', text: tr('ac.saved', null, 'Saved') }) : h('button', { class: 'btn btn-quiet rp-save', type: 'button', text: tr('mt.saveReplay', null, 'Save replay'), title: tr('rp.keepThisMatchIn', null, 'Keep this match in Replays, even after Riot’s match history drops it'), onclick: () => scheduleSave() }),
+      h('button', { class: 'btn btn-quiet rp-export', type: 'button', text: tr('rp.exportFile', null, 'Export file'), title: tr('rp.saveThisReplayWith', null, 'Save this replay with your notes as a .scoutreplay file to share'), onclick: exportReplayFile }),
+      h('button', { class: 'btn btn-quiet rp-toboard', type: 'button', disabled: !board, text: tr('rp.openInStrategyBoard', null, 'Open in Strategy board'), title: board ? tr('rp.copyThisFrameMap', null, 'Copy this frame (map, agents and positions) into a new board') : tr('rp.turnOnTheStrategy', null, 'Turn on the Strategy board tab in Settings to use this'), onclick: toBoard })
     );
     renderSaveState();
   }
@@ -759,7 +761,7 @@
   function renderSaveState() {
     if (!P || !P.saveEl) return;
     const s = S.saveState;
-    P.saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'saved' ? 'Notes saved' : s;
+    P.saveEl.textContent = s === 'saving' ? tr('mt.saving', null, 'Saving…') : s === 'saved' ? tr('rp.notesSaved', null, 'Notes saved') : s;
     P.saveEl.classList.toggle('rp-bad', !!s && s !== 'saving' && s !== 'saved');
   }
 
@@ -768,16 +770,16 @@
     const rp = S.cur.replay;
     const noted = new Set(S.cur.cards.map((c) => c.round));
     P.rounds.replaceChildren(
-      h('span', { class: 'rp-rounds-label muted', text: 'Round' }),
+      h('span', { class: 'rp-rounds-label muted', text: tr('bd.round', null, 'Round') }),
       ...rp.rounds.map((r, i) => {
         const w = r.winner === 'ally' ? 'w' : r.winner === 'enemy' ? 'l' : 'n';
         const swap = i > 0 && rp.rounds[i - 1].youAttack !== r.youAttack;
-        const title = `Round ${r.n} · ${w === 'w' ? 'Won' : w === 'l' ? 'Lost' : 'No result'}${r.how ? ' · ' + r.how : ''}${r.youAttack === null ? '' : r.youAttack ? ' · you attack' : ' · you defend'}${noted.has(i) ? ' · has notes' : ''}`;
+        const title = tr('rp.round', { n: r.n, v: w === 'w' ? tr('app.won', null, 'Won') : w === 'l' ? tr('mt.lost', null, 'Lost') : tr('rp.noResult', null, 'No result'), v2: r.how ? ' · ' + kn(r.how) : '', v3: r.youAttack === null ? '' : r.youAttack ? tr('rp.youAttack', null, ' · you attack') : tr('rp.youDefend', null, ' · you defend'), v4: noted.has(i) ? tr('rp.hasNotes', null, ' · has notes') : '' }, 'Round {n} · {v}{v2}{v3}{v4}');
         return h(
           'button',
           { class: `rp-round rp-round-${w}${i === S.round ? ' on' : ''}${swap ? ' rp-round-swap' : ''}${noted.has(i) ? ' rp-round-noted' : ''}`, type: 'button', title, 'aria-label': title, 'aria-pressed': String(i === S.round), onclick: () => setRound(i, 0) },
           h('span', { class: 'rp-round-n', text: String(r.n) }),
-          h('span', { class: 'rp-round-wl', text: w === 'w' ? 'W' : w === 'l' ? 'L' : '–' })
+          h('span', { class: 'rp-round-wl', text: w === 'w' ? tr('rp.winShort', null, 'W') : w === 'l' ? tr('rp.lossShort', null, 'L') : '–' })
         );
       })
     );
@@ -820,12 +822,12 @@
         doc = null;
       }
       if (!doc || doc.format !== 'scoutreplay' || !doc.source) {
-        S.notice = 'That file is not an Entry replay (.scoutreplay).';
+        S.notice = tr('rp.thatFileIsNot', null, 'That file is not an Entry replay (.scoutreplay).');
         return drawHome();
       }
       const r = await call('replayImport', { name: doc.name, source: doc.source, edits: doc.edits });
       if (!r.ok) {
-        S.notice = r.message || 'The replay could not be imported.';
+        S.notice = kn(r.message) || tr('rp.theReplayCouldNot3', null, 'The replay could not be imported.');
         return drawHome();
       }
       await refreshHome(false);
@@ -844,9 +846,9 @@
         h('span', { class: 'rp-team-label', text: label }),
         rp.players
           .filter((p) => p.side === side)
-          .map((p) => h('button', { class: 'rp-player-chip', type: 'button', 'data-ref': p.ref, title: `${fullLabel(p)}: pause and click to add a note` + (castsText(p) ? `\nUtility used this match: ${castsText(p)}` : ''), onclick: () => (S.playing ? pause() : null, openNote(p.ref)) }, avatar(p), h('span', { class: 'rp-player-name', text: labelOf(p) }), castsText(p) ? h('span', { class: 'rp-casts muted', text: castsText(p) }) : null))
+          .map((p) => h('button', { class: 'rp-player-chip', type: 'button', 'data-ref': p.ref, title: tr('rp.pauseAndClickTo', { p: fullLabel(p) }, '{p}: pause and click to add a note') + (castsText(p) ? tr('rp.utilityUsedThisMatch', { p: castsText(p) }, '\nUtility used this match: {p}') : ''), onclick: () => (S.playing ? pause() : null, openNote(p.ref)) }, avatar(p), h('span', { class: 'rp-player-name', text: labelOf(p) }), castsText(p) ? h('span', { class: 'rp-casts muted', text: castsText(p) }) : null))
       );
-    P.roster.replaceChildren(team('ally', 'Your team'), team('enemy', 'Enemy'));
+    P.roster.replaceChildren(team('ally', tr('page.yourTeam', null, 'Your team')), team('enemy', tr('bd.enemy', null, 'Enemy')));
   }
 
   function renderMarkers() {
@@ -859,15 +861,15 @@
       m.style.left = `${Math.min(100, (t / d) * 100).toFixed(2)}%`;
       return m;
     };
-    const who = (ref) => (S.cur.byRef.get(ref) ? labelOf(S.cur.byRef.get(ref)) : 'Someone');
+    const who = (ref) => (S.cur.byRef.get(ref) ? labelOf(S.cur.byRef.get(ref)) : tr('rp.someone', null, 'Someone'));
     const kids = [];
     for (const k of round.kills) {
       const side = k.killer && S.cur.byRef.get(k.killer) ? S.cur.byRef.get(k.killer).side : 'none';
-      kids.push(mk('rp-mk-kill rp-mk-' + side, k.t, `${clock(k.t)} · ${k.killer ? who(k.killer) : 'The spike'} killed ${who(k.victim)}`));
+      kids.push(mk('rp-mk-kill rp-mk-' + side, k.t, tr('rp.killed', { t: clock(k.t), v: k.killer ? who(k.killer) : tr('rp.theSpike', null, 'The spike'), victim: who(k.victim) }, '{t} · {v} killed {victim}')));
     }
-    if (round.plant) kids.push(mk('rp-mk-spike', round.plant.t, `${clock(round.plant.t)} · Spike planted${round.plant.site ? ' at ' + round.plant.site : ''}`));
-    if (round.defuse) kids.push(mk('rp-mk-defuse', round.defuse.t, `${clock(round.defuse.t)} · Spike defused`));
-    for (const c of S.cur.cards) if (c.round === S.round) kids.push(mk('rp-mk-note', c.t, `${clock(c.t)} · ${c.notes.length ? 'Your note' : 'Your drawing'}`));
+    if (round.plant) kids.push(mk('rp-mk-spike', round.plant.t, (round.plant.site ? tr('rp.spikePlantedAt', { t: clock(round.plant.t), site: round.plant.site }, '{t} · Spike planted at {site}') : tr('rp.spikePlanted2', { t: clock(round.plant.t) }, '{t} · Spike planted'))));
+    if (round.defuse) kids.push(mk('rp-mk-defuse', round.defuse.t, tr('rp.spikeDefused2', { t: clock(round.defuse.t) }, '{t} · Spike defused')));
+    for (const c of S.cur.cards) if (c.round === S.round) kids.push(mk('rp-mk-note', c.t, `${clock(c.t)} · ${c.notes.length ? tr('rp.yourNote', null, 'Your note') : tr('rp.yourDrawing', null, 'Your drawing')}`));
     marks.replaceChildren(...kids);
     P.scrub.setAttribute('aria-valuemax', String(Math.round(d / 1000)));
   }
@@ -926,9 +928,9 @@
     const hudKey = `${f.clock.kind}${Math.ceil(f.clock.left / 1000)}${exact}`;
     if (hudKey !== P.hudKey) {
       P.hudKey = hudKey;
-      P.hud.firstChild.textContent = (f.clock.kind === 'spike' ? 'Spike ' : '') + clock(Math.ceil(f.clock.left / 1000) * 1000);
+      P.hud.firstChild.textContent = (f.clock.kind === 'spike' ? tr('rp.spike', null, 'Spike ') : '') + clock(Math.ceil(f.clock.left / 1000) * 1000);
       P.hud.firstChild.classList.toggle('rp-clock-spike', f.clock.kind === 'spike');
-      P.hud.lastChild.textContent = exact ? 'Exact positions' : 'Estimated positions';
+      P.hud.lastChild.textContent = exact ? tr('rp.exactPositions', null, 'Exact positions') : tr('rp.estimatedPositions', null, 'Estimated positions');
       P.hud.lastChild.classList.toggle('rp-is-exact', !!exact);
     }
     const pct = `${Math.min(100, (S.t / round.duration) * 100).toFixed(2)}%`;
@@ -944,8 +946,8 @@
     if (f.killsSoFar !== P.killsShown) {
       P.killsShown = f.killsSoFar;
       const k = f.killsSoFar ? round.kills[f.killsSoFar - 1] : null;
-      const who = (ref) => (c.byRef.get(ref) ? labelOf(c.byRef.get(ref)) : 'Someone');
-      P.controls.querySelector('.rp-event').textContent = k ? `${clock(k.t)} · ${k.killer ? who(k.killer) : 'The spike'} killed ${who(k.victim)}` : 'No kills yet this round';
+      const who = (ref) => (c.byRef.get(ref) ? labelOf(c.byRef.get(ref)) : tr('rp.someone', null, 'Someone'));
+      P.controls.querySelector('.rp-event').textContent = k ? tr('rp.killed', { t: clock(k.t), v: k.killer ? who(k.killer) : tr('rp.theSpike', null, 'The spike'), victim: who(k.victim) }, '{t} · {v} killed {victim}') : tr('rp.noKillsYetThis', null, 'No kills yet this round');
     }
     if (card) updateLeaders();
   }
@@ -953,11 +955,11 @@
   // ---------- notes in the margin ----------
   function noteBox(n, card, editing) {
     const p = n.ref ? S.cur.byRef.get(n.ref) : null;
-    const head = h('div', { class: 'rp-note-head' }, p ? avatar(p, 'rp-ava-sm') : h('span', { class: 'rp-note-pin', 'aria-hidden': 'true' }), h('strong', { text: p ? labelOf(p) : 'Note' }), h('span', { class: 'muted rp-note-when', text: `R${S.cur.replay.rounds[card.round].n} · ${clock(card.t)}` }));
+    const head = h('div', { class: 'rp-note-head' }, p ? avatar(p, 'rp-ava-sm') : h('span', { class: 'rp-note-pin', 'aria-hidden': 'true' }), h('strong', { text: p ? labelOf(p) : tr('ac.note', null, 'Note') }), h('span', { class: 'muted rp-note-when', text: `R${S.cur.replay.rounds[card.round].n} · ${clock(card.t)}` }));
     const box = h('div', { class: 'rp-note' + (editing ? ' rp-note-editing' : ''), 'data-note': n.id || 'new' }, head);
     box._ref = n.ref || null;
     if (editing) {
-      const ta = h('textarea', { class: 'rp-note-input', rows: '3', maxlength: '600', placeholder: p ? `What should ${labelOf(p)} have done here?` : 'What happened here?', 'aria-label': 'Note text' });
+      const ta = h('textarea', { class: 'rp-note-input', rows: '3', maxlength: '600', placeholder: p ? tr('rp.whatShouldHaveDone', { p: labelOf(p) }, 'What should {p} have done here?') : tr('rp.whatHappenedHere', null, 'What happened here?'), 'aria-label': tr('rp.noteText', null, 'Note text') });
       ta.value = S.editing.text;
       ta.addEventListener('input', () => (S.editing.text = ta.value));
       ta.addEventListener('keydown', (e) => {
@@ -970,14 +972,14 @@
       });
       box.append(
         ta,
-        h('div', { class: 'rp-note-actions' }, h('button', { class: 'btn rp-note-save', type: 'button', text: 'Save note', onclick: () => closeNote(true) }), h('button', { class: 'linklike', type: 'button', text: 'Cancel', onclick: () => closeNote(false) }), n.id ? h('button', { class: 'linklike rp-danger', type: 'button', text: 'Delete', onclick: () => deleteNote(n.id) }) : null)
+        h('div', { class: 'rp-note-actions' }, h('button', { class: 'btn rp-note-save', type: 'button', text: tr('rp.saveNote', null, 'Save note'), onclick: () => closeNote(true) }), h('button', { class: 'linklike', type: 'button', text: tr('ac.cancel', null, 'Cancel'), onclick: () => closeNote(false) }), n.id ? h('button', { class: 'linklike rp-danger', type: 'button', text: tr('bd.delete', null, 'Delete'), onclick: () => deleteNote(n.id) }) : null)
       );
       setTimeout(() => ta.isConnected && ta.focus(), 0);
     } else {
       box.append(h('p', { class: 'rp-note-text', text: n.text }));
       if (!S.playing && !S.popup) {
         box.classList.add('rp-note-click');
-        box.title = 'Click to edit';
+        box.title = tr('rp.clickToEdit', null, 'Click to edit');
         box.addEventListener('click', () => editNote(n.id));
       }
     }
@@ -990,7 +992,7 @@
     const boxes = [];
     if (card) for (const n of card.notes) boxes.push(S.editing && S.editing.id === n.id ? noteBox(n, card, true) : noteBox(n, card, false));
     if (S.editing && !S.editing.id && !S.playing) boxes.push(noteBox({ id: null, ref: S.editing.ref }, { round: S.round, t: S.t }, true));
-    if (!boxes.length && !S.playing && !S.scrubbing) boxes.push(h('p', { class: 'rp-margin-hint muted', text: 'Paused. Click an agent to write a note about them here, drag an agent to show where they should have been, or draw on the map.' }));
+    if (!boxes.length && !S.playing && !S.scrubbing) boxes.push(h('p', { class: 'rp-margin-hint muted', text: tr('rp.pausedClickAnAgent', null, 'Paused. Click an agent to write a note about them here, drag an agent to show where they should have been, or draw on the map.') }));
     P.margin.replaceChildren(...boxes);
     P.margin.classList.toggle('rp-fading', !!(S.popup && S.popup.fading));
     layoutNotes();
@@ -1066,7 +1068,7 @@
     P.addNote.disabled = !paused;
     const m = paused && !S.popup ? markAt(S.round, S.t) : null;
     P.clearMark.disabled = !m;
-    P.editHint.textContent = paused ? '' : 'Pause to draw, move agents or write notes.';
+    P.editHint.textContent = paused ? '' : tr('rp.pauseToDrawMove', null, 'Pause to draw, move agents or write notes.');
     P.stage.classList.toggle('rp-paused', paused);
     const board = P.header.querySelector('.rp-toboard');
     if (board && window.ScoutBoard) board.disabled = !paused;
@@ -1213,8 +1215,8 @@
   }
   function syncPlay() {
     if (!P) return;
-    P.playBtn.title = S.playing ? 'Pause' : 'Play';
-    P.playBtn.setAttribute('aria-label', S.playing ? 'Pause' : 'Play');
+    P.playBtn.title = S.playing ? tr('bd.pause', null, 'Pause') : tr('navg.play', null, 'Play');
+    P.playBtn.setAttribute('aria-label', S.playing ? tr('bd.pause', null, 'Pause') : tr('navg.play', null, 'Play'));
     P.playBtn.querySelector('path').setAttribute('d', S.playing ? 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' : 'M7 4.5v15l12-7.5z');
     P.playBtn.classList.toggle('on', S.playing);
     root.classList.toggle('rp-is-playing', S.playing);
@@ -1425,19 +1427,19 @@
     const head = h(
       'div',
       { class: 'rp-sub rp-strip-head' },
-      h('h3', { text: 'Storyboard' }),
-      cards.length ? h('span', { class: 'muted', text: `${cards.length} moment${cards.length === 1 ? '' : 's'}` }) : null,
+      h('h3', { text: tr('rp.storyboard', null, 'Storyboard') }),
+      cards.length ? h('span', { class: 'muted', text: (cards.length === 1 ? tr('rp.oneMoment', null, '1 moment') : tr('rp.momentsN', { n: cards.length }, '{n} moments')) }) : null,
       h('span', { class: 'rp-strip-status muted', role: 'status' }),
-      cards.length ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Export images', title: 'One picture per card', onclick: () => exportStoryboard('cards') }) : null,
-      cards.length ? h('button', { class: 'btn btn-quiet', type: 'button', text: 'Export one tall image', onclick: () => exportStoryboard('tall') }) : null,
+      cards.length ? h('button', { class: 'btn btn-quiet', type: 'button', text: tr('rp.exportImages', null, 'Export images'), title: tr('rp.onePicturePerCard', null, 'One picture per card'), onclick: () => exportStoryboard('cards') }) : null,
+      cards.length ? h('button', { class: 'btn btn-quiet', type: 'button', text: tr('rp.exportOneTallImage', null, 'Export one tall image'), onclick: () => exportStoryboard('tall') }) : null,
       cards.length
         ? P.confirmClear
-          ? h('span', { class: 'rp-confirm' }, h('button', { class: 'btn btn-quiet rp-danger', type: 'button', text: 'Remove all notes and drawings', onclick: () => ((P.confirmClear = false), clearAll()) }), h('button', { class: 'linklike', type: 'button', text: 'Keep', onclick: () => ((P.confirmClear = false), renderStrip()) }))
-          : h('button', { class: 'linklike', type: 'button', text: 'Clear all', onclick: () => ((P.confirmClear = true), renderStrip()) })
+          ? h('span', { class: 'rp-confirm' }, h('button', { class: 'btn btn-quiet rp-danger', type: 'button', text: tr('rp.removeAllNotesAnd', null, 'Remove all notes and drawings'), onclick: () => ((P.confirmClear = false), clearAll()) }), h('button', { class: 'linklike', type: 'button', text: tr('rp.keep', null, 'Keep'), onclick: () => ((P.confirmClear = false), renderStrip()) }))
+          : h('button', { class: 'linklike', type: 'button', text: tr('rp.clearAll', null, 'Clear all'), onclick: () => ((P.confirmClear = true), renderStrip()) })
         : null
     );
     if (!cards.length) {
-      P.strip.replaceChildren(head, h('p', { class: 'rp-empty muted', text: 'No notes yet. Pause, then click an agent to write a note about them. Notes pop up at their moment when you watch the replay again.' }));
+      P.strip.replaceChildren(head, h('p', { class: 'rp-empty muted', text: tr('rp.noNotesYetPause', null, 'No notes yet. Pause, then click an agent to write a note about them. Notes pop up at their moment when you watch the replay again.') }));
       return;
     }
     const strip = h(
@@ -1445,7 +1447,7 @@
       { class: 'rp-strip', role: 'list' },
       cards.map((card) => {
         const round = c.replay.rounds[card.round];
-        const first = card.notes.length ? card.notes[0].text.split('\n')[0] : 'Drawing';
+        const first = card.notes.length ? card.notes[0].text.split('\n')[0] : tr('rp.drawing', null, 'Drawing');
         const who = [...new Set(card.notes.map((n) => n.ref).filter(Boolean))].map((ref) => c.byRef.get(ref)).filter(Boolean);
         const go = (edit) => {
           setRound(card.round, card.t);
@@ -1455,12 +1457,12 @@
         return h(
           'div',
           { class: 'rp-card', role: 'listitem', 'data-key': card.key },
-          h('button', { class: 'rp-card-main', type: 'button', title: 'Jump to this moment', onclick: () => go(false) }, h('span', { class: 'rp-thumb' }, frameSvg(card)), h('span', { class: 'rp-card-meta' }, h('strong', { text: `R${round ? round.n : card.round + 1} · ${clock(card.t)}` }), h('span', { class: 'rp-card-who' }, who.map((p) => avatar(p, 'rp-ava-sm')))), h('span', { class: 'rp-card-text', text: first })),
+          h('button', { class: 'rp-card-main', type: 'button', title: tr('rp.jumpToThisMoment', null, 'Jump to this moment'), onclick: () => go(false) }, h('span', { class: 'rp-thumb' }, frameSvg(card)), h('span', { class: 'rp-card-meta' }, h('strong', { text: `R${round ? round.n : card.round + 1} · ${clock(card.t)}` }), h('span', { class: 'rp-card-who' }, who.map((p) => avatar(p, 'rp-ava-sm')))), h('span', { class: 'rp-card-text', text: first })),
           h(
             'div',
             { class: 'rp-card-actions' },
-            card.notes.length ? h('button', { class: 'linklike', type: 'button', text: 'Edit', onclick: () => go(true) }) : null,
-            P.confirmCard === card.key ? h('button', { class: 'linklike rp-danger', type: 'button', text: 'Really delete', onclick: () => ((P.confirmCard = null), deleteCard(card)) }) : h('button', { class: 'linklike', type: 'button', text: 'Delete', onclick: () => ((P.confirmCard = card.key), renderStrip()) })
+            card.notes.length ? h('button', { class: 'linklike', type: 'button', text: tr('ac.edit2', null, 'Edit'), onclick: () => go(true) }) : null,
+            P.confirmCard === card.key ? h('button', { class: 'linklike rp-danger', type: 'button', text: tr('rp.reallyDelete', null, 'Really delete'), onclick: () => ((P.confirmCard = null), deleteCard(card)) }) : h('button', { class: 'linklike', type: 'button', text: tr('bd.delete', null, 'Delete'), onclick: () => ((P.confirmCard = card.key), renderStrip()) })
           )
         );
       })
@@ -1509,7 +1511,7 @@
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 26px ${FONT}`;
     const round = c.replay.rounds[card.round];
-    ctx.fillText(`${c.replay.map} · Round ${round ? round.n : card.round + 1} · ${clock(card.t)}`, 32, EXPORT_W + 20);
+    ctx.fillText(tr('rp.round2', { map: c.replay.map, v: round ? round.n : card.round + 1, t: clock(card.t) }, '{map} · Round {v} · {t}'), 32, EXPORT_W + 20);
     let y = EXPORT_W + 64;
     for (const b of blocks) {
       ctx.fillStyle = b.color;
@@ -1573,16 +1575,16 @@
   async function exportStoryboard(kind) {
     const status = P && P.strip.querySelector('.rp-strip-status');
     const say = (t) => status && (status.textContent = t);
-    say('Making the pictures…');
+    say(tr('rp.makingThePictures', null, 'Making the pictures…'));
     try {
       const files = await storyboardImages(kind);
       for (const f of files) {
         D().download(f.blob, f.name);
         await new Promise((r) => setTimeout(r, 250));
       }
-      say(files.length > 1 ? `${files.length} pictures exported` : 'Picture exported');
+      say(files.length > 1 ? tr('rp.picturesExported', { length: files.length }, '{length} pictures exported') : tr('rp.pictureExported', null, 'Picture exported'));
     } catch {
-      say('The pictures could not be made.');
+      say(tr('rp.thePicturesCouldNot', null, 'The pictures could not be made.'));
     }
   }
 
@@ -1652,5 +1654,22 @@
     toggle();
   });
 
+  // A new language: the list is drawn again; an open replay is built again at the same moment.
+  window.addEventListener('scout:lang', () => {
+    if (!root) return;
+    if (S.screen === 'home') return drawHome();
+    if (!P || !S.cur) return;
+    const round = S.round;
+    const t = S.t;
+    stopLoop();
+    S.playing = false;
+    S.popup = null;
+    S.editing = null;
+    if (P.layer) P.layer.destroy();
+    if (P.ro) P.ro.disconnect();
+    P = null;
+    buildPlayer();
+    setRound(round, t);
+  });
   window.ScoutReplay = { view, open, storyboardImages };
 })();

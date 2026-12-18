@@ -202,12 +202,12 @@ button.gm-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .gm-replay-saved { color: var(--good-ink); font-weight: 600; }
 .gm-replay-error { color: var(--bad-ink); }
 .gm-server { font-size: 12.5px; white-space: nowrap; }
-.gm-achs { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.gm-achs { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-inline-start: 8px; vertical-align: middle; }
 .gm-ach { display: inline-block; padding: 1px 7px; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent-strong); font-size: 10.5px; font-weight: 700; line-height: 1.5; letter-spacing: 0.02em; white-space: nowrap; }
 .gm-ach-k3, .gm-ach-k4, .gm-ach-team-mvp { background: var(--surface-2); color: var(--text-2); }
 .gm-ach-match-mvp { background: var(--warn-soft); color: var(--warn-ink); }
-.gm-ach-remake { margin-left: 8px; background: var(--surface-2); color: var(--muted); }
-.gm-header .gm-achs { margin-left: auto; margin-right: 16px; }
+.gm-ach-remake { margin-inline-start: 8px; background: var(--surface-2); color: var(--muted); }
+.gm-header .gm-achs { margin-inline-start: auto; margin-inline-end: 16px; }
 .gm-rank { min-width: 0; }
 .gm-lb { display: block; margin-top: 2px; font-size: 11.5px; white-space: nowrap; }
 .gm-plink { max-width: 100%; }

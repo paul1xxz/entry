@@ -372,7 +372,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .me-name { font-size: 15px; white-space: nowrap; }
 .me-sub { display: flex; align-items: center; gap: 12px; }
 .me-sub > .muted { font-size: 12.5px; padding: 2px 10px; border-radius: var(--pill); background: var(--surface-2); color: var(--muted); font-weight: 500; }
-.ptag { color: var(--muted); margin-left: 2px; font-weight: 400; }
+.ptag { color: var(--muted); margin-inline-start: 2px; font-weight: 400; }
 
 /* RR progress: a label above a thin pink bar */
 .meter, .me > .meter {
@@ -441,7 +441,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: 8px;
+  margin-inline-start: 8px;
   padding: 1px 8px;
   border-radius: var(--pill);
   background: var(--surface-2);
@@ -494,7 +494,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 
 /* page / section heading with a thin rule under it */
 .section-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-height: 44px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.section-head .btn { margin-left: auto; }
+.section-head .btn { margin-inline-start: auto; }
 .section-head ~ .section-head { margin-top: 12px; }
 
 .note { color: var(--muted); font-size: 12.5px; }
@@ -574,7 +574,7 @@ button.chip-pink:hover { background: var(--accent-soft-hover); }
   content: "";
   display: inline-block;
   width: 6px; height: 6px;
-  margin-right: 6px;
+  margin-inline-end: 6px;
   border-radius: 50%;
   background: var(--accent);
   vertical-align: 1px;
@@ -600,7 +600,7 @@ button.chip-pink:hover { background: var(--accent-soft-hover); }
 .row {
   display: grid;
   /* fits a 1120px window: 588px of fixed columns + 8 gaps leaves the name about 180px */
-  grid-template-columns: 34px minmax(150px, 1fr) 30px 150px 116px 36px 36px 36px 150px;
+  grid-template-columns: 34px minmax(150px, 1fr) 40px 140px 116px 36px 36px 36px 150px;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
@@ -631,17 +631,17 @@ button.chip-pink:hover { background: var(--accent-soft-hover); }
 .psub { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; line-height: 1.35; overflow: hidden; }
 .psub > * { flex: none; }
 /* a party / group badge gives way first when the name column is narrow */
-.psub .badge { display: inline-block; flex: 0 1 auto; min-width: 26px; margin-left: 2px; padding: 0 7px; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+.psub .badge { display: inline-block; flex: 0 1 auto; min-width: 26px; margin-inline-start: 2px; padding: 0 7px; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
 .psub .state { font-size: 12px; }
 .psub .state::before { content: "· "; color: var(--muted); font-weight: 400; }
-.rr { margin-left: 6px; font-size: 12.5px; font-weight: 500; }
+.rr { margin-inline-start: 6px; font-size: 12.5px; font-weight: 500; }
 .cell-peak .rank { font-weight: 500; color: var(--muted); }
 .badge-group {
   color: var(--text);
   background: color-mix(in srgb, var(--group) var(--group-mix), var(--group-base));
 }
-.group-dot { display: inline-block; width: 7px; height: 7px; margin-right: 1px; border-radius: 50%; background: var(--group); vertical-align: 1px; }
-.psub .badge .group-dot { margin-right: 4px; }
+.group-dot { display: inline-block; width: 7px; height: 7px; margin-inline-end: 1px; border-radius: 50%; background: var(--group); vertical-align: 1px; }
+.psub .badge .group-dot { margin-inline-end: 4px; }
 /* form: up to ten rating changes, oldest first. Up sits high, down sits low. */
 .form { display: inline-flex; gap: 3px; align-items: center; height: 17px; vertical-align: middle; }
 .pip { width: 9px; height: 9px; border-radius: 3px; background: var(--track); flex: none; }
@@ -786,7 +786,7 @@ input[type='text'], input[type='search'], input[type='password'], textarea { use
 input[type='search']::-webkit-search-cancel-button {
   -webkit-appearance: none;
   width: 16px; height: 16px;
-  margin-left: 6px;
+  margin-inline-start: 6px;
   border-radius: 50%;
   background: var(--faint);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7L7 17'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
@@ -922,7 +922,7 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 }
 
 /* ---------- dodge (agent select): hold for 2 s ---------- */
-.dodge { margin-left: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dodge { margin-inline-start: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .dodge-status { font-size: 12px; color: var(--muted); max-width: 240px; line-height: 1.3; }
 .dodge-status.dodge-err { color: var(--bad-ink); }
 .dodge-btn {
@@ -973,7 +973,7 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 .nav-item[data-view='replays'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 3-6.7L3 8'/%3E%3Cpath d='M3 3v5h5'/%3E%3Cpath d='M10 9l5 3-5 3z'/%3E%3C/svg%3E"); }
 .nav-item[data-view='autopause'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M10 9v6M14 9v6'/%3E%3C/svg%3E"); }
 
-.top-tools { display: flex; align-items: center; gap: 10px; flex: none; margin-left: auto; min-width: 0; }
+.top-tools { display: flex; align-items: center; gap: 10px; flex: none; margin-inline-start: auto; min-width: 0; }
 .top-tools:empty { display: none; }
 
 .update-pill { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 12px; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent-strong); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
@@ -988,7 +988,7 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 .match-server { padding: 2px 10px; border-radius: var(--pill); background: var(--surface-2); color: var(--muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 
 /* copy / tracker icons beside a visible player name */
-.id-icons { display: inline-flex; align-items: center; gap: 1px; margin-left: 5px; vertical-align: middle; flex: none; }
+.id-icons { display: inline-flex; align-items: center; gap: 1px; margin-inline-start: 5px; vertical-align: middle; flex: none; }
 .id-icon { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; opacity: 0.5; transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease; }
 .row:hover .id-icon, .gm-srow:hover .id-icon, .mrow:hover .id-icon { opacity: 0.8; }
 .id-icon:hover, .id-icon:focus-visible { opacity: 1; color: var(--accent-strong); background: var(--hover-strong); }
@@ -1003,7 +1003,7 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 
 /* Ranked history */
 .stats.stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.stat-sub { margin-left: 8px; font-size: 12px; font-weight: 500; }
+.stat-sub { margin-inline-start: 8px; font-size: 12px; font-weight: 500; }
 .session-wl { display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
 .session-wl > span:first-child { color: var(--good-ink); }
 .session-wl > span:last-child { color: var(--bad-ink); }
@@ -1043,7 +1043,7 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 .gm-modes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .gm-modes .seg-btn, .gm-mode-tab { padding: 5px 14px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .gm-mode-tab[aria-selected='true'] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.gm-mode-tab .gm-mode-n { margin-left: 6px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.gm-mode-tab .gm-mode-n { margin-inline-start: 6px; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .gm-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
 .gm-filters select { padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
 
@@ -1078,7 +1078,7 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 /* R1: Ranked history header and list */
 
 /* A2: top bar extras */
-.top-info { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; overflow: hidden; margin-left: auto; }
+.top-info { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; overflow: hidden; margin-inline-start: auto; }
 .top-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .top-k { color: var(--muted); font-size: 11.5px; }
 .top-game { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
@@ -1252,8 +1252,8 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 
 /* Update note: a floating card at the top right, hard to miss (it hides itself after a minute). */
 .update-pill { position: fixed; top: 58px; right: 18px; z-index: 900; gap: 6px; padding: 10px 10px 10px 16px; border-radius: 14px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; box-shadow: 0 10px 30px rgba(194, 24, 91, 0.35), 0 2px 6px rgba(0, 0, 0, 0.15); animation: update-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both, update-glow 2.2s ease-in-out 0.5s 3; }
-.update-pill-label { margin-left: 2px; font-variant-numeric: tabular-nums; }
-.update-pill-action { margin-left: 6px; font-size: 12.5px; color: #ad1457; }
+.update-pill-label { margin-inline-start: 2px; font-variant-numeric: tabular-nums; }
+.update-pill-action { margin-inline-start: 6px; font-size: 12.5px; color: #ad1457; }
 .update-pill-action:hover:not(:disabled) { background: rgba(255, 255, 255, 0.88); }
 .update-pill[data-state='downloading'] { animation: update-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .update-pill-close { color: #fff; }
@@ -1269,3 +1269,19 @@ input[type='search']::-webkit-search-cancel-button:hover { background: var(--acc
 .gear-btn.gear-labelled:hover { background: var(--hover-strong, rgba(0,0,0,0.05)); color: var(--accent-strong); }
 .gear-btn.gear-labelled:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .gear-btn.gear-labelled .ico { width: 17px; height: 17px; }
+
+/* 1.3.3 · Right-to-left: a Riot ID reads "Name#tag" in any language. In a line of text the name and
+   tag form one left-to-right run; in a flex row the tag is put on the right side of the name. */
+[dir='rtl'] span:is(.pname, .ptag, .fr-name, .fr-tag, .ac-name, .ac-tag) { unicode-bidi: normal; }
+[dir='rtl'] :is(.pline, .gm-pline) { unicode-bidi: isolate; }
+[dir='rtl'] :is(.lobby-name, .fr-nameline, .fr-dname, .ac-line) > :is(.ptag, .fr-tag, .ac-tag) { order: -1; }
+[dir='rtl'] .ac-line h2 { unicode-bidi: isolate; direction: ltr; }
+/* Media controls and time sliders keep playing left to right, as in the game (only the text is mirrored). */
+[dir='rtl'] .rp-controls > .rp-ctl-row:first-child, [dir='rtl'] .bd-tl { direction: ltr; }
+/* Long rank names (Aufgestiegen 3, Бессмертный 2) shorten with … inside their column; the full name is the tooltip. */
+.row .cell { min-width: 0; }
+.row .rank { max-width: 100%; min-width: 0; }
+.row .rank-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[dir='rtl'] span:is(.pname, .ptag, .fr-name, .fr-tag, .ac-name, .ac-tag) { direction: ltr; }
+/* Win–loss counts read left to right in every language (1 – 0, not 0 – 1). */
+[dir='rtl'] :is(.session-wl, .top-wl .top-v, .wl) { direction: ltr; unicode-bidi: isolate; }

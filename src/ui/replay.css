@@ -53,7 +53,7 @@
 .rp-savestate.rp-bad { color: var(--danger); }
 
 .rp-rounds { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
-.rp-rounds-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; margin-right: 6px; }
+.rp-rounds-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; margin-inline-end: 6px; }
 .rp-round { position: relative; width: 30px; height: 36px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; border: 1.5px solid transparent; border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
 .rp-round-n { font-size: 12.5px; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .rp-round-wl { font-size: 9.5px; font-weight: 700; line-height: 1.1; }
@@ -64,12 +64,12 @@
 .rp-round:hover { border-color: var(--faint); }
 .rp-round.on { border-color: var(--accent); box-shadow: var(--ring); }
 .rp-round:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.rp-round-swap { margin-left: 10px; }
+.rp-round-swap { margin-inline-start: 10px; }
 .rp-round-noted::after { content: ''; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); border: 1.5px solid var(--bg); }
 
 .rp-roster { display: flex; gap: 8px 18px; flex-wrap: wrap; }
 .rp-team { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.rp-team-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.rp-team-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-inline-end: 4px; }
 .rp-player-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 2px; border: 0; border-radius: var(--pill); background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; max-width: 150px; }
 .rp-player-chip:hover { background: var(--hover-strong); }
 .rp-player-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -102,14 +102,14 @@
 .rp-note-click:hover { background: var(--hover-strong); }
 .rp-note-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 12.5px; }
 .rp-note-head strong { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rp-note-when { margin-left: auto; flex: none; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.rp-note-when { margin-inline-start: auto; flex: none; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .rp-note-pin { width: 10px; height: 10px; border-radius: 2px; background: var(--accent); transform: rotate(45deg); margin: 0 4px; flex: none; }
 .rp-note-text { font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .rp-note-input { display: block; width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; }
 .rp-note-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
 .rp-note-actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .rp-note-actions .btn { padding: 4px 14px; font-size: 12.5px; }
-.rp-note-actions .rp-danger { margin-left: auto; }
+.rp-note-actions .rp-danger { margin-inline-start: auto; }
 @keyframes rp-pop { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
 
 .rp-leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -135,15 +135,15 @@
 .rp-scrub:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rp-track { position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .rp-fill { height: 100%; width: 0; background: var(--accent); }
-.rp-knob { position: absolute; top: 15px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); box-sizing: border-box; pointer-events: none; }
+.rp-knob { position: absolute; top: 15px; width: 14px; height: 14px; margin-inline-start: -7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); box-sizing: border-box; pointer-events: none; }
 .rp-marks { position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; }
 .rp-mk { position: absolute; pointer-events: auto; }
-.rp-mk-kill { top: 15px; width: 3px; height: 14px; margin-left: -1.5px; border-radius: 2px; background: var(--faint); }
+.rp-mk-kill { top: 15px; width: 3px; height: 14px; margin-inline-start: -1.5px; border-radius: 2px; background: var(--faint); }
 .rp-mk-ally { background: #2f8fe0; }
 .rp-mk-enemy { background: #ff4d5e; }
-.rp-mk-spike, .rp-mk-defuse { top: 17px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); background: #e0a800; border: 1.5px solid var(--bg); }
+.rp-mk-spike, .rp-mk-defuse { top: 17px; width: 8px; height: 8px; margin-inline-start: -4px; transform: rotate(45deg); background: #e0a800; border: 1.5px solid var(--bg); }
 .rp-mk-defuse { background: #12a150; }
-.rp-mk-note { top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--accent); border: 1.5px solid var(--bg); }
+.rp-mk-note { top: 1px; width: 10px; height: 10px; margin-inline-start: -5px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--accent); border: 1.5px solid var(--bg); }
 
 .rp-editbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 40px; }
 .rp-editbar.rp-off .sd-bar, .rp-editbar.rp-off .btn { opacity: 0.45; }
@@ -152,7 +152,7 @@
 
 /* ---------- storyboard strip ---------- */
 .rp-strip-head .btn { padding: 4px 12px; font-size: 12.5px; }
-.rp-strip-status { font-size: 12.5px; margin-left: auto; }
+.rp-strip-status { font-size: 12.5px; margin-inline-start: auto; }
 .rp-strip { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 10px; }
 .rp-card { flex: none; width: 168px; display: flex; flex-direction: column; gap: 4px; }
 .rp-card-main { display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1.5px solid transparent; border-radius: 12px; background: var(--surface-2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -161,7 +161,7 @@
 .rp-thumb { display: block; width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #16141a; }
 .rp-thumb-svg { display: block; width: 100%; height: 100%; pointer-events: none; }
 .rp-card-meta { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.rp-card-who { display: inline-flex; gap: 5px; margin-left: auto; padding-right: 2px; }
+.rp-card-who { display: inline-flex; gap: 5px; margin-inline-start: auto; padding-right: 2px; }
 .rp-card-text { font-size: 12.5px; line-height: 1.35; color: var(--text-2, var(--text)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; min-height: 34px; }
 .rp-card-actions { display: flex; gap: 12px; padding: 0 6px; font-size: 12.5px; }
-.rp-casts { margin-left: 6px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-casts { margin-inline-start: 6px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
