@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+
+- Account worth works again. When Riot doesn't return the store's price list, skins are priced at the usual price for their content tier; skins with no tier (battle pass, contracts, free) still count as 0, and Radianite upgrade levels aren't counted.
+
 ## 1.3.1
 
 - The Settings button at the bottom of the sidebar now shows the word "Settings" next to the gear.

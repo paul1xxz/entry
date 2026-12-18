@@ -3,6 +3,10 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.3.2',
+    items: ['Account worth works again: if Riot doesn’t send the store’s price list, each skin is priced at the usual price for its tier (battle pass, contract and free skins still count as 0).'],
+  },
+  {
     version: '1.3.1',
     items: ['The Settings button now says “Settings” next to the gear, so it’s easier to find.'],
   },
