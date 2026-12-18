@@ -425,9 +425,9 @@ class Settings {
     return this.getStartup();
   }
 
-  /** Look for a new version on GitHub when Entry opens. Off unless turned on. */
+  /** Look for a new version on GitHub when Entry opens. On unless turned off. */
   getCheckUpdates() {
-    return this.data.checkUpdates === true;
+    return this.data.checkUpdates !== false;
   }
 
   setCheckUpdates(on) {

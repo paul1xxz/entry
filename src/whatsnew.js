@@ -3,6 +3,13 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.2.3',
+    items: [
+      'The update check is on by default: Entry asks GitHub once when it opens (Settings → Updates to turn it off).',
+      'A new version now shows as a pink card with a Download button at the top right, instead of a small pill.',
+    ],
+  },
+  {
     version: '1.2.2',
     items: ['Career scoreboards and Replays now fill in every player’s name, even when the match data leaves it out.', 'Bullet dodge, Lanes and the other mouse games no longer steer toward where your pointer was resting: the mouse takes over only once you move it.'],
   },

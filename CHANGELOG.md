@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.3
+
+- The update check is now on by default (one request to GitHub releases when Entry opens; turn it off in Settings → Updates).
+- A new version shows as a pink card with a Download button at the top right, easier to notice than the old small pill.
+
 ## 1.2.2
 
 - Bullet dodge, Lanes and other mouse-steered games no longer move on their own toward a resting pointer; the mouse steers only after you move it, and stops when it leaves the game.

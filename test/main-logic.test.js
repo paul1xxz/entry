@@ -425,12 +425,12 @@ const fakeFetch = (overrides = {}) => async (url) => {
     // ---- settings: update check and Game mode ----
     const f8 = path.join(dir, 'settings8.json');
     const up = new Settings(f8);
-    assert.equal(up.getCheckUpdates(), false);
-    assert.equal(up.setCheckUpdates('true'), false);
+    assert.equal(up.getCheckUpdates(), true);
+    assert.equal(up.setCheckUpdates('false'), true);
     assert.equal(fs.existsSync(f8), false);
-    assert.equal(up.setCheckUpdates(true), true);
-    assert.equal(new Settings(f8).getCheckUpdates(), true);
-    ok('update check: off by default, persisted');
+    assert.equal(up.setCheckUpdates(false), false);
+    assert.equal(new Settings(f8).getCheckUpdates(), false);
+    ok('update check: on by default, turning it off sticks');
 
     assert.equal(up.getGameMode(), true);
     assert.equal(up.setGameMode('no'), true);

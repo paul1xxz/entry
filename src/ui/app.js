@@ -1867,7 +1867,7 @@
         })
       : null;
 
-    // Updates: off by default; needs an update source (a GitHub repository) to be set up
+    // Updates: on by default; needs an update source (a GitHub repository) to be set up
     const canUpdates = typeof api.setCheckUpdates === 'function';
     const upd = st.updates && typeof st.updates === 'object' ? st.updates : {};
     // an update source (a GitHub repository) has to be set up before this can be turned on
