@@ -114,7 +114,9 @@ class Assets {
           value = {};
           for (const s of skins || []) {
             if (!s || !s.contentTierUuid) continue;
-            for (const l of s.levels || []) if (l && l.uuid) value[String(l.uuid).toLowerCase()] = String(s.contentTierUuid).toLowerCase();
+            // the skin itself is its first level; upgrades (levels 2+) are bought with Radianite, not VP
+            const l = (s.levels || [])[0];
+            if (l && l.uuid) value[String(l.uuid).toLowerCase()] = String(s.contentTierUuid).toLowerCase();
           }
         } else if (kind === 'accessories') {
           const [buddies, sprays, cards, titles] = await Promise.all(['/v1/buddies/levels', '/v1/sprays', '/v1/playercards', '/v1/playertitles'].map((u) => this.json(u).catch(() => [])));

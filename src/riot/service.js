@@ -10,7 +10,7 @@ const { serverName } = require('./servers');
 const friendsLib = require('./friends');
 
 const VP = '85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741'; // VALORANT Points currency id
-const { ITEM_TYPE, parseWallet, parseAccessoryStore, offerPrices, ownedSkins, accountWorth } = require('./storeinfo');
+const { ITEM_TYPE, TIER_PRICE, parseWallet, parseAccessoryStore, offerPrices, ownedSkins, accountWorth } = require('./storeinfo');
 const MIN = 60 * 1000;
 const FORM_GAMES = 10; // rating changes shown per player
 const PARTY_REFRESH_MS = 30 * 1000; // how often "who queued together" is re-read once a match has settled
@@ -725,9 +725,19 @@ class Service extends EventEmitter {
     if (this.worth && this.worth.for === self && Date.now() - this.worth.at < 10 * MIN) return this.worth.value;
     const c = this.client;
     const ent = await c.remote('pd', `store/v1/entitlements/${self}/${ITEM_TYPE.skin}`);
-    // Without the store's price list every skin would count as 0, so report it as unavailable.
-    const prices = offerPrices(await c.remote('pd', 'store/v1/offers/'));
-    if (!prices.size) throw new Error('store prices unavailable');
+    // Prices from the store's price list; if Riot doesn't answer with one, the usual price of
+    // each skin's content tier (skins with no tier, i.e. battle pass, contracts and free ones, count 0).
+    let prices = new Map();
+    try {
+      prices = offerPrices(await c.remote('pd', 'store/v1/offers/'));
+    } catch {
+      prices = new Map();
+    }
+    if (!prices.size) {
+      const tiers = (await this.assets.extra('skinTiers').catch(() => null)) || {};
+      for (const [id, tier] of Object.entries(tiers)) if (TIER_PRICE[tier]) prices.set(id, TIER_PRICE[tier]);
+      if (!prices.size) throw new Error('store prices unavailable');
+    }
     const value = Object.assign(accountWorth(ownedSkins(ent), prices), { at: Date.now() });
     this.worth = { for: self, at: Date.now(), value };
     return value;
