@@ -39,8 +39,8 @@
   const BASE_CSS = [
     ':where(.top-tools){display:flex;align-items:center;gap:10px;flex:none;margin-left:auto;min-width:0}',
     ':where(.update-pill){display:inline-flex;align-items:center;gap:2px;padding:2px 4px 2px 12px;border-radius:var(--pill);background:var(--accent-soft);color:var(--accent-strong);font-size:12.5px;font-weight:600;white-space:nowrap}',
-    ':where(.update-pill-open){display:inline-flex;align-items:center;gap:6px;padding:4px 0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}',
-    ':where(.update-pill-open:disabled){cursor:default}',
+    ':where(.update-pill-action){padding:4px 10px;border:0;border-radius:var(--pill);background:#fff;color:var(--accent-strong);font:inherit;font-weight:700;cursor:pointer}',
+    ':where(.update-pill-action:disabled){cursor:default}',
     ':where(.update-pill-close){display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}',
     ':where(.update-pill-close:hover){background:var(--accent-soft-hover)}',
     ':where(.update-pill .ico){width:15px;height:15px}',
@@ -1901,7 +1901,7 @@
     const version = upd.version || st.version || st.appVersion || api.version || null;
     const updates = switchRow(
       tr('set.updatesCheck', null, 'Check for updates when Entry opens'),
-      'Asks GitHub once each time Entry opens. If there’s a newer version, a note shows at the top right for a minute. Nothing is downloaded or installed.',
+      tr('set.updatesDesc', null, 'The installed version updates itself: new versions download in the background and install when you restart Entry. The portable version shows a note with a download link instead.'),
       canUpdates && repo && updatesOn,
       async (on, input) => {
         input.disabled = true;
@@ -1979,6 +1979,7 @@
         [tr('set.updates', null, 'Updates'), 'Updates'],
         updates.el,
         !repo ? h('p', { class: 'set-desc muted', text: 'No update source is set up yet.' }) : !canUpdates ? h('p', { class: 'set-desc muted', text: 'This setting is not available in this version.' }) : null,
+        upd.kind ? h('p', { class: 'set-desc muted', 'data-copy-kind': upd.kind, text: tr('set.updatesKind', { kind: upd.kind === 'installed' ? tr('set.kindInstalled', null, 'Installed') : upd.kind === 'portable' ? tr('set.kindPortable', null, 'Portable') : tr('set.kindDev', null, 'Development copy') }, 'This copy: ' + upd.kind) }) : null,
         h('p', { class: 'set-desc muted', text: version ? tr('set.version', { v: String(version).replace(/^v?/, 'v') }, `You have Entry ${String(version).replace(/^v?/, 'v')}.`) : 'Entry’s version is not known.' })
       ),
       h(
@@ -2255,11 +2256,16 @@
   }
 
 
-  // ---------- update note (top right, once per app open, gone after a minute) ----------
+  // ---------- update card (top right) ----------
+  // Portable copy: "New update available" with Download (the release page), once per app open,
+  // gone after a minute. Installed copy: "Downloading update · 42%", then "Update ready" with
+  // Restart; both stay until closed (the update installs when Entry quits anyway).
   const UPDATE_SHOW_MS = 60 * 1000;
   const UPDATE_SEEN_KEY = 'scoutboard.updateShown'; // per window session: a reload doesn't show it again
-  let update = null; // { version, url } while the note is up
+  const UN = () => window.ScoutUpdateNote || null;
+  let update = null; // the normalized state while the card is up
   let updateTimer = null;
+  let updateClosed = ''; // "state:version" the user closed
   let $update = null;
 
   function updateSeen(version) {
@@ -2270,49 +2276,69 @@
     }
   }
   function showUpdate(u) {
-    if (!u || typeof u !== 'object') return;
-    const version = String(u.version || '').replace(/^v/i, '').trim();
-    const url = typeof u.url === 'string' && /^https:\/\/github\.com\//.test(u.url) ? u.url : null;
-    if (!version || !/^[0-9A-Za-z.+-]{1,40}$/.test(version) || update || updateSeen(version)) return;
-    try {
-      sessionStorage.setItem(UPDATE_SEEN_KEY, version);
-    } catch {
-      /* the note still shows once */
+    if (!UN()) return;
+    const n = UN().normalize(u);
+    if (!n) return;
+    if (n.state === 'note') {
+      if (update || updateSeen(n.version)) return;
+      try {
+        sessionStorage.setItem(UPDATE_SEEN_KEY, n.version);
+      } catch {
+        /* the note still shows once */
+      }
+      clearTimeout(updateTimer);
+      updateTimer = setTimeout(hideUpdate, UPDATE_SHOW_MS);
+    } else {
+      if (updateClosed === n.state + ':' + n.version) return;
+      clearTimeout(updateTimer); // never auto-hidden while downloading or ready
+      updateTimer = null;
     }
-    update = { version, url };
-    clearTimeout(updateTimer);
-    updateTimer = setTimeout(hideUpdate, UPDATE_SHOW_MS);
-    if (snap) renderTop();
+    const same = update && update.state === n.state && update.version === n.version && $update && $update.isConnected;
+    update = n;
+    if (same) updateNote(); // progress: change the text in place (no re-insert, no replayed animation)
+    else if (snap) renderTop();
   }
   function hideUpdate() {
     clearTimeout(updateTimer);
     updateTimer = null;
     if (!update) return;
+    if (update.state !== 'note') updateClosed = update.state + ':' + update.version;
     update = null;
     if ($update) $update.remove();
     if (snap) renderTop();
   }
-  function updateNote() {
-    if (!update) return null;
-    if (!$update) {
-      const open = h('button', {
-        class: 'update-pill-open',
-        type: 'button',
-        onclick: () => {
-          const u = update;
-          if (!u || !u.url) return;
-          const opener = api.openUpdate || api.openRelease;
-          if (typeof opener === 'function') opener(u.url).catch(() => {});
-        },
-      });
-      const close = h('button', { class: 'update-pill-close', type: 'button', 'aria-label': 'Hide the update note', title: 'Hide', onclick: hideUpdate }, icon('close'));
-      $update = h('div', { class: 'update-pill', role: 'status' }, open, close);
-      $update.open = open;
+  function updateAction() {
+    const u = update;
+    if (!u) return;
+    if (u.state === 'ready') {
+      if (typeof api.installUpdate === 'function') api.installUpdate().catch(() => {});
+      return;
     }
-    const canOpen = !!update.url && (typeof api.openUpdate === 'function' || typeof api.openRelease === 'function');
-    $update.open.replaceChildren(icon('arrowUp'), h('span', { text: `New update available · v${update.version}` }));
-    $update.open.disabled = !canOpen;
-    $update.open.title = canOpen ? 'Open the release page in your browser' : '';
+    if (u.state === 'note' && u.url) {
+      const opener = api.openUpdate || api.openRelease;
+      if (typeof opener === 'function') opener(u.url).catch(() => {});
+    }
+  }
+  function updateNote() {
+    if (!update || !UN()) return null;
+    if (!$update) {
+      const label = h('span', { class: 'update-pill-label' });
+      const action = h('button', { class: 'update-pill-action', type: 'button', onclick: updateAction });
+      const close = h('button', { class: 'update-pill-close', type: 'button', onclick: hideUpdate }, icon('close'));
+      $update = h('div', { class: 'update-pill', role: 'status' }, icon('arrowUp'), label, action, close);
+      Object.assign($update, { label, action, close });
+    }
+    const txt = UN().noteText(update, tr);
+    $update.dataset.state = update.state;
+    $update.label.textContent = txt.text;
+    const canAct = txt.action === 'restart' ? typeof api.installUpdate === 'function' : txt.action === 'download' && (typeof api.openUpdate === 'function' || typeof api.openRelease === 'function');
+    $update.action.hidden = !txt.action;
+    $update.action.textContent = txt.actionText || '';
+    $update.action.disabled = !canAct;
+    $update.action.title = txt.action === 'restart' ? tr('upd.restartTitle', null, 'Restart Entry and install the update') : canAct ? tr('upd.downloadTitle', null, 'Open the release page in your browser') : '';
+    const hide = tr('upd.hide', null, 'Hide');
+    $update.close.title = hide;
+    $update.close.setAttribute('aria-label', hide);
     return $update;
   }
   if (typeof api.onUpdate === 'function') api.onUpdate(showUpdate);
@@ -2380,7 +2406,9 @@
       if (!$topTools) {
         $topTools = h('div', { class: 'top-tools' });
       }
-      $topTools.replaceChildren(...tools);
+      // only when something changed: re-inserting the card would replay its animation
+      const cur = Array.from($topTools.children);
+      if (cur.length !== tools.length || cur.some((c, i) => c !== tools[i])) $topTools.replaceChildren(...tools);
       kids.push($topTools);
     }
     $top.replaceChildren(...kids);

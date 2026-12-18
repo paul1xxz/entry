@@ -3,6 +3,15 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.3.0',
+    items: [
+      'Entry now has an installer, Entry-Setup.exe (no admin needed), and the installed version updates itself: new versions download in the background and install when you restart Entry.',
+      'While an update downloads, the pink card at the top right shows its progress; when it’s ready, press Restart (or just quit Entry later and it installs then).',
+      'The portable Entry.exe is still there: it shows a note with a Download button when a new version is out. Both share the same settings.',
+      'Settings → Updates says whether this copy is Installed or Portable.',
+    ],
+  },
+  {
     version: '1.2.3',
     items: [
       'A game opened from a Live match player is always split into its two teams, with rounds, like Career.',

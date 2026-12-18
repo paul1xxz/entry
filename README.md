@@ -2,7 +2,7 @@
 
 *Formerly Scoutboard. Named for the player who always goes in first.*
 
-**[Download for Windows](https://github.com/Paul1xxz/entry/releases/latest/download/Entry.exe)** · [All releases](https://github.com/Paul1xxz/entry/releases) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md)
+**[Download for Windows](https://github.com/Paul1xxz/entry/releases/latest/download/Entry-Setup.exe)** (installer, updates itself) · [Portable version](https://github.com/Paul1xxz/entry/releases/latest/download/Entry.exe) · [All releases](https://github.com/Paul1xxz/entry/releases) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md)
 
 A desktop companion for VALORANT on Windows. It reads data from your game; the one thing it can do in the game is the Dodge button (see below). It shows:
 
@@ -22,19 +22,21 @@ A desktop companion for VALORANT on Windows. It reads data from your game; the o
 - **Strategy board**: pick a map, drag (or click to pick up and click to place) agents and abilities, abilities with their real areas (smokes, walls, cones; turn them by their handle), sized text boxes, the game's callouts, a play in up to 5 steps, a round imported from a replay that plays inside the board, save boards, export a picture or a `.scoutboard` file and open one.
 - **Replays**: a 2D replay of any match (except deathmatch, which has no rounds) from Riot's match data (positions are exact at each kill and estimated in between), with play, pause, speed, kill markers, drawing and storyboard notes that pop up while you watch. Saved replays stay after Riot's history drops the match. Export and import `.scoutreplay` files to share them with your notes.
 - **Auto-pause**: pauses Spotify, YouTube, Twitch and other media through Windows' media controls when a match starts, and can resume them afterwards. Discord is always left alone. Off by default.
-- **Settings** (gear button): close to tray (on by default: the window's X keeps Entry in the system tray; quit from the tray icon's menu), bring Entry to the front when a match is found (off by default), the Dodge button, appearance (Light, Dark or Match Windows), Discord status (off by default), Tabs (turn off any tab you don't use; it then isn't loaded and does no background work), Start with Windows (off), and the update check (on by default; it checks the public GitHub releases of Paul1xxz/entry once when Entry opens, and never downloads anything).
+- **Settings** (gear button): close to tray (on by default: the window's X keeps Entry in the system tray; quit from the tray icon's menu), bring Entry to the front when a match is found (off by default), the Dodge button, appearance (Light, Dark or Match Windows), Discord status (off by default), Tabs (turn off any tab you don't use; it then isn't loaded and does no background work), Start with Windows (off), and updates (on by default; the installed version updates itself from the public GitHub releases of Paul1xxz/entry, the portable version shows a note with a download link; Settings → Updates shows which kind your copy is).
 
 It is an original app. It is not Ascend, DailyVal or any other existing product, and it is not approved by Riot.
 
 ## Run it
 
-**The easy way:** double-click `Entry.exe`, then open VALORANT or just the Riot Client. Nothing to install. It takes a few seconds to appear each time because the single file unpacks itself first.
+**Recommended: `Entry-Setup.exe`.** Run it once: Entry installs for your Windows user only (no admin prompt), adds Desktop and Start menu shortcuts and opens. Then open VALORANT or just the Riot Client. The installed version **updates itself**: when a new version is out it downloads in the background (a pink card at the top right shows the progress) and installs when you restart Entry, or when you next quit it. Uninstall from Windows Settings → Apps; your settings in `%AppData%\Entry` are kept.
+
+**Portable: `Entry.exe`.** One file, nothing to install: double-click it. It takes a few seconds to appear each time because the single file unpacks itself first. It doesn't update itself; when a new version is out it shows a note with a Download button. Both versions share the same settings, so you can switch between them.
 
 Windows will show a blue "Windows protected your PC" box the first time, because the app is not code-signed. Choose **More info**, then **Run anyway**.
 
 **Without the game:** once Entry has seen VALORANT run once, opening just the Riot Client (signed in) is enough for the store, Career, accounts and friends. Live match needs the game.
 
-**From source:** install [Node.js](https://nodejs.org) (LTS), then double-click `Start.bat`, or run `npm install` and `npm start`. To rebuild the single-file app yourself, run `npm run dist`; it lands in `dist/`.
+**From source:** install [Node.js](https://nodejs.org) (LTS), then double-click `Start.bat`, or run `npm install` and `npm start`. To build the installer and the portable app yourself, run `npm run dist`; they land in `dist/`.
 
 ## What it does and does not do
 
