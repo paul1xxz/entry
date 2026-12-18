@@ -4,7 +4,7 @@
 const WHATSNEW = Object.freeze([
   {
     version: '1.2.2',
-    items: ['Career scoreboards and Replays now fill in every player’s name, even when the match data leaves it out.'],
+    items: ['Career scoreboards and Replays now fill in every player’s name, even when the match data leaves it out.', 'Bullet dodge, Lanes and the other mouse games no longer steer toward where your pointer was resting: the mouse takes over only once you move it.'],
   },
   {
     version: '1.2.1',

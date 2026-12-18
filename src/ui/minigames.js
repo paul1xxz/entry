@@ -306,6 +306,8 @@
       pressed.clear();
       mouse.click = false;
       mouse.down = false;
+      mouse.on = false; // the pointer steers only once it moves during the run
+      mouse.sx = null;
       ui.setScore(scoreOf(s));
       ui.setStatus(cfg.status ? cfg.status(s) : '');
       ui.hide();
@@ -319,6 +321,8 @@
       loop.stop();
       held.clear();
       mouse.down = false;
+      mouse.on = false;
+      mouse.sx = null;
       ui.stage.classList.remove('mg-playing');
       draw();
       ui.card('pause', { score: scoreOf(s) }, resume);
@@ -431,11 +435,23 @@
       const b = cv.canvas.getBoundingClientRect();
       return { x: (e.clientX - b.left - view.ox) / view.k, y: (e.clientY - b.top - view.oy) / view.k };
     };
+    // The pointer only steers after it has really moved during a run (not where it rested to
+    // press Play), and stops steering when it leaves the game.
     cv.canvas.addEventListener('mousemove', (e) => {
       const p = toWorld(e);
       mouse.x = p.x;
       mouse.y = p.y;
-      mouse.on = true;
+      if (phase !== 'run') return;
+      if (mouse.sx === null || mouse.sx === undefined) {
+        mouse.sx = e.clientX;
+        mouse.sy = e.clientY;
+        return;
+      }
+      if (!mouse.on && Math.hypot(e.clientX - mouse.sx, e.clientY - mouse.sy) >= 6) mouse.on = true;
+    });
+    cv.canvas.addEventListener('mouseleave', () => {
+      mouse.on = false;
+      mouse.sx = null;
     });
     cv.canvas.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || phase !== 'run') return;
