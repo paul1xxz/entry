@@ -11,7 +11,7 @@ const THEMES = Object.freeze(['light', 'dark', 'system']);
 const DISCORD_DEFAULTS = Object.freeze({ enabled: false, appId: '', showRank: true, showMatch: true });
 const DISMISS_LIMIT = 100;
 // Tabs that can be turned off in Settings → Tabs. Live match and Settings are always there.
-const TAB_IDS = Object.freeze(['games', 'friends', 'accounts', 'store', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause']);
+const TAB_IDS = Object.freeze(['games', 'friends', 'accounts', 'store', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause', 'pastnames']);
 // Everything is on unless turned off (none of these tabs is experimental-by-default).
 const TAB_DEFAULTS = Object.freeze(Object.fromEntries(TAB_IDS.map((t) => [t, true])));
 const AUTOPAUSE_WHEN = Object.freeze(['found', 'loads']);
@@ -566,6 +566,20 @@ class Settings {
     return this.getAutoPause();
   }
 
+
+  /** Past names: the user's HenrikDev key, encrypted by the caller (base64), or null. */
+  getHenrikKeyBlob() {
+    const p = this.data.pastnames && typeof this.data.pastnames === 'object' ? this.data.pastnames : {};
+    return typeof p.key === 'string' && p.key.length > 0 && p.key.length < 4096 ? p.key : null;
+  }
+
+  setHenrikKeyBlob(blob) {
+    const p = this.data.pastnames && typeof this.data.pastnames === 'object' ? Object.assign({}, this.data.pastnames) : {};
+    if (typeof blob === 'string' && blob) p.key = blob;
+    else delete p.key;
+    this.data.pastnames = p;
+    this.write();
+  }
 
   /** This install's random salt for friend refs (made once, kept so refs stay the same). */
   friendSalt() {

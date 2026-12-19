@@ -454,7 +454,7 @@ const fakeFetch = (overrides = {}) => async (url) => {
     // ---- tabs ----
     const f10 = path.join(dir, 'settings10.json');
     const tb = new Settings(f10);
-    assert.equal(TAB_IDS.length, 12);
+    assert.equal(TAB_IDS.length, 13); // 1.3.5: Past names
     assert.ok(!TAB_IDS.includes('matches'), 'Ranked history was removed in 1.1.0');
     assert.ok(TAB_IDS.every((t) => tb.getTabs()[t] === true));
     tb.setTabs({ friends: 'no', nope: false, live: false });

@@ -229,6 +229,7 @@
     ['board', tr('nav.board', null, 'Strategy board'), tr('app.drawPlaysOnThe', null, 'Draw plays on the maps.')],
     ['sync', tr('nav.sync', null, 'Settings sync'), tr('app.copyYourGameSettings', null, 'Copy your game settings to another account.')],
     ['autopause', tr('nav.autopause', null, 'Auto-pause'), tr('app.pauseMusicAndVideos', null, 'Pause music and videos when a match loads.')],
+    ['pastnames', tr('nav.pastnames', null, 'Past names'), tr('app.pastNamesDesc', null, 'Every Riot ID an account has gone by.')],
   ]);
   const TAB_KEYS = new Set(TABS().map((t) => t[0]));
   const canTabs = () => typeof api.setTabs === 'function';
@@ -265,6 +266,7 @@
     board: { js: ['draw.js', 'board.js'], css: ['board.css'] },
     replays: { js: ['draw.js', 'replay.js'], css: ['replay.css'] },
     autopause: { js: ['autopause.js'], css: ['autopause.css'] },
+    pastnames: { js: ['pastnames.js'], css: ['pastnames.css'] },
   };
   // Pages whose links lead into another page: that page comes along when it's turned on,
   // so the links (player names, scoreboards, "Open in Strategy board") are there at once.
@@ -1407,6 +1409,7 @@
     board: ['ScoutBoard', tr('app.theStrategyBoardIs', null, 'The strategy board is not available'), tr('app.theStrategyBoardDid', null, 'The strategy board did not load. Restart Entry to try again.')],
     replays: ['ScoutReplay', tr('app.replaysAreNotAvailable', null, 'Replays are not available'), tr('app.theReplaysPageDid', null, 'The replays page did not load. Restart Entry to try again.')],
     autopause: [['ScoutAutoPause', 'ScoutAutopause'], tr('app.autoPauseIsNot', null, 'Auto-pause is not available'), tr('app.theAutoPausePage', null, 'The Auto-pause page did not load. Restart Entry to try again.')],
+    pastnames: ['ScoutPastNames', tr('app.pastNamesNotAvailable', null, 'Past names are not available'), tr('pn.didntLoad', null, 'Past names didn’t load. Restart Entry to try again.')],
   });
   function pageModule(name) {
     const names = [OWN_PAGES()[name][0]].flat();
@@ -2668,7 +2671,7 @@
   }
 
   // These pages draw themselves and keep their own state.
-  const SELF_DRAWN = new Set(['friends', 'accounts', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause']);
+  const SELF_DRAWN = new Set(['friends', 'accounts', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause', 'pastnames']);
   // Pages that show something about the signed-in account: drawn again when it changes.
   const ACCOUNT_PAGES = new Set(['accounts', 'sync', 'dodgelog', 'friends']);
   let mounted = null; // the view that is in the page right now
