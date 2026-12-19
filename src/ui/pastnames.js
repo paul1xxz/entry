@@ -26,7 +26,36 @@
     keyBusy: false,
     keyNote: null,
     copied: null,
+    keyDraft: '', // what's typed in the key box
+    progress: null, // { checked, total, waiting, names } while a lookup runs
   };
+
+  if (typeof api.onPastNamesProgress === 'function') {
+    api.onPastNamesProgress((p) => {
+      if (!S.busy || !p || typeof p !== 'object') return;
+      const names = Array.isArray(p.names) ? p.names : S.progress && S.progress.names ? S.progress.names : [];
+      S.progress = { checked: Number(p.checked) || 0, total: Number.isFinite(p.total) ? p.total : null, waiting: Number(p.waiting) || 0, monthsLeft: Number.isFinite(p.monthsLeft) ? p.monthsLeft : null, refining: p.refining === true, names };
+      if (S.progress.waiting) startCountdown(S.progress.waiting);
+      else stopCountdown();
+      paintResult(); // only the results: the form and key box keep what was typed
+    });
+  }
+
+  let tick = null;
+  function stopCountdown() {
+    if (tick) clearInterval(tick);
+    tick = null;
+  }
+  function startCountdown(secs) {
+    stopCountdown();
+    let left = secs;
+    tick = setInterval(() => {
+      left -= 1;
+      if (!S.progress || left < 0) return stopCountdown();
+      S.progress.waiting = left;
+      paintResult(); // only the results: the form and key box keep what was typed
+    }, 1000);
+  }
 
   async function call(name, ...args) {
     if (typeof api[name] !== 'function') return { ok: false, code: 'MISSING' };
@@ -52,11 +81,11 @@
     try {
       await navigator.clipboard.writeText(text);
       S.copied = which;
-      paint();
+      paintResult(); // only the results: the form and key box keep what was typed
       setTimeout(() => {
         if (S.copied === which) {
           S.copied = null;
-          paint();
+          paintResult(); // only the results: the form and key box keep what was typed
         }
       }, 1500);
     } catch {
@@ -68,6 +97,10 @@
     const r = await call('pastNamesStatus');
     if (r.ok !== false) {
       S.status = r;
+      if (buildChip && typeof r.build === 'string' && r.build) {
+        buildChip.textContent = r.build;
+        buildChip.hidden = false;
+      }
       if (!S.region) S.region = typeof r.region === 'string' ? r.region : 'na';
     } else {
       S.status = { ok: false, message: r.code === 'MISSING' ? tr('pn.didntLoad', null, 'Past names didn’t load. Restart Entry to try again.') : kn(r.message) || '' };
@@ -85,9 +118,12 @@
     }
     S.busy = true;
     S.result = null;
+    S.progress = null;
     paint();
     const r = await call('pastNamesLookup', text, S.region || 'na');
     S.busy = false;
+    S.progress = null;
+    stopCountdown();
     S.result = r;
     if (r.ok === false && (r.code === 'NEEDS_KEY' || r.code === 'BAD_KEY')) S.keyOpen = true;
     paint();
@@ -101,10 +137,37 @@
     const r = await call('setHenrikKey', value);
     S.keyBusy = false;
     if (r && typeof r.hasKey === 'boolean') S.status = Object.assign({}, S.status, { hasKey: r.hasKey, canSaveKey: r.canSaveKey !== false });
+    if (r.ok !== false) S.keyDraft = ''; // saved or removed: clear the box
     if (r.ok === false) S.keyNote = { bad: true, text: kn(r.message) || tr('pn.keyNotSaved', null, 'The key wasn’t saved.') };
     else S.keyNote = { bad: false, text: value ? tr('pn.keySaved', null, 'Key saved. It’s encrypted on this PC.') : tr('pn.keyRemoved', null, 'Key removed.') };
     paint();
   }
+
+  function namesTable(names, copyable) {
+    const { h } = UI();
+    return h(
+      'table',
+      { class: 'pn-table' },
+      h('thead', null, h('tr', null, h('th', { text: tr('pn.colName', null, 'Name') }), h('th', { text: tr('pn.colLastSeen', null, 'Last seen') }), h('th', { text: tr('pn.colAct', null, 'Act') }), h('th', { text: tr('pn.colMatches', null, 'Matches') }), h('th', null))),
+      h(
+        'tbody',
+        null,
+        names.map((n, i) =>
+          h(
+            'tr',
+            null,
+            h('td', { class: 'pn-name' }, riotId(n), n.current ? h('span', { class: 'chip chip-pink', text: tr('pn.current', null, 'current') }) : null),
+            h('td', { class: 'pn-num', text: dateText(n.lastSeen) }),
+            h('td', { class: 'pn-act', text: actText(n.act) }),
+            h('td', { class: 'pn-num', text: String(n.matches || '') }),
+            h('td', null, copyable ? h('button', { class: 'btn btn-quiet pn-copy-one', type: 'button', 'aria-label': tr('pn.copyName', { id: riotId(n) }, 'Copy {id}'), text: S.copied === 'n' + i ? tr('pn.copied', null, 'Copied') : tr('pn.copy', null, 'Copy'), onclick: () => copy(riotId(n), 'n' + i) }) : null)
+          )
+        )
+      )
+    );
+  }
+
+  const cleanNames = (list) => (Array.isArray(list) ? list.filter((n) => n && typeof n.name === 'string' && typeof n.tag === 'string') : []);
 
   // ---------- drawing ----------
   function form() {
@@ -145,7 +208,22 @@
 
   function resultBlock() {
     const { h } = UI();
-    if (S.busy) return h('div', { class: 'pn-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: tr('pn.searching', null, 'Going through stored matches… this can take a few seconds.') }));
+    if (S.busy) {
+      const p = S.progress;
+      let text = tr('pn.searching', null, 'Going through stored matches… this can take a few seconds.');
+      if (p && p.checked) text = p.total ? tr('pn.checkedOf', { c: p.checked.toLocaleString(loc()), t: p.total.toLocaleString(loc()) }, 'Checked {c} of {t} stored matches') : tr('pn.checked', { c: p.checked.toLocaleString(loc()) }, 'Checked {c} stored matches');
+      if (p && Number.isFinite(p.monthsLeft)) text = p.monthsLeft > 0 ? tr('pn.monthsLeft', { n: p.monthsLeft }, 'Reading names month by month · {n} months left to check') : tr('pn.finishing', null, 'Finishing up…');
+      if (p && p.refining) text = tr('pn.refining', null, 'Finding exactly when each name changed…');
+      if (p && p.waiting > 0) text += ' · ' + tr('pn.waiting', { s: p.waiting }, 'waiting {s}s for HenrikDev');
+      const found = cleanNames(p && p.names);
+      return h(
+        'div',
+        { class: 'pn-result' },
+        h('div', { class: 'pn-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text })),
+        found.length ? h('p', { class: 'pn-summary', text: tr('pn.foundSoFar', { n: found.length }, 'Names found so far: {n}. Older names show up as the search goes back.') }) : null,
+        found.length ? namesTable(found, false) : null
+      );
+    }
     const r = S.result;
     if (!r) return null;
     if (r.ok === false) {
@@ -172,39 +250,21 @@
       }
       return h('div', { class: 'pn-error', role: 'alert' }, h('strong', { text: title }), text ? h('p', { text }) : null);
     }
-    const names = Array.isArray(r.names) ? r.names.filter((n) => n && typeof n.name === 'string' && typeof n.tag === 'string') : [];
+    const names = cleanNames(r.names);
     const cur = names.find((n) => n.current) || names[0];
     const all = names.map(riotId).join('\n');
     return h(
       'div',
       { class: 'pn-result' },
       h('p', { class: 'pn-summary', text: tr('pn.summary', { n: names.length, m: r.matches || 0, r: REGION_NAMES[r.region] || String(r.region || '').toUpperCase() }, 'Names: {n} · Stored matches: {m} · {r}') }),
+      r.partial ? h('p', { class: 'note', text: tr('pn.partial', null, 'HenrikDev kept Entry waiting too long, so these are the names found so far. Look up again in a few minutes to find older ones.') }) : null,
       h(
         'div',
         { class: 'pn-head' },
         h('h3', { class: 'pn-name', text: cur ? riotId(cur) : '' }),
         h('button', { class: 'btn btn-quiet', type: 'button', 'data-fk': 'copyall', text: S.copied === 'all' ? tr('pn.copied', null, 'Copied') : tr('pn.copyAll', null, 'Copy all'), onclick: () => copy(all, 'all') })
       ),
-      h(
-        'table',
-        { class: 'pn-table' },
-        h('thead', null, h('tr', null, h('th', { text: tr('pn.colName', null, 'Name') }), h('th', { text: tr('pn.colLastSeen', null, 'Last seen') }), h('th', { text: tr('pn.colAct', null, 'Act') }), h('th', { text: tr('pn.colMatches', null, 'Matches') }), h('th', null))),
-        h(
-          'tbody',
-          null,
-          names.map((n, i) =>
-            h(
-              'tr',
-              null,
-              h('td', { class: 'pn-name' }, riotId(n), n.current ? h('span', { class: 'chip chip-pink', text: tr('pn.current', null, 'current') }) : null),
-              h('td', { class: 'pn-num', text: dateText(n.lastSeen) }),
-              h('td', { class: 'pn-act', text: actText(n.act) }),
-              h('td', { class: 'pn-num', text: String(n.matches || '') }),
-              h('td', null, h('button', { class: 'btn btn-quiet pn-copy-one', type: 'button', 'aria-label': tr('pn.copyName', { id: riotId(n) }, 'Copy {id}'), text: S.copied === 'n' + i ? tr('pn.copied', null, 'Copied') : tr('pn.copy', null, 'Copy'), onclick: () => copy(riotId(n), 'n' + i) }))
-            )
-          )
-        )
-      )
+      namesTable(names, true)
     );
   }
 
@@ -221,6 +281,10 @@
       );
     }
     const input = h('input', { class: 'pn-input', type: 'password', 'data-fk': 'key', maxlength: '200', autocomplete: 'off', spellcheck: 'false', placeholder: has ? tr('pn.keySavedPh', null, 'A key is saved. Paste a new one to replace it.') : tr('pn.pasteKey', null, 'Paste your API key'), 'aria-label': tr('pn.apiKey', null, 'HenrikDev API key') });
+    input.value = S.keyDraft;
+    input.addEventListener('input', () => {
+      S.keyDraft = input.value;
+    });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && input.value.trim()) {
         e.preventDefault();
@@ -246,31 +310,70 @@
 
   let root = null;
   let body = null;
+  let buildChip = null; // test builds: which version this is
 
   function build() {
     const { h } = UI();
-    body = h('div', { class: 'pn-root' });
+    formBox = h('div', { class: 'pn-part' });
+    resultBox = h('div', { class: 'pn-part' });
+    keyBox = h('div', { class: 'pn-part' });
+    body = h('div', { class: 'pn-root' }, formBox, resultBox, keyBox);
     root = h(
       'div',
       { class: 'pn-page' },
-      h('div', { class: 'section-head' }, h('h2', { text: tr('nav.pastnames', null, 'Past names') })),
+      h('div', { class: 'section-head' }, h('h2', { text: tr('nav.pastnames', null, 'Past names') }), (buildChip = h('span', { class: 'chip chip-pink pn-build', hidden: true }))),
       h('p', { class: 'note pn-intro', text: tr('pn.intro', null, 'Every Riot ID an account has gone by, from its stored matches. Type a name#tag you know.') }),
       body
     );
   }
 
+  // The page is three parts drawn separately, so progress updates (every second during a
+  // long search) redraw only the results and never what is being typed or clicked.
+  let formBox = null;
+  let resultBox = null;
+  let keyBox = null;
+
+  function redraw(box, make) {
+    if (!box) return;
+    const act = document.activeElement;
+    const fk = act && box.contains(act) ? act.getAttribute('data-fk') : null;
+    const sel = fk && typeof act.selectionStart === 'number' ? [act.selectionStart, act.selectionEnd] : null;
+    const el = make();
+    box.replaceChildren(...[el].flat().filter(Boolean));
+    if (fk) {
+      const again = [...box.querySelectorAll('[data-fk]')].find((x) => x.getAttribute('data-fk') === fk);
+      if (again && !again.disabled) {
+        again.focus({ preventScroll: true });
+        if (sel && typeof again.setSelectionRange === 'function') {
+          try {
+            again.setSelectionRange(sel[0], sel[1]);
+          } catch {
+            /* not a text field */
+          }
+        }
+      }
+    }
+  }
+
+  function failed() {
+    return S.status && S.status.ok === false;
+  }
+
+  function paintResult() {
+    redraw(resultBox, () => (failed() ? null : resultBlock()));
+  }
+
   function paint() {
     if (!root) return;
-    const act = document.activeElement;
-    const fk = act && root.contains(act) ? act.getAttribute('data-fk') : null;
-    const kids = [];
-    if (S.status && S.status.ok === false) kids.push(UI().h('div', { class: 'pn-error', role: 'alert' }, UI().h('p', { text: S.status.message || tr('pn.didntLoad', null, 'Past names didn’t load. Restart Entry to try again.') })));
-    else kids.push(form(), resultBlock(), keyBlock());
-    body.replaceChildren(...kids.filter(Boolean));
-    if (fk) {
-      const el = [...root.querySelectorAll('[data-fk]')].find((x) => x.getAttribute('data-fk') === fk);
-      if (el && !el.disabled) el.focus({ preventScroll: true });
+    if (failed()) {
+      redraw(formBox, () => UI().h('div', { class: 'pn-error', role: 'alert' }, UI().h('p', { text: S.status.message || tr('pn.didntLoad', null, 'Past names didn’t load. Restart Entry to try again.') })));
+      redraw(resultBox, () => null);
+      redraw(keyBox, () => null);
+      return;
     }
+    redraw(formBox, form);
+    paintResult();
+    redraw(keyBox, keyBlock);
   }
 
   function view() {

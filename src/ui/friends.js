@@ -783,13 +783,10 @@
   }
 
   function formPips(form) {
-    const { h } = UI();
-    const words = form.map((v) => (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0')).join(', ');
-    return h(
-      'span',
-      { class: 'form fr-form', role: 'img', title: tr('fr.ratingChangeInTheir', { length: form.length, words: words }, 'Rating change in their last {length} ranked games, oldest first: {words}'), 'aria-label': tr('app.lastRankedGames', { length: form.length, words: words }, 'Last {length} ranked games: {words}') },
-      form.map((v) => h('span', { class: 'pip ' + (v > 0 ? 'pip-up' : v < 0 ? 'pip-down' : 'pip-flat') }))
-    );
+    // the same W / L boxes as Live match
+    const el = UI().formPips(form);
+    if (el && el.classList) el.classList.add('fr-form');
+    return el;
   }
 
   function detailKids() {

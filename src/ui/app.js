@@ -526,14 +526,39 @@
   }
 
   const FORM_GAMES = 10;
+  // Last 10 ranked games as W / L boxes, NEWEST ON THE LEFT (like Tracker), then the RR they
+  // added up to. The data comes oldest first. Hovering a box shows that game's RR.
   function formPips(all) {
-    const form = Array.isArray(all) ? all.slice(-FORM_GAMES) : [];
+    const form = (Array.isArray(all) ? all.slice(-FORM_GAMES) : []).filter((v) => Number.isFinite(v));
     if (!form.length) return h('span', { class: 'muted', text: '–' });
-    const words = form.map((v) => (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0')).join(', ');
+    const shown = form.slice().reverse(); // newest first
+    const words = shown.map((v) => (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0')).join(', ');
+    const net = form.reduce((a, b) => a + b, 0);
+    const wins = form.filter((v) => v > 0).length;
+    const losses = form.filter((v) => v < 0).length;
+    const W = tr('app.winLetter', null, 'W');
+    const L = tr('app.lossLetter', null, 'L');
+    const rr = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + ' RR';
     return h(
       'span',
-      { class: 'form', role: 'img', title: tr('app.ratingChangeInThe', { length: form.length, words: words }, 'Rating change in the last {length} ranked games, oldest first: {words}'), 'aria-label': tr('app.lastRankedGames', { length: form.length, words: words }, 'Last {length} ranked games: {words}') },
-      form.map((v) => h('span', { class: 'pip ' + (v > 0 ? 'pip-up' : v < 0 ? 'pip-down' : 'pip-flat') }))
+      {
+        class: 'form',
+        role: 'img',
+        title: tr('app.formTitleNewest', { w: wins, l: losses, net: rr(net), words }, '{w} wins, {l} losses, {net} in total. Newest on the left: {words}'),
+        'aria-label': tr('app.lastRankedGames', { length: form.length, words: words }, 'Last {length} ranked games: {words}'),
+      },
+      h(
+        'span',
+        { class: 'form-games' },
+        shown.map((v, i) =>
+          h('span', {
+            class: 'fgame ' + (v > 0 ? 'fgame-win' : v < 0 ? 'fgame-loss' : 'fgame-flat') + (i === 0 ? ' fgame-newest' : ''),
+            title: (i === 0 ? tr('app.newestGame', null, 'Newest game') + ': ' : '') + rr(v),
+            text: v > 0 ? W : v < 0 ? L : '–',
+          })
+        )
+      ),
+      h('span', { class: 'form-net ' + (net > 0 ? 'up' : net < 0 ? 'down' : ''), text: (net > 0 ? '+' : net < 0 ? '−' : '') + Math.abs(net) })
     );
   }
 
@@ -839,7 +864,7 @@
           h('div', { class: 'cell', text: tr('app.rankRr', null, 'Rank · RR') }),
           h('div', { class: 'cell', title: tr('app.highestRankReachedIn', null, 'Highest rank reached in any act'), text: tr('app.peak', null, 'Peak') }),
           statColumns(liveStatsMode).map(([label, title]) => h('div', { class: 'cell cell-num', title, text: label })),
-          h('div', { class: 'cell', title: tr('app.ratingGainedOrLost', { FORM_GAMES: FORM_GAMES }, 'Rating gained or lost in the last {FORM_GAMES} ranked games, oldest first'), text: liveStatsMode.queue === 'competitive' ? tr('app.last', { FORM_GAMES: FORM_GAMES }, 'Last {FORM_GAMES}') : tr('app.rankedLast', { FORM_GAMES: FORM_GAMES }, 'Ranked · last {FORM_GAMES}') })
+          h('div', { class: 'cell', title: tr('app.ratingGainedOrLostNewest', { FORM_GAMES: FORM_GAMES }, 'Rating gained or lost in the last {FORM_GAMES} ranked games, newest first'), text: liveStatsMode.queue === 'competitive' ? tr('app.last', { FORM_GAMES: FORM_GAMES }, 'Last {FORM_GAMES}') : tr('app.rankedLast', { FORM_GAMES: FORM_GAMES }, 'Ranked · last {FORM_GAMES}') })
         ),
         team.players.map((p, i) => playerRow(p, showState, `${team.key}-${i}`))
       )

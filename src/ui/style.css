@@ -599,8 +599,8 @@ button.chip-pink:hover { background: var(--accent-soft-hover); }
 /* rows: hairline on top (inset), rounded so the highlight is a soft pill */
 .row {
   display: grid;
-  /* fits a 1120px window: 588px of fixed columns + 8 gaps leaves the name about 180px */
-  grid-template-columns: 34px minmax(150px, 1fr) 40px 140px 116px 36px 36px 36px 150px;
+  /* fits a 1120px window: 610px of fixed columns + 8 gaps leaves the name about 160px */
+  grid-template-columns: 34px minmax(136px, 1fr) 40px 140px 116px 36px 36px 36px 172px;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
@@ -642,12 +642,22 @@ button.chip-pink:hover { background: var(--accent-soft-hover); }
 }
 .group-dot { display: inline-block; width: 7px; height: 7px; margin-inline-end: 1px; border-radius: 50%; background: var(--group); vertical-align: 1px; }
 .psub .badge .group-dot { margin-inline-end: 4px; }
-/* form: up to ten rating changes, oldest first. Up sits high, down sits low. */
-.form { display: inline-flex; gap: 3px; align-items: center; height: 17px; vertical-align: middle; }
-.pip { width: 9px; height: 9px; border-radius: 3px; background: var(--track); flex: none; }
-.pip-up { background: var(--good); align-self: flex-start; }
-.pip-down { background: var(--bad); align-self: flex-end; }
-.pip-flat { height: 3px; border-radius: 2px; }
+/* form: the last ten ranked games as W / L boxes, newest on the left, then the RR total */
+.form { display: inline-flex; gap: 5px; align-items: center; vertical-align: middle; white-space: nowrap; direction: ltr; } /* newest on the left in every language */
+.form-games { display: inline-flex; gap: 2px; }
+.fgame {
+  display: inline-grid; place-items: center;
+  width: 11px; height: 15px; border-radius: 3px;
+  font-size: 8.5px; font-weight: 750; line-height: 1; letter-spacing: 0;
+  color: #fff; background: var(--track); flex: none;
+}
+.fgame-win { background: var(--good); color: #04310f; }
+.fgame-loss { background: var(--bad); color: #fff; }
+.fgame-flat { color: var(--muted); }
+.fgame-newest { box-shadow: 0 0 0 1.5px var(--text); }
+.form-net { font-size: 11.5px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 24px; }
+.form-net.up { color: var(--good-ink); }
+.form-net.down { color: var(--bad-ink); }
 .pname { font-weight: 600; }
 .pname-hidden { color: var(--muted); font-style: italic; font-weight: 500; }
 
