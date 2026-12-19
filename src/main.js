@@ -849,6 +849,30 @@ async function pushFriends() {
 // ---------- Auto-pause: off unless switched on, stops with its tab ----------
 
 const autopauseMod = optional('./autopause');
+const pastNamesMod = optional('./pastnames');
+let pastNames = null;
+/** The user's HenrikDev key, decrypted, or null. Never sent to the window or the log. */
+function henrikKey() {
+  try {
+    const blob = settings && settings.getHenrikKeyBlob();
+    if (!blob || !safeStorage.isEncryptionAvailable()) return null;
+    const k = safeStorage.decryptString(Buffer.from(blob, 'base64')).trim();
+    return k || null;
+  } catch {
+    return null;
+  }
+}
+function pastNamesView() {
+  let canSave = false;
+  try {
+    canSave = safeStorage.isEncryptionAvailable();
+  } catch {
+    canSave = false;
+  }
+  const reg = riot && riot.region ? String(riot.region).toLowerCase() : null;
+  return { ok: true, hasKey: !!(settings && settings.getHenrikKeyBlob()), canSaveKey: canSave, region: pastNamesMod && pastNamesMod.knownRegion(reg) ? reg : 'na', regions: pastNamesMod ? pastNamesMod.REGIONS : [] };
+}
+
 const pauseState = { phase: null, account: null, paused: [], last: null, apps: [], busy: false };
 
 /** Why Auto-pause can't work here, or null when it can. */
@@ -1558,6 +1582,52 @@ if (!app.requestSingleInstanceLock()) {
       return settingsView();
     });
     ipcMain.handle('discord:test', () => testDiscord());
+    // Past names: look up a Riot ID the user typed (HenrikDev's stored matches).
+    ipcMain.handle('pastnames:status', () => {
+      if (!tabOn('pastnames')) return { ok: false, code: 'TAB_OFF', message: 'This tab is turned off in Settings.' };
+      if (!pastNamesMod) return { ok: false, code: 'UNAVAILABLE', message: 'Past names are not available in this version.' };
+      return pastNamesView();
+    });
+    ipcMain.handle('pastnames:lookup', async (_e, text, region) => {
+      if (!tabOn('pastnames')) return { ok: false, code: 'TAB_OFF', message: 'This tab is turned off in Settings.' };
+      if (!pastNamesMod) return { ok: false, code: 'UNAVAILABLE', message: 'Past names are not available in this version.' };
+      if (typeof text !== 'string' || text.length > 40) return { ok: false, code: 'BAD_ID', message: 'Type a Riot ID like name#tag.' };
+      if (!pastNames) {
+        const fx = fixture('sample-pastnames'); // test runs: a fake HenrikDev answer, no network
+        pastNames = new pastNamesMod.PastNames({ getKey: henrikKey, fetch: FIXTURES ? (fx && fx.fetch) || (async () => ({ status: 404, headers: { get: () => null }, json: async () => ({}) })) : null });
+      }
+      try {
+        return await pastNames.lookup(text, typeof region === 'string' ? region : null);
+      } catch (err) {
+        logger.log({ area: 'pastnames', event: 'error', message: String((err && err.message) || err) });
+        return { ok: false, code: 'ERROR', message: 'The lookup ran into a problem. Try again.' };
+      }
+    });
+    ipcMain.handle('pastnames:openDashboard', () => {
+      if (FIXTURES) return { ok: true, opened: false };
+      shell.openExternal('https://api.henrikdev.xyz/dashboard/');
+      return { ok: true };
+    });
+    ipcMain.handle('pastnames:setKey', (_e, key) => {
+      if (!pastNamesMod) return { ok: false, code: 'UNAVAILABLE', message: 'Past names are not available in this version.' };
+      const k = typeof key === 'string' ? key.trim() : '';
+      if (!k) {
+        settings.setHenrikKeyBlob(null);
+        if (pastNames) pastNames.cache.clear();
+        return pastNamesView();
+      }
+      if (k.length > 200 || /[\s\u0000-\u001f]/.test(k)) return Object.assign(pastNamesView(), { ok: false, code: 'BAD_KEY', message: 'That doesn’t look like an API key.' });
+      let canSave = false;
+      try {
+        canSave = safeStorage.isEncryptionAvailable();
+      } catch {
+        canSave = false;
+      }
+      if (!canSave) return Object.assign(pastNamesView(), { ok: false, code: 'NO_ENCRYPTION', message: 'Windows can’t encrypt the key on this PC, so it wasn’t saved.' });
+      settings.setHenrikKeyBlob(safeStorage.encryptString(k).toString('base64'));
+      if (pastNames) pastNames.cache.clear();
+      return pastNamesView();
+    });
     // Settings → Tabs: a tab that is turned off stops whatever it was doing in the background.
     ipcMain.handle('settings:tabs', (_e, patch) => {
       if (patch && typeof patch === 'object' && !Array.isArray(patch)) {

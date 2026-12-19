@@ -3,6 +3,13 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.3.5',
+    items: [
+      'New Tools → Past names: type a name#tag and see every Riot ID that account has gone by, with the date and act each was last seen, from HenrikDev’s stored matches.',
+      'Works without a key. If HenrikDev ever asks for one, you can add a free HenrikDev API key on the page; it’s encrypted on this PC.',
+    ],
+  },
+  {
     version: '1.3.4',
     items: [
       'Fixed: Entry could stop finding VALORANT while the game was open (“Waiting for VALORANT”). It now finds the game more reliably and reads your sign-in again, with a second way to get it.',

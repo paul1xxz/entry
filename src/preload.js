@@ -63,6 +63,11 @@ const api = {
   onAutoPause: (cb) => {
     ipcRenderer.on('autopause', (_event, s) => cb(s));
   },
+  // Past names: { ok, hasKey, canSaveKey, region, regions }; lookup → { ok, id, region, names, matches } or { ok: false, code, message }.
+  pastNamesStatus: () => ipcRenderer.invoke('pastnames:status'),
+  pastNamesLookup: (text, region) => ipcRenderer.invoke('pastnames:lookup', text, region),
+  setHenrikKey: (key) => ipcRenderer.invoke('pastnames:setKey', key),
+  openHenrikDashboard: () => ipcRenderer.invoke('pastnames:openDashboard'),
   // Bring Entry to the front when a match is found (off unless switched on).
   setTabIn: (on) => ipcRenderer.invoke('settings:tabIn', on),
   // Dodge: leave agent select (normal dodge penalty). Shown only when switched on.
