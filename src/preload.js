@@ -68,6 +68,11 @@ const api = {
   pastNamesLookup: (text, region) => ipcRenderer.invoke('pastnames:lookup', text, region),
   setHenrikKey: (key) => ipcRenderer.invoke('pastnames:setKey', key),
   openHenrikDashboard: () => ipcRenderer.invoke('pastnames:openDashboard'),
+  onPastNamesProgress: (cb) => {
+    const fn = (_event, p) => cb(p);
+    ipcRenderer.on('pastnames:progress', fn);
+    return () => ipcRenderer.removeListener('pastnames:progress', fn);
+  },
   // Bring Entry to the front when a match is found (off unless switched on).
   setTabIn: (on) => ipcRenderer.invoke('settings:tabIn', on),
   // Dodge: leave agent select (normal dodge penalty). Shown only when switched on.

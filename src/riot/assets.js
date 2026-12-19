@@ -98,7 +98,8 @@ class Assets {
 
   /**
    * Extra lists, fetched only when a page needs them and kept for the day (memory only):
-   * 'skinTiers' (skin level id → content tier id) and 'accessories' (buddy levels, sprays,
+   * 'skinTiers' (skin level id → content tier id), 'contractSkins' (skin level ids from battle
+   * passes and contracts) and 'accessories' (buddy levels, sprays,
    * cards and titles: id → { name, icon }).
    */
   async extra(kind) {
@@ -118,6 +119,20 @@ class Assets {
             const l = (s.levels || [])[0];
             if (l && l.uuid) value[String(l.uuid).toLowerCase()] = String(s.contentTierUuid).toLowerCase();
           }
+        } else if (kind === 'contractSkins') {
+          // skins given out by battle passes, agent contracts and event passes (skin level ids):
+          // they were never sold in the store, so account worth leaves them out
+          const contracts = await this.json('/v1/contracts');
+          const ids = new Set();
+          for (const c of contracts || []) {
+            for (const ch of (c && c.content && c.content.chapters) || []) {
+              for (const lv of [...((ch && ch.levels) || []), ...((ch && ch.freeRewards) || [])]) {
+                const r = lv && (lv.reward || lv);
+                if (r && r.type === 'EquippableSkinLevel' && r.uuid) ids.add(String(r.uuid).toLowerCase());
+              }
+            }
+          }
+          value = [...ids];
         } else if (kind === 'accessories') {
           const [buddies, sprays, cards, titles] = await Promise.all(['/v1/buddies/levels', '/v1/sprays', '/v1/playercards', '/v1/playertitles'].map((u) => this.json(u).catch(() => [])));
           value = { buddy: {}, spray: {}, card: {}, title: {} };

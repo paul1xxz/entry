@@ -5,8 +5,10 @@ const WHATSNEW = Object.freeze([
   {
     version: '1.3.5',
     items: [
-      'New Tools → Past names: type a name#tag and see every Riot ID that account has gone by, with the date and act each was last seen, from HenrikDev’s stored matches.',
-      'Works without a key. If HenrikDev ever asks for one, you can add a free HenrikDev API key on the page; it’s encrypted on this PC.',
+      'New Tools → Past names: type a name#tag and see every Riot ID that account has gone by, with how many games and the date and act each was last seen. Names show up while it searches, oldest first, and every name change is pinned to the exact game.',
+      'Past names uses HenrikDev: add your free HenrikDev API key on the page. It’s encrypted on this PC and only sent to HenrikDev.',
+      'Live match → Last 10 is easier to read: a W or L for each game, newest first, with the RR total at the end. Hover a box for that game’s RR.',
+      'Account worth now counts only skins sold in the store: battle pass, agent contract and event pass skins count 0.',
     ],
   },
   {

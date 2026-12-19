@@ -816,17 +816,23 @@ class Service extends EventEmitter {
     if (this.worth && this.worth.for === self && Date.now() - this.worth.at < 10 * MIN) return this.worth.value;
     const c = this.client;
     const ent = await c.remote('pd', `store/v1/entitlements/${self}/${ITEM_TYPE.skin}`);
-    // Prices from the store's price list; if Riot doesn't answer with one, the usual price of
-    // each skin's content tier (skins with no tier, i.e. battle pass, contracts and free ones, count 0).
+    // Only skins sold in the store count. Battle pass, agent contract and event pass skins
+    // were never in the store, so they count 0 even if Riot's price list names them; so do
+    // skins with no store content tier (free and default skins).
+    const [tiersRaw, contractRaw] = await Promise.all([this.assets.extra('skinTiers').catch(() => null), this.assets.extra('contractSkins').catch(() => null)]);
+    const tiers = tiersRaw || {};
+    const fromContracts = new Set(Array.isArray(contractRaw) ? contractRaw : []);
+    const hasTiers = Object.keys(tiers).length > 0;
     let prices = new Map();
     try {
       prices = offerPrices(await c.remote('pd', 'store/v1/offers/'));
     } catch {
       prices = new Map();
     }
+    for (const id of [...prices.keys()]) if (fromContracts.has(id) || (hasTiers && !tiers[id])) prices.delete(id);
     if (!prices.size) {
-      const tiers = (await this.assets.extra('skinTiers').catch(() => null)) || {};
-      for (const [id, tier] of Object.entries(tiers)) if (TIER_PRICE[tier]) prices.set(id, TIER_PRICE[tier]);
+      // no price list from Riot: the usual price of each store skin's content tier
+      for (const [id, tier] of Object.entries(tiers)) if (TIER_PRICE[tier] && !fromContracts.has(id)) prices.set(id, TIER_PRICE[tier]);
       if (!prices.size) throw new Error('store prices unavailable');
     }
     const value = Object.assign(accountWorth(ownedSkins(ent), prices), { at: Date.now() });

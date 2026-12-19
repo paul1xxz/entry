@@ -862,6 +862,15 @@ function henrikKey() {
     return null;
   }
 }
+/** The past-names lookup. Nothing is saved: every search asks HenrikDev again. */
+function pastNamesFor() {
+  if (pastNames) return pastNames;
+  const fx = fixture('sample-pastnames'); // test runs: a fake HenrikDev answer, no network
+  const strat = optional('./pastnames-strategy'); // test builds: which way to go through an account's history
+  // P5: big pages, names found first by narrowing, then two games read in every month
+  pastNames = new pastNamesMod.PastNames({ getKey: henrikKey, strategy: (strat && strat.strategy) || { bigPage: 1000, namesFirst: true, perMonth: 2 }, debug: (d) => logger.log(Object.assign({ area: 'pastnames' }, d)), fetch: FIXTURES ? (fx && fx.fetch) || (async () => ({ status: 404, headers: { get: () => null }, json: async () => ({}) })) : null });
+  return pastNames;
+}
 function pastNamesView() {
   let canSave = false;
   try {
@@ -870,7 +879,8 @@ function pastNamesView() {
     canSave = false;
   }
   const reg = riot && riot.region ? String(riot.region).toLowerCase() : null;
-  return { ok: true, hasKey: !!(settings && settings.getHenrikKeyBlob()), canSaveKey: canSave, region: pastNamesMod && pastNamesMod.knownRegion(reg) ? reg : 'na', regions: pastNamesMod ? pastNamesMod.REGIONS : [] };
+  const strat = optional('./pastnames-strategy');
+  return { ok: true, build: strat && typeof strat.label === 'string' ? strat.label : null, hasKey: !!(settings && settings.getHenrikKeyBlob()), canSaveKey: canSave, region: pastNamesMod && pastNamesMod.knownRegion(reg) ? reg : 'na', regions: pastNamesMod ? pastNamesMod.REGIONS : [] };
 }
 
 const pauseState = { phase: null, account: null, paused: [], last: null, apps: [], busy: false };
@@ -1588,16 +1598,19 @@ if (!app.requestSingleInstanceLock()) {
       if (!pastNamesMod) return { ok: false, code: 'UNAVAILABLE', message: 'Past names are not available in this version.' };
       return pastNamesView();
     });
-    ipcMain.handle('pastnames:lookup', async (_e, text, region) => {
+    ipcMain.handle('pastnames:lookup', async (e, text, region) => {
       if (!tabOn('pastnames')) return { ok: false, code: 'TAB_OFF', message: 'This tab is turned off in Settings.' };
       if (!pastNamesMod) return { ok: false, code: 'UNAVAILABLE', message: 'Past names are not available in this version.' };
       if (typeof text !== 'string' || text.length > 40) return { ok: false, code: 'BAD_ID', message: 'Type a Riot ID like name#tag.' };
-      if (!pastNames) {
-        const fx = fixture('sample-pastnames'); // test runs: a fake HenrikDev answer, no network
-        pastNames = new pastNamesMod.PastNames({ getKey: henrikKey, fetch: FIXTURES ? (fx && fx.fetch) || (async () => ({ status: 404, headers: { get: () => null }, json: async () => ({}) })) : null });
-      }
+      const pn = pastNamesFor();
       try {
-        return await pastNames.lookup(text, typeof region === 'string' ? region : null);
+        // progress while it pages through stored matches: counts and wait seconds only
+        const progress = (p) => {
+          if (e.sender.isDestroyed()) return;
+          const names = Array.isArray(p.names) ? p.names.slice(0, 200).map((n) => ({ name: n.name, tag: n.tag, current: !!n.current, lastSeen: n.lastSeen, act: n.act, matches: n.matches })) : [];
+          e.sender.send('pastnames:progress', { checked: Number(p.checked) || 0, total: Number.isFinite(p.total) ? p.total : null, waiting: Number(p.waiting) || 0, monthsLeft: Number.isFinite(p.monthsLeft) ? p.monthsLeft : null, refining: p.refining === true, names });
+        };
+        return await pn.lookup(text, typeof region === 'string' ? region : null, progress);
       } catch (err) {
         logger.log({ area: 'pastnames', event: 'error', message: String((err && err.message) || err) });
         return { ok: false, code: 'ERROR', message: 'The lookup ran into a problem. Try again.' };
@@ -1613,7 +1626,6 @@ if (!app.requestSingleInstanceLock()) {
       const k = typeof key === 'string' ? key.trim() : '';
       if (!k) {
         settings.setHenrikKeyBlob(null);
-        if (pastNames) pastNames.cache.clear();
         return pastNamesView();
       }
       if (k.length > 200 || /[\s\u0000-\u001f]/.test(k)) return Object.assign(pastNamesView(), { ok: false, code: 'BAD_KEY', message: 'That doesn’t look like an API key.' });
@@ -1625,7 +1637,6 @@ if (!app.requestSingleInstanceLock()) {
       }
       if (!canSave) return Object.assign(pastNamesView(), { ok: false, code: 'NO_ENCRYPTION', message: 'Windows can’t encrypt the key on this PC, so it wasn’t saved.' });
       settings.setHenrikKeyBlob(safeStorage.encryptString(k).toString('base64'));
-      if (pastNames) pastNames.cache.clear();
       return pastNamesView();
     });
     // Settings → Tabs: a tab that is turned off stops whatever it was doing in the background.
