@@ -10,7 +10,7 @@ Entry runs on your PC. It has no server and no account, and it collects no analy
 - Settings-sync copies of your own VALORANT settings and their backups.
 - The dodge log, tagged per account by a salted hash, never by your Riot ID.
 - A troubleshooting log (`logs\entry.log`, at most about 3 MB in 3 files): which connection step worked or failed and, per request to Riot, the service, the path with IDs replaced by `{id}`, the status code and timing. Tokens, cookies, account IDs and your Windows user name are removed before anything is written. It never leaves your PC unless you copy it yourself (Settings → Troubleshooting → Copy diagnostics). Your region is also remembered per account, keyed by a salted hash.
-- Logins you choose to save in Accounts, encrypted with your Windows account (Electron safeStorage). They are never shown in logs and never sent anywhere.
+- `accounts.json`, only if you saved logins in the Accounts tab of an older version (it was removed in 1.3.6). They stay encrypted with your Windows account (Electron safeStorage); Entry no longer reads them, shows them or sends them anywhere. Delete the file to remove them.
 
 **What it does not store.** Other players. Names from matches it reads are only kept in memory while you look at them, except in replays you choose to save: a saved replay holds the players' Riot IDs from that match's data, as its scoreboard shows them (no account IDs). Delete the replay to remove them.
 

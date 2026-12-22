@@ -5,7 +5,7 @@
   const loc = () => (typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.locale ? window.ScoutI18n.locale() : undefined);
   // =====================================================================================
   // Strategy board (window.ScoutBoard): pick a map, drag agents and abilities onto it,
-  // draw, and show a play in up to five steps. Everything is local: the board is a small
+  // draw, and show a play in up to ten steps. Everything is local: the board is a small
   // JSON object (see src/boards.js) drawn with the shared drawing layer (draw.js).
   //
   //   ScoutBoard.view()                      → the page (one element, kept between visits)
@@ -20,7 +20,7 @@
 
   const api = window.scoutboard || {};
   const D = window.ScoutDraw;
-  const MAX_STEPS = 5;
+  const MAX_STEPS = 10;
   const DRAFT_KEY = 'scoutboard.board';
   const ROLES = ['All', 'Duelist', 'Initiator', 'Controller', 'Sentinel'];
   const roleName = (r) => ({ All: tr('bd.all', null, 'All'), Duelist: tr('bd.duelist', null, 'Duelist'), Initiator: tr('bd.initiator', null, 'Initiator'), Controller: tr('bd.controller', null, 'Controller'), Sentinel: tr('bd.sentinel', null, 'Sentinel') })[r] || r;
@@ -82,6 +82,8 @@
   const hist = D ? D.history(80) : null;
   let ui = null; // the page's elements, once built
   let layer = null;
+  let ro = null;
+  let cam = null; // zoom and position of the map
 
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const mapOf = (id) => S.maps.find((m) => m.id === id) || null;
@@ -172,31 +174,61 @@
     const map = curMap();
     const k = curTurns();
     const el = D.el;
-    const bg = ui.bg;
     const kids = [el('rect', { x: 0, y: 0, width: 1000, height: 1000, fill: STAGE_BG })];
-    let grid = '';
-    for (let i = 100; i < 1000; i += 100) grid += `M${i} 0V1000M0 ${i}H1000`;
-    kids.push(el('path', { d: grid, stroke: '#ffffff', 'stroke-opacity': 0.05, 'stroke-width': 2, fill: 'none' }));
+    let lines = '';
+    for (let i = 100; i < 1000; i += 100) lines += `M${i} 0V1000M0 ${i}H1000`;
+    const grid = el('path', { 'data-noexport': map && map.image ? '' : null, d: lines, stroke: '#ffffff', 'stroke-opacity': 0.05, 'stroke-width': 2, fill: 'none' });
+    kids.push(grid);
     if (map && map.image) {
       const img = el('image', { href: map.image, x: 0, y: 0, width: 1000, height: 1000, transform: `rotate(${k * 90} 500 500)`, preserveAspectRatio: 'xMidYMid meet' });
+      img.addEventListener('load', () => grid.remove(), { once: true }); // the lines are for a blank board
       img.addEventListener('error', () => img.remove(), { once: true });
       kids.push(img);
     }
-    if (map && S.board.callouts) {
-      const g = el('g', { class: 'bd-callouts' });
-      for (const c of map.callouts) {
-        const [x, y] = D.toView(k, c.u, c.v);
-        const t = el('text', { x: (x * 1000).toFixed(1), y: (y * 1000).toFixed(1), fill: '#ffffff', 'fill-opacity': 0.72, stroke: '#0b0a0d', 'stroke-width': 5, 'stroke-opacity': 0.6, 'stroke-linejoin': 'round', 'paint-order': 'stroke', 'font-size': 17, 'font-weight': 600, 'letter-spacing': 0.6, 'font-family': 'Inter, Segoe UI, system-ui, sans-serif', 'text-anchor': 'middle', 'dominant-baseline': 'central' });
-        t.textContent = c.name.toUpperCase();
-        g.append(t);
-      }
-      kids.push(g);
-    }
+    ui.names = el('g', { class: 'bd-callouts' });
     ui.trails = el('g', { class: 'bd-trails' });
-    kids.push(ui.trails);
-    bg.replaceChildren(...kids);
+    kids.push(ui.names, ui.trails);
+    ui.bg.replaceChildren(...kids);
     layer.set({ rot: k * 90 });
+    fitMap();
     paintTrails();
+    // The floor comes from the picture a moment later: the map then fills the view and moves go round walls.
+    if (map && !D.floorNow(map)) {
+      D.floor(map).then((floor) => {
+        if (!floor || !ui || curMap() !== map) return;
+        fitMap();
+        paintTrails();
+      });
+    }
+  }
+
+  /** The view: the part the map (and anything drawn beside it) fills. */
+  function fitMap() {
+    const pts = [];
+    for (const step of S.board.steps) {
+      for (const it of step.items) {
+        if (Array.isArray(it.pts)) for (let i = 0; i + 1 < it.pts.length; i += 2) pts.push([it.pts[i], it.pts[i + 1]]);
+        for (const q of [it.a, it.b]) if (Array.isArray(q)) pts.push(q);
+        if (typeof it.u === 'number') pts.push([it.u, it.v]);
+      }
+    }
+    cam.setBase(D.frame(D.floorNow(curMap()), curTurns(), pts.map(([u, v]) => [Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v))])));
+    paintNames();
+  }
+  /** Place names, kept clear of each other and the same size at any zoom. */
+  function paintNames() {
+    if (!ui || !ui.names) return;
+    const px = ui.svg.getBoundingClientRect().width;
+    if (!S.board.callouts || !curMap()) ui.names.replaceChildren();
+    else if (px > 0) D.callouts(ui.names, curMap(), { turns: curTurns(), view: cam.view(), px });
+  }
+
+  /** The way between two places over the floor (map points), or null: then it's a straight line. */
+  function way(a, b) {
+    const floor = D.floorNow(curMap());
+    const path = floor && window.ScoutPaths ? window.ScoutPaths.findPath(floor, a, b) : null;
+    // a very long way round means the person meant to go over or through something
+    return path && path.pts.length > 2 && path.len < 3 * Math.hypot(a.u - b.u, a.v - b.v) + 0.06 ? path : null;
   }
 
   /** Faint dashed lines from where each agent stood in the step before. */
@@ -212,7 +244,9 @@
         const [x0, y0] = D.toView(k, was.u, was.v).map((n) => +(n * 1000).toFixed(1));
         const [x1, y1] = D.toView(k, it.u, it.v).map((n) => +(n * 1000).toFixed(1));
         const c = D.TEAM[it.team] || D.TEAM.ally;
-        out.push(D.el('line', { x1: x0, y1: y0, x2: x1, y2: y1, stroke: c, 'stroke-width': 4, 'stroke-opacity': 0.6, 'stroke-dasharray': '2 11', 'stroke-linecap': 'round' }));
+        const path = way(was, it);
+        const pts = path ? path.pts.map((p) => D.toView(k, p.u, p.v).map((n) => (n * 1000).toFixed(1)).join(' ')) : [`${x0} ${y0}`, `${x1} ${y1}`];
+        out.push(D.el('path', { d: 'M' + pts.join('L'), fill: 'none', stroke: c, 'stroke-width': 4, 'stroke-opacity': 0.6, 'stroke-dasharray': '2 11', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
         out.push(D.el('circle', { cx: x0, cy: y0, r: 9, fill: 'none', stroke: c, 'stroke-width': 3, 'stroke-opacity': 0.6 }));
       }
     }
@@ -244,7 +278,19 @@
     paintSteps();
     paintSelected();
     saveDraft();
-    return animate ? layer.animateFrom(prev, 520) : Promise.resolve();
+    if (!animate) return Promise.resolve();
+    // Everyone goes round the walls, and a longer move takes a little longer to watch.
+    let longest = 0;
+    const ways = new Map();
+    const before = new Map(prev.map((i) => [i.id, i]));
+    for (const it of curItems()) {
+      const was = it.type === 'agent' ? before.get(it.id) : null;
+      if (!was || Math.hypot(was.u - it.u, was.v - it.v) < 0.02) continue;
+      const path = way(was, it);
+      if (path) ways.set(it.id, path.pts);
+      longest = Math.max(longest, path ? path.len : Math.hypot(was.u - it.u, was.v - it.v));
+    }
+    return layer.animateFrom(prev, Math.round(Math.min(2200, 500 + longest * 2600)), (it) => ways.get(it.id) || null);
   }
   function addStep() {
     if (S.board.steps.length >= MAX_STEPS) return;
@@ -451,7 +497,7 @@
     const q = S.q.trim().toLowerCase();
     const list = S.agents.filter((a) => (S.role === 'All' || a.role === S.role) && (!q || a.name.toLowerCase().includes(q)));
     const tiles = list.map((a) => {
-      const b = h('button', { type: 'button', class: 'bd-agent', title: tr('bd.dragOntoTheMap', { name: a.name, v: a.role ? ' · ' + roleName(a.role) : '' }, '{name}{v}: drag onto the map, or click'), 'aria-label': tr('bd.add', { name: a.name }, 'Add {name}') }, face(a), h('span', { class: 'bd-agent-name', text: a.name }));
+      const b = h('button', { type: 'button', class: 'bd-agent', title: tr('bd.dragOntoTheMap', { name: a.name, v: a.role ? ', ' + roleName(a.role) : '' }, '{name}{v}: drag onto the map, or click'), 'aria-label': tr('bd.add', { name: a.name }, 'Add {name}') }, face(a), h('span', { class: 'bd-agent-name', text: a.name }));
       dragSource(b, { type: 'agent', agentId: a.id }, () => face(a));
       return b;
     });
@@ -468,6 +514,7 @@
     if (!it || S.playing) {
       ui.sel.hidden = true;
       ui.sel.replaceChildren();
+      paintHint();
       return;
     }
     const a = it.agentId ? lookup(it.agentId) : null;
@@ -548,10 +595,10 @@
     ui.trailsBtn.setAttribute('aria-pressed', String(S.board.trails));
     const note = S.board.steps[S.step].note;
     ui.caption.hidden = !note;
-    ui.caption.textContent = note ? `${S.step + 1} · ${note}` : '';
+    ui.caption.textContent = note ? `${S.step + 1}, ${note}` : '';
   }
   function paintHint() {
-    if (ui) ui.hint.hidden = !isEmpty() || S.playing;
+    if (ui) ui.hint.hidden = !isEmpty() || S.playing || !ui.sel.hidden;
   }
 
   function closePop() {
@@ -611,6 +658,7 @@
   const fileName = () => `${(S.board.name || (curMap() ? curMap().name + ' plan' : tr('nav.board', null, 'Strategy board'))).replace(/[^\w .-]+/g, ' ').trim() || 'board'}${S.board.steps.length > 1 ? ' step ' + (S.step + 1) : ''}.png`;
   async function picture() {
     layer.select(null);
+    cam.reset(); // the whole map, whatever was zoomed in on
     const r = await D.toPng(ui.svg, { size: 1600, background: STAGE_BG });
     return r;
   }
@@ -868,7 +916,7 @@
       return r;
     };
     const row = (b) => {
-      const meta = [b.mapName, sideName(b.side), b.steps > 1 ? tr('bd.steps', { steps: b.steps }, '{steps} steps') : null, fmtDate(b.updatedAt)].filter(Boolean).join(' · ');
+      const meta = [b.mapName, sideName(b.side), b.steps > 1 ? tr('bd.steps', { steps: b.steps }, '{steps} steps') : null, fmtDate(b.updatedAt)].filter(Boolean).join(', ');
       const main = h('button', { type: 'button', class: 'bd-saved-open', title: tr('bd.openThisBoard', null, 'Open this board'), onclick: () => openSaved(b.id) }, h('span', { class: 'bd-saved-name', text: b.name }), h('span', { class: 'muted', text: meta }));
       const line = h('div', { class: 'bd-saved-row' + (b.id === S.board.id ? ' on' : '') }, main);
       const rename = () => {
@@ -956,13 +1004,14 @@
     const svg = D.svgRoot('sd-svg bd-svg');
     const bg = D.el('g', { class: 'bd-bg' });
     svg.append(bg);
-    const hint = h('div', { class: 'bd-hint' }, tr('bd.dragAgentsOntoThe', null, 'Drag agents onto the map, or pick a tool and draw.'));
+    const hint = h('p', { class: 'note bd-hint' }, tr('bd.dragAgentsOntoThe', null, 'Drag agents onto the map, or pick a tool and draw.'));
     const caption = h('div', { class: 'bd-caption', hidden: true });
-    const stage = h('div', { class: 'bd-stage' }, svg, hint, caption);
+    const stage = h('div', { class: 'bd-stage' }, svg, caption);
     layer = D.layer(svg, {
       items: curItems(),
       tool: 'move',
       lookup,
+      markerScale: () => (cam ? cam.markerScale() : 1),
       // map units per metre, from the map's own transform (1 m = 100 game units)
       scale: () => {
         const t = curMap() && curMap().transform;
@@ -980,6 +1029,17 @@
         paintSelected();
       },
     });
+    cam = D.camera(svg, {
+      onChange() {
+        if (!ui) return;
+        ui.zoom.sync();
+        layer.render();
+        paintNames();
+      },
+      canPan: () => layer.get().tool === 'move' || !layer.get().editable,
+    });
+    const zoom = D.zoomButtons(cam);
+    stage.append(zoom);
     const bar = D.toolbar(layer, { tools: D.TOOLS });
     const keys = Object.fromEntries(Object.entries(SHORTCUTS).map(([k, t]) => [t, k.toUpperCase()]));
     for (const b of bar.querySelectorAll('[data-tool]')) b.title = `${b.title} (${keys[b.dataset.tool]})`;
@@ -996,7 +1056,7 @@
     for (const [t, label] of [['ally', tr('page.yourTeam', null, 'Your team')], ['enemy', tr('bd.enemy', null, 'Enemy')]]) teamSeg.append(h('button', { type: 'button', class: 'seg-btn bd-team-' + t, 'data-team': t, title: t === 'ally' ? tr('bd.newAgentsGetA', null, 'New agents get a blue ring') : tr('bd.newAgentsGetA2', null, 'New agents get a red ring'), onclick: () => ((S.team = t), paintStrip()) }, label));
     const grid = h('div', { class: 'bd-grid' });
     const sel = h('div', { class: 'bd-sel', hidden: true });
-    const side = h('aside', { class: 'bd-side', 'aria-label': tr('bd.agents', null, 'Agents') }, sel, teamSeg, search, roles, grid);
+    const side = h('aside', { class: 'bd-side', 'aria-label': tr('bd.agents', null, 'Agents') }, hint, sel, h('div', { class: 'bd-addas' }, h('span', { class: 'bd-label', text: tr('bd.addAgentsAs', null, 'Add agents as') }), teamSeg), search, roles, grid);
 
     // steps
     const stepList = h('div', { class: 'bd-steplist', role: 'group', 'aria-label': tr('bd.steps2', null, 'Steps') });
@@ -1015,8 +1075,10 @@
     const steps = h('div', { class: 'bd-steps' }, h('span', { class: 'seg-label', text: tr('bd.steps2', null, 'Steps') }), stepList, playBtn, stepNote, trailsBtn, stepDel);
 
     const root = h('div', { class: 'bd' }, top, h('div', { class: 'bd-body' }, h('div', { class: 'bd-toolcol' }, bar), h('div', { class: 'bd-mapcell' }, stage), side), steps);
-    ui = { root, top, mapBtn, mapLabel, sideSeg, name, status, undo, redo, callouts, clear, boards, share, save: saveBtn, svg, bg, stage, hint, caption, bar, grid, roles, teamSeg, sel, stepList, play: playBtn, stepNote, trailsBtn, stepDel, trails: null };
+    ui = { root, top, mapBtn, mapLabel, sideSeg, name, status, undo, redo, callouts, clear, boards, share, save: saveBtn, svg, bg, stage, hint, caption, zoom, names: null, bar, grid, roles, teamSeg, sel, stepList, play: playBtn, stepNote, trailsBtn, stepDel, trails: null };
     document.addEventListener('keydown', onKey);
+    ro = new ResizeObserver(() => requestAnimationFrame(paintNames));
+    ro.observe(stage);
     return root;
   }
 
@@ -1052,7 +1114,7 @@
       play();
     } else if (key === 'escape') {
       layer.select(null);
-    } else if (/^[1-5]$/.test(key) && +key <= S.board.steps.length) {
+    } else if (/^[1-9]$/.test(key) && +key <= S.board.steps.length) {
       showStep(+key - 1, true);
     }
   }
@@ -1152,6 +1214,10 @@
     if (!ui) return;
     if (S.pop) closePop();
     if (layer && typeof layer.destroy === 'function') layer.destroy();
+    if (cam) cam.destroy();
+    if (ro) ro.disconnect();
+    cam = null;
+    ro = null;
     layer = null;
     ui = null;
   });

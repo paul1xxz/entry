@@ -52,6 +52,12 @@
   //   ScoutDraw.toView(turns, u, v) → [x, y] and ScoutDraw.fromView(turns, x, y) → [u, v] (0..1; turns = rot / 90)
   //   const hist = ScoutDraw.history(); hist.reset(state); hist.push(state); hist.undo(); hist.redo();
   //
+  // ---------- The map under it (the board and the replay player share these) ----------
+  //   const floor = await ScoutDraw.floor(map);        // the minimap's floor as a grid (src/riot/paths.js), or null
+  //   const box = ScoutDraw.frame(floor, turns, pts);  // the square of the view the map fills (its picture has wide margins)
+  //   const cam = ScoutDraw.camera(svg, { onChange }); // wheel to zoom, drag the empty map to move about; cam.setBase(box)
+  //   ScoutDraw.callouts(g, map, { turns, view, px });  // place names that keep clear of each other and inside the view
+  //
   // Nothing here runs on a loop: the layer redraws only when its items or settings change,
   // and pointer work happens only while a button is held.
   // =====================================================================================
@@ -327,7 +333,7 @@
   }
 
   // ---------- Ability shapes (sizes in metres; public wiki values, rounded) ----------
-  // circle: radius · wall: length (a line from the cast point) · cone: length and width in degrees ·
+  // circle: radius, wall: length (a line from the cast point), cone: length and width in degrees ·
   // line: length and width (a strip from the cast point). Directional shapes can be turned.
   const ABILITY_SHAPES = Object.freeze({
     'sky smoke': { kind: 'circle', m: 4.1, smoke: true },
@@ -389,7 +395,61 @@
     return out.length ? out : [''];
   }
 
-  const pure = { SIZE, COLORS, WIDTHS, TEAM, TOOLS, TOOL_NAMES, SLOT_KEYS, MAX_ITEMS, uid, sanitizeItem, sanitizeItems, simplify, translateItem, anchorOf, history, initials, team, turns, toView, fromView, ABILITY_SHAPES, abilityShape, isTurnable, wrapLines };
+  /**
+   * Where to put names so they don't cover each other or leave the view. labels: [{ x, y, w, h, first }]
+   * (centres; `first` ones choose first). view: { x, y, w } (a square). Returns [{ x, y }] in the same order.
+   */
+  function spreadLabels(labels, view, gap = 2) {
+    const order = labels.map((_, i) => i).sort((a, b) => (labels[b].first ? 1 : 0) - (labels[a].first ? 1 : 0) || a - b);
+    const placed = [];
+    const out = new Array(labels.length);
+    const over = (a, b) => Math.max(0, Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2) + gap) * Math.max(0, Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2) + gap);
+    for (const i of order) {
+      const l = labels[i];
+      let best = null;
+      for (const dy of [0, -0.6, 0.6, -1.1, 1.1, -1.7, 1.7, -2.3, 2.3]) {
+        for (const dx of [0, -0.3, 0.3, -0.6, 0.6]) {
+          const spot = {
+            x: Math.min(view.x + view.w - l.w / 2 - gap, Math.max(view.x + l.w / 2 + gap, l.x + dx * l.w)),
+            y: Math.min(view.y + view.w - l.h / 2 - gap, Math.max(view.y + l.h / 2 + gap, l.y + dy * l.h)),
+            w: l.w,
+            h: l.h,
+          };
+          const hit = placed.reduce((sum, p) => sum + over(spot, p), 0);
+          const cost = hit * 1000 + Math.hypot(spot.x - l.x, spot.y - l.y);
+          if (!best || cost < best.cost) best = { cost, spot };
+        }
+      }
+      placed.push(best.spot);
+      out[i] = { x: best.spot.x, y: best.spot.y };
+    }
+    return out;
+  }
+
+  /**
+   * The square of the drawing (viewBox units) that a map really fills, after `k` quarter turns,
+   * with a little air round it. pts: [[u, v], ...] that must stay in view too (things already drawn).
+   */
+  function frame(floor, k, pts) {
+    const b = floor && floor.box;
+    if (!b) return { x: 0, y: 0, w: SIZE };
+    let [x0, y0] = toView(k, b.u0, b.v0);
+    let [x1, y1] = toView(k, b.u1, b.v1);
+    if (x0 > x1) [x0, x1] = [x1, x0];
+    if (y0 > y1) [y0, y1] = [y1, y0];
+    for (const [u, v] of pts || []) {
+      const [x, y] = toView(k, u, v);
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    const w = Math.max(x1 - x0, y1 - y0) + 0.05;
+    const r = (n) => Math.round(n * SIZE * 10) / 10;
+    return { x: r((x0 + x1 - w) / 2), y: r((y0 + y1 - w) / 2), w: r(w) };
+  }
+
+  const pure = { SIZE, COLORS, WIDTHS, TEAM, TOOLS, TOOL_NAMES, SLOT_KEYS, MAX_ITEMS, uid, sanitizeItem, sanitizeItems, simplify, translateItem, anchorOf, history, initials, team, turns, toView, fromView, ABILITY_SHAPES, abilityShape, isTurnable, wrapLines, spreadLabels, frame };
 
   if (typeof document === 'undefined') {
     if (typeof module === 'object' && module.exports) module.exports = pure;
@@ -608,7 +668,8 @@
         const ring = TEAM[it.team] || TEAM.ally;
         const isAgent = it.type === 'agent';
         const r = isAgent ? AGENT_R : ABILITY_R;
-        const inner = el('g', { class: 'sd-marker' });
+        const ms = ctx.markerScale > 0 ? ctx.markerScale : 1; // markers stay a handy size when the map is zoomed in
+        const inner = el('g', { class: 'sd-marker', transform: ms === 1 ? null : `translate(${(cx * (1 - ms)).toFixed(2)} ${(cy * (1 - ms)).toFixed(2)}) scale(${ms.toFixed(4)})` });
         if (!isAgent) {
           const abName = info && Array.isArray(info.abilities) ? (info.abilities.find((a) => a && a.key === it.slot) || {}).name : null;
           const sh = abilityShape(abName);
@@ -657,7 +718,7 @@
           inner.append(el('path', { d: `M${cx - d} ${cy - d}L${cx + d} ${cy + d}M${cx + d} ${cy - d}L${cx - d} ${cy + d}`, stroke: '#ff4d5e', 'stroke-width': 7, 'stroke-linecap': 'round', fill: 'none' }));
         }
         const title = el('title');
-        title.textContent = (isAgent && it.dead ? tr('dr.dead', null, 'Dead · ') : '') + (isAgent ? `${info ? info.name : tr('bd.agent', null, 'Agent')} · ${it.team === 'enemy' ? tr('dr.enemyLower', null, 'enemy') : tr('dr.yourTeam', null, 'your team')}` : `${info ? info.name + ' · ' : ''}${(info && Array.isArray(info.abilities) && (info.abilities.find((a) => a && a.key === it.slot) || {}).name) || it.slot}`);
+        title.textContent = (isAgent && it.dead ? tr('dr.dead', null, 'Dead, ') : '') + (isAgent ? `${info ? info.name : tr('bd.agent', null, 'Agent')}, ${it.team === 'enemy' ? tr('dr.enemyLower', null, 'enemy') : tr('dr.yourTeam', null, 'your team')}` : `${info ? info.name + ', ' : ''}${(info && Array.isArray(info.abilities) && (info.abilities.find((a) => a && a.key === it.slot) || {}).name) || it.slot}`);
         inner.append(title);
         g.append(inner);
         break;
@@ -725,7 +786,7 @@
 
     function render() {
       const mpu = typeof opts.scale === 'function' ? opts.scale() : opts.scale;
-      const ctx = { rot: state.turns * 90, lookup: opts.lookup, clipId, editable: state.editable, renderItem: opts.renderItem, mpu };
+      const ctx = { rot: state.turns * 90, lookup: opts.lookup, clipId, editable: state.editable, renderItem: opts.renderItem, mpu, markerScale: typeof opts.markerScale === 'function' ? opts.markerScale() : 1 };
       const nodes = [];
       for (const it of state.items) {
         const n = drawItem(it, Object.assign({}, ctx, { selected: state.selected === it.id }));
@@ -1137,8 +1198,9 @@
       /**
        * One short transition from `prev` to the current items: markers and other items with the
        * same id glide from their old place; new items fade in. Resolves when done.
+       * way(item, from, to) may return the map points to go along ([{ u, v }, ...]) instead of straight.
        */
-      animateFrom(prev, ms = 450) {
+      animateFrom(prev, ms = 450, way = null) {
         const before = new Map();
         for (const it of Array.isArray(prev) ? prev : []) {
           const a = anchorOf(it);
@@ -1154,7 +1216,12 @@
             const [x0, y0] = disp(a.u, a.v);
             const [x1, y1] = disp(b.u, b.v);
             if (Math.abs(x1 - x0) + Math.abs(y1 - y0) < 0.5) continue;
-            anims.push(node.animate([{ transform: `translate(${x0 - x1}px, ${y0 - y1}px)` }, { transform: 'translate(0px, 0px)' }], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)' }));
+            const pts = (way && way(it, a, b)) || null;
+            const stops = pts && pts.length > 2 ? pts.map((p) => disp(p.u, p.v)) : [[x0, y0], [x1, y1]];
+            const at = [0];
+            for (let i = 1; i < stops.length; i++) at.push(at[i - 1] + Math.hypot(stops[i][0] - stops[i - 1][0], stops[i][1] - stops[i - 1][1]));
+            const len = at[at.length - 1] || 1;
+            anims.push(node.animate(stops.map(([x, y], i) => ({ transform: `translate(${x - x1}px, ${y - y1}px)`, offset: at[i] / len })), { duration: ms, easing: 'cubic-bezier(.35,.4,.3,1)' }));
           } else if (!before.has(it.id)) {
             anims.push(node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-out' }));
           }
@@ -1357,6 +1424,223 @@
     return { blob, missing };
   }
 
+  // ----- the map under the drawing: its floor, the part of the view it fills, zoom, place names -----
+  let pathsLoad = null;
+  /** src/riot/paths.js (window.ScoutPaths), loaded the first time it is needed. */
+  function loadPaths() {
+    if (root.ScoutPaths) return Promise.resolve(root.ScoutPaths);
+    if (!pathsLoad) {
+      pathsLoad = new Promise((resolve) => {
+        const s = document.createElement('script');
+        s.src = '../riot/paths.js';
+        s.addEventListener('load', () => resolve(root.ScoutPaths || null), { once: true });
+        s.addEventListener('error', () => ((pathsLoad = null), resolve(null)), { once: true });
+        document.body.append(s);
+      });
+    }
+    return pathsLoad;
+  }
+  const floors = new Map(); // picture address -> its floor
+  const floorLoads = new Map();
+  /** The floor of a catalogue map, read from its minimap picture; null when there is none to read. */
+  function floor(map) {
+    const href = map && typeof map.image === 'string' && MEDIA_RE.test(map.image) ? map.image : null;
+    if (!href) return Promise.resolve(null);
+    if (floors.has(href)) return Promise.resolve(floors.get(href));
+    if (!floorLoads.has(href)) {
+      const read = new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.decoding = 'async';
+        img.onload = () => {
+          try {
+            const c = document.createElement('canvas');
+            c.width = c.height = Math.min(1024, img.naturalWidth || 1024);
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            resolve({ data: ctx.getImageData(0, 0, c.width, c.height).data, size: c.width });
+          } catch {
+            resolve(null); // the picture may not be read: straight lines, whole picture
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = href;
+      });
+      floorLoads.set(
+        href,
+        Promise.all([loadPaths(), read]).then(([paths, px]) => {
+          const g = paths && px ? paths.makeGrid(px.data, px.size, px.size) : null;
+          if (g) floors.set(href, g);
+          floorLoads.delete(href);
+          return g;
+        })
+      );
+    }
+    return floorLoads.get(href);
+  }
+  /** The floor if it has been read already, else null (never waits). */
+  const floorNow = (map) => (map && floors.get(map.image)) || null;
+
+  const MAX_ZOOM = 5;
+  /**
+   * Zoom and move about in an svg by changing its viewBox. Wheel zooms on the pointer; dragging
+   * the empty map (or the middle button anywhere) moves it. opts: { onChange(view), canPan() }.
+   * Put it on after the svg's own pointer listeners: a press they used is left alone.
+   */
+  function camera(svg, opts = {}) {
+    let base = { x: 0, y: 0, w: SIZE };
+    let z = 1;
+    let x = 0;
+    let y = 0;
+    let drag = null;
+    const view = () => ({ x, y, w: base.w / z, z });
+    function apply(quiet) {
+      const w = base.w / z;
+      x = Math.min(base.x + base.w - w, Math.max(base.x, x));
+      y = Math.min(base.y + base.w - w, Math.max(base.y, y));
+      svg.setAttribute('viewBox', `${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${w.toFixed(2)}`);
+      svg.classList.toggle('sd-zoomed', z > 1.001);
+      if (!quiet && typeof opts.onChange === 'function') opts.onChange(view());
+    }
+    /** Zoom by a factor, keeping one place (fx, fy: 0..1 of the view) where it is. */
+    function zoomBy(f, fx = 0.5, fy = 0.5) {
+      const w0 = base.w / z;
+      const next = Math.min(MAX_ZOOM, Math.max(1, z * f));
+      if (Math.abs(next - z) < 0.001) return;
+      z = next < 1.02 ? 1 : next;
+      const w1 = base.w / z;
+      x += (w0 - w1) * fx;
+      y += (w0 - w1) * fy;
+      apply();
+    }
+    const wheel = (e) => {
+      if (e.ctrlKey && e.deltaY === 0) return;
+      e.preventDefault();
+      const r = svg.getBoundingClientRect();
+      zoomBy(Math.exp(-Math.max(-240, Math.min(240, e.deltaMode ? e.deltaY * 32 : e.deltaY)) * 0.0022), (e.clientX - r.left) / Math.max(1, r.width), (e.clientY - r.top) / Math.max(1, r.height));
+    };
+    const down = (e) => {
+      if (drag || z <= 1.001) return;
+      if (e.button !== 1 && (e.button !== 0 || e.defaultPrevented || (typeof opts.canPan === 'function' && !opts.canPan(e)))) return;
+      e.preventDefault();
+      drag = { px: e.clientX, py: e.clientY, x, y, id: e.pointerId };
+      svg.classList.add('sd-panning');
+      try {
+        svg.setPointerCapture(e.pointerId);
+      } catch {
+        /* fine */
+      }
+    };
+    const move = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const k = base.w / z / Math.max(1, svg.getBoundingClientRect().width);
+      x = drag.x - (e.clientX - drag.px) * k;
+      y = drag.y - (e.clientY - drag.py) * k;
+      apply();
+    };
+    const up = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null;
+      svg.classList.remove('sd-panning');
+    };
+    svg.addEventListener('wheel', wheel, { passive: false });
+    svg.addEventListener('pointerdown', down);
+    svg.addEventListener('pointermove', move);
+    svg.addEventListener('pointerup', up);
+    svg.addEventListener('pointercancel', up);
+    return {
+      view,
+      zoomBy,
+      /** The square to show when not zoomed in. */
+      setBase(b, keep) {
+        base = { x: b.x, y: b.y, w: b.w };
+        if (!keep) z = 1;
+        x = keep ? x : base.x;
+        y = keep ? y : base.y;
+        apply();
+      },
+      reset() {
+        z = 1;
+        apply();
+      },
+      /** How big markers should be drawn, so zooming in spreads them out instead of blowing them up. */
+      markerScale: () => Math.pow(z, -0.6),
+      destroy() {
+        svg.removeEventListener('wheel', wheel);
+        svg.removeEventListener('pointerdown', down);
+        svg.removeEventListener('pointermove', move);
+        svg.removeEventListener('pointerup', up);
+        svg.removeEventListener('pointercancel', up);
+      },
+    };
+  }
+
+  /** The + and − in a corner of the map, and the way back to the whole map once zoomed in. */
+  function zoomButtons(cam) {
+    ensureStyles();
+    const mk = (cls, label, text, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sd-zoom-btn ' + cls;
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.textContent = text;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const wrap = document.createElement('div');
+    wrap.className = 'sd-zoom';
+    const all = mk('sd-zoom-all', tr('dr.wholeMap', null, 'Show the whole map'), '', () => cam.reset());
+    const out = mk('', tr('dr.zoomOut', null, 'Zoom out'), '−', () => cam.zoomBy(1 / 1.5));
+    const into = mk('', tr('dr.zoomIn', null, 'Zoom in (or use the mouse wheel)'), '+', () => cam.zoomBy(1.5));
+    wrap.append(all, out, into);
+    wrap.sync = () => {
+      const { z } = cam.view();
+      all.hidden = z <= 1.001;
+      all.textContent = `${z.toFixed(1)}×`;
+      out.disabled = z <= 1.001;
+      into.disabled = z >= MAX_ZOOM - 0.001;
+    };
+    wrap.sync();
+    return wrap;
+  }
+
+  const LABEL_FONT = '"Sofia Sans", "Segoe UI", system-ui, sans-serif';
+  let measure = null;
+  const textWidth = (text) => {
+    if (!measure) {
+      measure = document.createElement('canvas').getContext('2d');
+      measure.font = `600 100px ${LABEL_FONT}`;
+    }
+    return measure.measureText(text).width / 100;
+  };
+  /**
+   * The map's place names in `g`, always the same size on screen (about 12 px), clear of each other
+   * and inside the view. opts: { turns, view: { x, y, w }, px: the svg's width on screen }.
+   */
+  function callouts(g, map, opts) {
+    const view = opts.view;
+    const size = (Math.min(13, Math.max(10, opts.px / 52)) * view.w) / Math.max(1, opts.px);
+    const box = map && floorNow(map) ? floorNow(map).box : null;
+    const list = [];
+    for (const c of (map && map.callouts) || []) {
+      // a few callouts sit well outside the map in the public data
+      if (box && (c.u < box.u0 - 0.03 || c.u > box.u1 + 0.03 || c.v < box.v0 - 0.03 || c.v > box.v1 + 0.03)) continue;
+      const [x, y] = toView(opts.turns || 0, c.u, c.v);
+      const at = { x: x * SIZE, y: y * SIZE };
+      if (at.x < view.x || at.x > view.x + view.w || at.y < view.y || at.y > view.y + view.w) continue;
+      list.push({ text: c.name, x: at.x, y: at.y, w: textWidth(c.name) * size, h: size * 1.15, first: /\bsite$/i.test(c.name) });
+    }
+    const spots = spreadLabels(list, view, size * 0.12);
+    g.replaceChildren(
+      ...list.map((l, i) => {
+        const t = el('text', { x: spots[i].x.toFixed(1), y: spots[i].y.toFixed(1), fill: '#ffffff', 'fill-opacity': l.first ? 0.95 : 0.7, stroke: '#0b0a0d', 'stroke-width': (size * 0.26).toFixed(2), 'stroke-opacity': 0.65, 'stroke-linejoin': 'round', 'paint-order': 'stroke', 'font-size': size.toFixed(2), 'font-weight': l.first ? 700 : 600, 'font-family': LABEL_FONT, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+        t.textContent = l.text;
+        return t;
+      })
+    );
+  }
+
   /** Save a Blob as a file (the usual Save dialog). */
   function download(blob, filename) {
     const url = URL.createObjectURL(blob);
@@ -1369,5 +1653,5 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
-  root.ScoutDraw = Object.assign({}, pure, { el, svgRoot, layer, toolbar, renderStatic, drawItem, toPng, download, icon, ensureStyles });
+  root.ScoutDraw = Object.assign({}, pure, { el, svgRoot, layer, toolbar, renderStatic, drawItem, toPng, download, icon, ensureStyles, floor, floorNow, camera, zoomButtons, callouts });
 })(typeof window !== 'undefined' ? window : globalThis);

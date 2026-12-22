@@ -450,45 +450,40 @@
 
   /**
    * A Neon Rush stage (canvas + message layer) wired to the saved bests. The Range page
-   * uses one; Live match uses another (opts.compact: no long help text or slider).
+   * uses one.
    */
-  function makeRush(extra) {
+  function makeRush() {
     const { h } = UI();
     const canvas = h('canvas', { class: 'rx-canvas', tabindex: '-1', 'aria-label': 'Neon Rush' });
     const msg = h('div', { class: 'rx-arena-msg' });
     const arena = h('div', { class: 'rx-arena rush-arena' }, canvas, msg);
     let api = null;
     if (window.ScoutRush) {
-      api = window.ScoutRush.mount(
-        Object.assign(
-          {
-            canvas,
-            msg,
-            arena,
-            h,
-            scoring: Scoring,
-            game: store.game,
-            getSens: () => store.sens,
-            setSens: (v) => {
-              store.sens = v;
-              save();
-            },
-            getBests: (gm) => ({ time: store.times[gm] || 0, badge: store.badges.includes('10min') }),
-            onPrefs: (p) => {
-              store.game = p.game;
-              save();
-            },
-            onResult: (sum) => {
-              const res = addResult(store, { mode: 'rush', at: Date.now(), ...sum });
-              store = keepPrefs(res.store);
-              save();
-              paintSide();
-              return res;
-            },
-          },
-          extra || {}
-        )
-      );
+      api = window.ScoutRush.mount({
+        canvas,
+        msg,
+        arena,
+        h,
+        scoring: Scoring,
+        game: store.game,
+        getSens: () => store.sens,
+        setSens: (v) => {
+          store.sens = v;
+          save();
+        },
+        getBests: (gm) => ({ time: store.times[gm] || 0, badge: store.badges.includes('10min') }),
+        onPrefs: (p) => {
+          store.game = p.game;
+          save();
+        },
+        onResult: (sum) => {
+          const res = addResult(store, { mode: 'rush', at: Date.now(), ...sum });
+          store = keepPrefs(res.store);
+          save();
+          paintSide();
+          return res;
+        },
+      });
     }
     return { arena, api };
   }
@@ -617,11 +612,11 @@
         sub = tr('rx.thatOneDoesntCount', null, 'That one doesn’t count. Click to try again.');
       } else if (p === 'result') {
         title = fmtMs(rx.last);
-        sub = tr('rx.tryOfClickTo', { length: rx.times.length, TRIES: TRIES }, 'Try {length} of {TRIES} · click to keep going');
+        sub = tr('rx.tryOfClickTo', { length: rx.times.length, TRIES: TRIES }, 'Try {length} of {TRIES}, click to keep going');
       } else if (p === 'done') {
         const band = ratingBand(rx.summary.average);
         title = tr('rx.average2', { average: fmtMs(rx.summary.average) }, '{average} average');
-        sub = tr('rx.bestClickToGo', { best: fmtMs(rx.summary.best), v: band ? band.label : '', v2: rx.newBest ? tr('rx.newPersonalBest', null, ' · new personal best') : '' }, 'Best {best} · {v}{v2} · click to go again');
+        sub = tr('rx.bestClickToGo', { best: fmtMs(rx.summary.best), v: band ? band.label : '', v2: rx.newBest ? tr('rx.newPersonalBest', null, ', new personal best') : '' }, 'Best {best}, {v}{v2}, click to go again');
       }
       $.padTitle.textContent = title;
       $.padSub.textContent = sub;
@@ -645,10 +640,10 @@
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   };
   function fmtRush(r) {
-    return tr('rx.killsBestStreakAccuracy', { pops: r.pops, bestCombo: r.bestCombo, accuracy: fmtRate(r.accuracy) }, '{pops} kills · best streak {bestCombo} · {accuracy} accuracy');
+    return tr('rx.killsBestStreakAccuracy', { pops: r.pops, bestCombo: r.bestCombo, accuracy: fmtRate(r.accuracy) }, '{pops} kills, best streak {bestCombo}, {accuracy} accuracy');
   }
   function fmtRun(r) {
-    return tr('rx.accuracyHeadshotsPerKill', { accuracy: fmtRate(r.accuracy), hsRate: fmtRate(r.hsRate), v: r.perKill == null ? '–' : (r.perKill / 1000).toFixed(2) + ' s', seconds: r.seconds }, '{accuracy} accuracy · {hsRate} headshots · {v} per kill · {seconds} s');
+    return tr('rx.accuracyHeadshotsPerKill', { accuracy: fmtRate(r.accuracy), hsRate: fmtRate(r.hsRate), v: r.perKill == null ? '–' : (r.perKill / 1000).toFixed(2) + ' s', seconds: r.seconds }, '{accuracy} accuracy, {hsRate} headshots, {v} per kill, {seconds} s');
   }
 
   function paintSide() {
@@ -660,9 +655,9 @@
       h(
         'div',
         { class: 'rx-stat' + (mode === 'reaction' ? ' rx-stat-on' : '') },
-        h('span', { class: 'stat-label', text: tr('rx.reactionAverageOf', null, 'Reaction · average of 5') }),
+        h('span', { class: 'stat-label', text: tr('rx.reactionAverageOf', null, 'Reaction, average of 5') }),
         h('strong', { class: 'rx-stat-value', text: br ? fmtMs(br.average) : '–' }),
-        h('span', { class: 'rx-stat-sub muted', text: br ? tr('rx.fastestTry', { best: fmtMs(br.best), v: band ? ' · ' + band.label : '' }, 'Fastest try {best}{v}') : tr('rx.noResultYet', null, 'No result yet') })
+        h('span', { class: 'rx-stat-sub muted', text: br ? tr('rx.fastestTry', { best: fmtMs(br.best), v: band ? ', ' + band.label : '' }, 'Fastest try {best}{v}') : tr('rx.noResultYet', null, 'No result yet') })
       ),
       ...RUSH_GAMES.map((gm) => {
         const b = store.best['rush:' + gm];
@@ -670,9 +665,9 @@
         return h(
           'div',
           { class: 'rx-stat rx-stat-' + gm + (mode === 'targets' ? ' rx-stat-on' : '') },
-          h('span', { class: 'stat-label', text: tr('rx.neonRush', { v: RUSH_NAMES[gm] }, 'Neon Rush · {v}') }),
+          h('span', { class: 'stat-label', text: tr('rx.neonRush', { v: RUSH_NAMES[gm] }, 'Neon Rush, {v}') }),
           h('strong', { class: 'rx-stat-value', text: time ? fmtClock(time) : '–' }),
-          h('span', { class: 'rx-stat-sub muted', text: time ? tr('rx.bestTime', { v: b ? ' · ' + fmtRush(b) : '', v2: store.badges.includes('10min') ? tr('rx.club', null, ' · ★ 10:00 club') : '' }, 'Best time{v}{v2}') : tr('rx.noResultYet', null, 'No result yet') })
+          h('span', { class: 'rx-stat-sub muted', text: time ? tr('rx.bestTime', { v: b ? ', ' + fmtRush(b) : '', v2: store.badges.includes('10min') ? tr('rx.club', null, ', ★ 10:00 club') : '' }, 'Best time{v}{v2}') : tr('rx.noResultYet', null, 'No result yet') })
         );
       })
     );
@@ -686,7 +681,7 @@
             { class: 'rx-row' },
             h('span', { class: 'rx-row-mode rx-mode-' + (r.mode === 'rush' ? r.game : r.mode), text: r.mode === 'reaction' ? tr('rx.reaction', null, 'Reaction') : r.mode === 'rush' ? RUSH_NAMES[r.game] : tr('rx.rangeOld', null, 'Range (old)') }),
             h('strong', { class: 'rx-row-value', text: r.mode === 'reaction' ? fmtMs(r.average) : r.mode === 'rush' ? fmtClock(r.survived) : String(r.score) }),
-            h('span', { class: 'rx-row-sub muted', text: r.mode === 'reaction' ? tr('rx.best', { best: fmtMs(r.best) }, 'best {best}') : r.mode === 'rush' ? fmtRush(r) : tr('rx.down', { kills: r.kills, r: fmtRun(r) }, '{kills} down · {r}') }),
+            h('span', { class: 'rx-row-sub muted', text: r.mode === 'reaction' ? tr('rx.best', { best: fmtMs(r.best) }, 'best {best}') : r.mode === 'rush' ? fmtRush(r) : tr('rx.down', { kills: r.kills, r: fmtRun(r) }, '{kills} down, {r}') }),
             h('span', { class: 'rx-row-when muted', text: r.at ? ago(r.at) : '' })
           )
         )
@@ -733,5 +728,5 @@
     root = null;
   });
   resetRounds();
-  window.ScoutReaction = { view, Scoring, makeRush };
+  window.ScoutReaction = { view, Scoring };
 })();

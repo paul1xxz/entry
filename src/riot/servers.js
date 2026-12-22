@@ -14,15 +14,15 @@
 // requests.
 
 const CITIES = {
-  // North America
-  ashburn: 'Ashburn (US East)',
-  norcal: 'N. California (US West)',
-  na1: 'N. California (US West)',
-  na2: 'N. California (US West)',
-  oregon: 'Oregon (US West)',
-  dallas: 'Dallas (US Central)',
-  atlanta: 'Atlanta (US Central)',
-  chicago: 'Chicago (US Central)',
+  // North America: the names the game's server list uses
+  ashburn: 'US East (N. Virginia)',
+  norcal: 'US West (N. California)',
+  na1: 'US West (N. California)',
+  na2: 'US West (N. California)',
+  oregon: 'US West (Oregon)',
+  dallas: 'US Central (Texas)',
+  atlanta: 'US Central (Georgia)',
+  chicago: 'US Central (Illinois)',
   // Latin America and Brazil
   miami: 'Miami',
   mexico: 'Mexico City',
@@ -72,7 +72,7 @@ function podCity(podId) {
 }
 
 /**
- * A friendly server name for a pod ID: "Ashburn (US East)". Unknown cities
+ * The server name the game shows for a pod ID: "US East (N. Virginia)". Unknown cities
  * fall back to the capitalised token ("Lagos"); no usable ID gives null.
  */
 function serverName(podId) {

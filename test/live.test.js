@@ -16,9 +16,10 @@ test('queue names as the game shows them', () => {
 test('lobby: queue, party members with names, levels and ranks; no ids', async () => {
   const party = {
     State: 'MATCHMAKING',
-    MatchmakingData: { QueueID: 'unrated' },
+    QueueEntryTime: '2026-12-21T09:12:33.123456789Z',
+    MatchmakingData: { QueueID: 'unrated', PreferredGamePods: ['aresriot.aws-rclusterprod-use1-1.na-gp-ashburn-1', 'aresriot.aws-rclusterprod-dfw1-1.na-gp-dallas-1', 'aresriot.aws-rclusterprod-use1-1.na-gp-ashburn-2'] },
     Members: [
-      { Subject: 'id-b', CompetitiveTier: 12, IsOwner: true, PlayerIdentity: { AccountLevel: 40, HideAccountLevel: true } },
+      { Subject: 'id-b', CompetitiveTier: 12, IsOwner: true, PlayerIdentity: { AccountLevel: 40, HideAccountLevel: true, PlayerCardID: '1711D20D-4b1c-c64a-14be-d4ae58a457c6' } },
       { Subject: 'id-me', CompetitiveTier: 0, PlayerIdentity: { AccountLevel: 120 } },
     ],
   };
@@ -30,8 +31,12 @@ test('lobby: queue, party members with names, levels and ranks; no ids', async (
     ['Bee', 'b1', null, { tier: 12 }, false, true],
   ]);
   assert.ok(!JSON.stringify(lobby).includes('id-'));
+  assert.equal(lobby.queueSince, Date.UTC(2026, 11, 21, 9, 12, 33), 'queue start from Riot\'s UTC time');
+  assert.deepEqual(lobby.servers, ['US East (N. Virginia)', 'US Central (Texas)'], 'server names, no duplicates');
+  assert.equal(lobby.members[1].card, 'https://media.valorant-api.com/playercards/1711d20d-4b1c-c64a-14be-d4ae58a457c6/smallart.png');
+  assert.equal(lobby.members[0].card, null);
   const solo = await describeLobby(null, 'id-me', async () => new Map());
-  assert.deepEqual(solo, { queue: null, queueing: false, members: [] });
+  assert.deepEqual(solo, { queue: null, queueing: false, members: [], queueSince: null, servers: [] });
   const custom = await describeLobby({ State: 'CUSTOM_GAME_SETUP', CustomGameData: {}, Members: [] }, 'x', async () => new Map());
   assert.equal(custom.queue, 'Custom game');
 });
@@ -139,8 +144,72 @@ test('agent select of any mode with one (Team Deathmatch too) is a pregame the D
   // The window shows the button for every pregame when the setting is on, whatever the mode,
   // and nothing outside agent select (Deathmatch has no agent select, so no button).
   const app = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'ui', 'app.js'), 'utf8');
-  assert.ok(/pregame && dodgeOn\(\) && typeof api\.dodge === 'function' \? dodgeControl\(\)/.test(app));
+  assert.ok(/const canDodge = pregame && typeof api\.dodge === 'function';/.test(app) && /canDodge && dodgeOn\(\) \? dodgeControl\(\)/.test(app));
   assert.ok(!/dodgeOn\(\)[^\n]*(hurm|deathmatch|competitive)/i.test(app), 'the button does not depend on the mode');
+});
+
+test('Last 10: real results win over the RR sign, a game without RR yet is there, order is by time', () => {
+  const { formGames, formOf } = require('../src/riot/service');
+  // Riot's list, deliberately out of order, with a row that isn't a game
+  const g = formGames({ Matches: [{ MatchID: 'b', MapID: '/m', MatchStartTime: 200, RankedRatingEarned: 0 }, { MatchID: 'c', MapID: '/m', MatchStartTime: 300, RankedRatingEarned: 21 }, { MatchID: 'x', MapID: '', MatchStartTime: 250, RankedRatingEarned: -3 }, { MatchID: 'a', MapID: '/m', MatchStartTime: 100, RankedRatingEarned: -15 }] });
+  assert.deepEqual(g.map((x) => x.id), ['a', 'b', 'c']);
+  assert.deepEqual(formOf(g, []), { form: [-15, 0, 21], formRes: ['l', 'd', 'w'] });
+  const played = [{ id: 'e', at: 500, won: false }, { id: 'd', at: 400, won: false }, { id: 'b', at: 200, won: false }, { id: 'old', at: 50, won: true }];
+  assert.deepEqual(formOf(g, played), { form: [-15, 0, 21, 0, 0], formRes: ['l', 'l', 'w', 'l', 'l'] }, 'your last two losses show');
+  assert.deepEqual(formOf(g, [{ id: 'b', at: 200, won: false, draw: true }]).formRes, ['l', 'd', 'w']);
+  assert.deepEqual(formOf(undefined, undefined), { form: [], formRes: [] });
+});
+
+test('stats are read again in a new match, keeping the old numbers until the new ones are in', async () => {
+  const { StatsLoader } = require('../src/riot/stats');
+  let history = ['m1'];
+  let reads = 0;
+  const seen = [];
+  const client = {
+    remote: async (_k, p) => {
+      if (p.includes('match-history')) { reads++; return { History: history.map((MatchID) => ({ MatchID })) }; }
+      seen.push(p);
+      const won = p.endsWith('m1');
+      return { matchInfo: { mapId: '/m', gameStartMillis: won ? 1 : 2 }, teams: [{ teamId: 'Blue', won }, { teamId: 'Red', won: !won }], players: [{ subject: 'p', teamId: 'Blue', stats: { kills: won ? 20 : 5, deaths: 10, score: 1, roundsPlayed: 1 } }] };
+    },
+  };
+  const s = new StatsLoader({ client, assets: { agent: () => null, map: () => null }, delayMs: 0 });
+  const settled = async () => { while (!s.idle()) await new Promise((r) => setTimeout(r, 5)); };
+  s.want(['p'], 'competitive', 'game1');
+  await settled();
+  s.want(['p'], 'competitive', 'game1');
+  assert.equal(reads, 1, 'once per match');
+  assert.equal(s.get('p').kd, 2);
+  history = ['m2', 'm1'];
+  s.want(['p'], 'competitive', 'game2');
+  assert.equal(s.get('p').kd, 2, 'old numbers meanwhile');
+  await settled();
+  assert.equal(s.get('p').kd, 1.25);
+  assert.equal(seen.length, 2, 'only the new game was downloaded');
+  assert.deepEqual(s.matchesFor('p').map((m) => m.won), [false, true]);
+  // the rating list knows a newer game than the match list: it's added; an RR change that isn't a match isn't
+  const { formOf } = require('../src/riot/service');
+  const form = [{ id: 'm1', at: 1, rr: 20 }, { id: 'm2', at: 2, rr: -18 }, { id: 'm3', at: 3, rr: -19 }, { id: 'gone', at: 4, rr: -3 }];
+  assert.deepEqual(formOf(form, s.matchesFor('p')).formRes, ['w', 'l', 'l', 'l']);
+  const real = client.remote;
+  client.remote = async (k, p) => (p.endsWith('gone') ? null : p.endsWith('m3') ? Object.assign(await real(k, 'x/m3'), { matchInfo: { mapId: '/m', gameStartMillis: 3 } }) : real(k, p));
+  s.alsoPlayed('p', ['gone', 'm3']);
+  await settled();
+  assert.deepEqual(s.matchesFor('p').map((m) => m.id), ['m3', 'm2', 'm1'], 'the list shows the last game');
+  assert.deepEqual(formOf(form, s.matchesFor('p'), s.notGames('p')), { form: [20, -18, -19], formRes: ['w', 'l', 'l'] });
+  const n = reads;
+  s.alsoPlayed('p', ['gone', 'm3']);
+  assert.equal(reads, n, 'asked once');
+
+  // Career: a ranked game that's only in Riot's rating list so far is on top; an RR change without a match isn't listed
+  {
+    const { MatchBrowser: MB } = require('../src/riot/matches');
+    const b = Object.create(MB.prototype);
+    b.call = async (p) => { if (b.fail) throw new Error('x'); assert.match(p, /competitiveupdates/); return { Matches: [{ MatchID: 'old', MatchStartTime: 5 }, { MatchID: 'n1', MatchStartTime: 20 }, { MatchID: 'n2', MatchStartTime: 30 }, { MatchID: 'h1', MatchStartTime: 10 }] }; };
+    assert.deepEqual(await b.newerRanked('me', [{ MatchID: 'h1', GameStartTime: 10 }]), ['n2', 'n1']);
+    b.fail = true;
+    assert.deepEqual(await b.newerRanked('me', [{ MatchID: 'h1', GameStartTime: 10 }]), []);
+  }
 });
 
 (async () => {

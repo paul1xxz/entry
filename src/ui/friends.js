@@ -153,14 +153,14 @@
     const since = f.since ? minutes(Date.now() - f.since) : null;
     switch (f.status) {
       case 'match':
-        return [tr('fr.inAMatch', null, 'In a match'), f.map, f.score ? `\u2066${f.score.us}–${f.score.them}\u2069` : null, kn(f.mode), since].filter(Boolean).join(' · ');
+        return [tr('fr.inAMatch', null, 'In a match'), f.map, f.score ? `\u2066${f.score.us}–${f.score.them}\u2069` : null, kn(f.mode), since].filter(Boolean).join(', ');
       case 'pregame':
-        return [tr('set.agentSelect', null, 'Agent select'), f.map, kn(f.mode), partyText(f.party)].filter(Boolean).join(' · ');
+        return [tr('set.agentSelect', null, 'Agent select'), f.map, kn(f.mode), partyText(f.party)].filter(Boolean).join(', ');
       case 'queue':
-        return [tr('page.inQueue', null, 'In queue'), kn(f.mode), partyText(f.party), since].filter(Boolean).join(' · ');
+        return [tr('page.inQueue', null, 'In queue'), kn(f.mode), partyText(f.party), since].filter(Boolean).join(', ');
       case 'menus': {
         const party = partyText(f.party, true);
-        return party && party !== tr('app.solo', null, 'Solo') ? tr('fr.menus', { party: party }, 'Menus · {party}') : tr('fr.inTheMenus', null, 'In the menus');
+        return party && party !== tr('app.solo', null, 'Solo') ? tr('fr.menus', { party: party }, 'Menus, {party}') : tr('fr.inTheMenus', null, 'In the menus');
       }
       case 'other-game':
         return f.game ? tr('fr.playing', { game: f.game }, 'Playing {game}') : tr('fr.playingAnotherRiotGame', null, 'Playing another Riot game');
@@ -399,7 +399,7 @@
           'div',
           { class: 'section-head fr-matches-head' },
           h('h3', { text: tr('page.recentMatches', null, 'Recent matches') }),
-          info.loaded ? h('span', { class: 'muted', text: tr('ac.loadedEveryQueue', { count: info.count }, '{count} loaded · every queue') }) : null,
+          info.loaded ? h('span', { class: 'muted', text: tr('ac.loadedEveryQueue', { count: info.count }, '{count} loaded, every queue') }) : null,
           info.loaded ? h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.refresh', null, 'Refresh'), disabled: info.loading, onclick: info.refresh }) : null
         ),
       firstError: (err) =>
@@ -682,7 +682,7 @@
     if (S.data) {
       const total = S.data.friends.length;
       const online = S.data.friends.filter(isOnline).length;
-      $.counts.textContent = (total === 1 ? tr('fr.onlineOfOne', { online: online }, '{online} online · 1 friend') : tr('fr.onlineOf', { online: online, total: total }, '{online} online · {total} friends'));
+      $.counts.textContent = (total === 1 ? tr('fr.onlineOfOne', { online: online }, '{online} online, 1 friend') : tr('fr.onlineOf', { online: online, total: total }, '{online} online, {total} friends'));
       $.counts.title = tr('fr.readUpdatesEverySeconds', { time: new Date(S.data.checkedAt).toLocaleTimeString(loc(), { timeStyle: 'short' }) }, 'Read {time}. Updates every 15 seconds while this page is open.');
       const req = S.data.requests;
       const kids = [];

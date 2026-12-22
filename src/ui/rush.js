@@ -603,7 +603,7 @@
     }
 
     function milestone(m) {
-      const text = m >= 600 ? tr('rush.majorCallout', null, '10:00 · MAJOR ACHIEVEMENT') : tr('rush.survived', { v: fmtClock(m * 1000) }, '{v} SURVIVED');
+      const text = m >= 600 ? tr('rush.majorCallout', null, '10:00, MAJOR ACHIEVEMENT') : tr('rush.survived', { v: fmtClock(m * 1000) }, '{v} SURVIVED');
       callout(text, { big: true });
       const P = palette();
       for (let i = 0; i < (reduced() ? 1 : 3); i++) burst(W / 2 + (i - 1) * 120, H * 0.3, P[i % 3], 18, 360);
@@ -1247,12 +1247,12 @@
       ctx.font = font(700, 11);
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
       const best = typeof opts.getBests === 'function' ? opts.getBests(g.game) : null;
-      const bestTxt = best && best.time ? ` · ${t('rush.bestShort', null, 'BEST')} ${fmtClock(best.time)}` : '';
+      const bestTxt = best && best.time ? `, ${t('rush.bestShort', null, 'BEST')} ${fmtClock(best.time)}` : '';
       // for a moment after a new level, that line says so (small, under the timer, far from the crosshair)
       if (g.levelUp && g.phase === 'run' && g.now - g.levelUp.at < 1800) {
         ctx.font = font(900, 12);
         ctx.fillStyle = GOLD;
-        ctx.fillText(t('rush.levelUp', { n: g.levelUp.n }, 'LEVEL {n} · HARDER').replace('{n}', String(g.levelUp.n)), W / 2, hy + 22);
+        ctx.fillText(t('rush.levelUp', { n: g.levelUp.n }, 'LEVEL {n}, HARDER').replace('{n}', String(g.levelUp.n)), W / 2, hy + 22);
       } else ctx.fillText(gameName(g.game).toUpperCase() + bestTxt, W / 2, hy + 22);
       if (g.callout) {
         const life = g.callout.big ? 1400 : 800;
@@ -1322,7 +1322,7 @@
     function bestLine(k) {
       const b = typeof opts.getBests === 'function' ? opts.getBests(k) : null;
       if (!b || !b.time) return null;
-      return h('span', { class: 'rx-pad-sub rush-small', text: tr('rush.bestTimeLine', { time: fmtClock(b.time), v: b.badge ? tr('rx.club', null, ' · ★ 10:00 club') : '' }, 'Best time {time}{v}') });
+      return h('span', { class: 'rx-pad-sub rush-small', text: tr('rush.bestTimeLine', { time: fmtClock(b.time), v: b.badge ? tr('rx.club', null, ', ★ 10:00 club') : '' }, 'Best time {time}{v}') });
     }
 
     function paint() {
@@ -1335,16 +1335,16 @@
             h('strong', { class: 'rx-pad-title rush-title', text: 'Neon Rush' }),
             h('span', { class: 'rx-pad-sub', text: gameHint(game) }),
             chips(),
-            go(t('rush.start', null, 'Start') + tr('mg.space', null, ' · Space')),
+            go(t('rush.start', null, 'Start') + tr('mg.space', null, ', Space')),
             bestLine(game),
-            opts.compact ? null : h('span', { class: 'rx-pad-sub rush-small', text: t('rush.how3', null, 'Hold to fire, infinite ammo. Shapes that reach you cost health; every kill heals a little. R restarts, Esc pauses.') }),
-            opts.compact ? null : sensRow(),
+            h('span', { class: 'rx-pad-sub rush-small', text: t('rush.how3', null, 'Hold to fire, infinite ammo. Shapes that reach you cost health; every kill heals a little. R restarts, Esc pauses.') }),
+            sensRow(),
           ].filter(Boolean)
         );
       } else if (g.phase === 'paused') {
         msg.append(
           h('strong', { class: 'rx-pad-title', text: t('rush.paused', null, 'Paused') }),
-          h('span', { class: 'rx-pad-sub', text: tr('rush.health', { now: fmtTimer(g.now), hp: Math.ceil(g.hp) }, '{now} · health {hp}') }),
+          h('span', { class: 'rx-pad-sub', text: tr('rush.health', { now: fmtTimer(g.now), hp: Math.ceil(g.hp) }, '{now}, health {hp}') }),
           h(
             'div',
             { class: 'rx-start' },
@@ -1364,12 +1364,12 @@
         ];
         msg.append(
           ...[
-            h('span', { class: 'rush-kicker', text: `${gameName(s.game)} · ${t('rush.koBy', null, 'K.O. by the gorilla')}` }),
+            h('span', { class: 'rush-kicker', text: `${gameName(s.game)}, ${t('rush.koBy', null, 'K.O. by the gorilla')}` }),
             h('strong', { class: 'rx-pad-title rush-time', text: fmtTimer(s.survived) }),
             r.badge ? h('span', { class: 'rush-best rush-badge', text: tr('rush.majorAchievementMinutesSurvived', null, '★ Major achievement: 10 minutes survived') }) : null,
             r.newBestTime ? h('span', { class: 'rush-best', text: t('rush.newBestTime', null, 'New best time!') }) : null,
             h('div', { class: 'rx-tiles' }, tiles.map(([k, v]) => h('div', { class: 'rx-tile' }, h('span', { text: k }), h('strong', { text: v })))),
-            go(t('rush.again', null, 'Go again') + tr('mg.space', null, ' · Space')),
+            go(t('rush.again', null, 'Go again') + tr('mg.space', null, ', Space')),
             chips(),
           ].filter(Boolean)
         );

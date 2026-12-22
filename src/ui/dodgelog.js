@@ -1,32 +1,26 @@
 (() => {
   'use strict';
-  const trParts = (k, els, fb) => { const s = tr(k, null, fb); const out = []; let last = 0; s.replace(/\{(\w+)\}/g, (m, name, at) => { out.push(s.slice(last, at), els[name] != null ? els[name] : m); last = at + m.length; return m; }); out.push(s.slice(last)); return out.filter((x) => x !== ''); };
   const tr = (k, v, fb) => { const L = typeof window !== 'undefined' && window.ScoutI18n; return L ? L.t(k, v, fb) : fb == null ? k : v ? String(fb).replace(/\{(\w+)\}/g, (m, x) => (v[x] != null ? String(v[x]) : m)) : fb; };
   const loc = () => (typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.locale ? window.ScoutI18n.locale() : undefined);
   const kn = (s) => (s && typeof window !== 'undefined' && window.ScoutI18n && window.ScoutI18n.known ? window.ScoutI18n.known(s) : s);
-  // The "Dodge log" page: your queue restrictions (the short wait after a dodge, for
-  // any queue and for Competitive), and every time agent select ended
-  // without a match starting (you pressed Dodge, closed the game, or someone else
-  // left), with how your rating moved, plus matches that ended by a remake.
+  // Dodge log: can you queue, what a dodge costs you, and your own dodges on the account
+  // you're on: what each one cost and the lineup at the time.
   // app.js routes the 'dodgelog' view here.
   //
-  // Reads with dodgeLog() and clears with clearDodgeLog(); nothing polls. The list is
-  // read again when you come to the page, when a match phase changes while it is open,
-  // and when a queue restriction runs out. Its countdowns use app.js's one clock
-  // (.countdown[data-ends]), which only runs while the window can be seen.
+  // Reads with dodgeLog() and clears with clearDodgeLog(); nothing polls. The list is read
+  // again when you come to the page, when the match phase changes while it is open, and when
+  // a queue lock runs out. Countdowns use app.js's one clock (.countdown[data-ends]).
   const api = window.scoutboard || {};
   const UI = () => window.ScoutUI;
 
-  const NOT_LOADED = () => (tr('dl.theDodgeLogDidnt', null, 'The dodge log didn’t load. Restart Entry to try again.'));
-
   const S = {
-    data: null, // { items, delays: { all: endsAt|null, competitive: endsAt|null }, checkedAt }
+    data: null, // { items, delays: { all, competitive }, summary, account, savedAt, checkedAt }
     loading: false,
     error: null,
     seq: 0,
     busy: false,
     notice: null,
-    phase: null, // the match phase the list was read in
+    phase: null, // the match phase and account the list was read in
   };
 
   const str = (v) => (typeof v === 'string' ? v : '');
@@ -35,81 +29,41 @@
   function cleanItem(x) {
     if (!x || typeof x !== 'object') return null;
     const at = numOrNull(x.at);
-    if (!at) return null;
+    if (!at || x.who !== 'you') return null; // someone else's dodge is not yours to see here
     return {
       id: str(x.id) || String(at),
       at,
-      how: x.how === 'button' ? 'button' : x.how === 'remake' ? 'remake' : 'agent-select-ended',
       map: str(x.map),
       mode: str(x.mode),
+      side: str(x.side),
+      left: numOrNull(x.left),
       rrChange: numOrNull(x.rrChange),
-      likelyYou: x.likelyYou === true ? true : x.likelyYou === false ? false : null,
+      waitMs: numOrNull(x.waitMs),
+      team: (Array.isArray(x.team) ? x.team : []).filter((p) => p && typeof p === 'object').slice(0, 5),
     };
   }
 
-  // Only the short matchmaking queue delays matter here: the few minutes you have to
-  // wait after a dodge before the Play button lets you queue again. Every other kind
-  // of penalty (RR, Premier, bans, warnings) is left off this page.
-  const QUEUES = [
-    { key: 'all', get label() { return tr('dl.anyQueue', null, 'Any queue'); }, get hint() { return tr('dl.unratedSwiftplaySpikeRush', null, 'Unrated, Swiftplay, Spike Rush and every other queue'); } },
-    { key: 'competitive', get label() { return tr('app.competitive', null, 'Competitive'); }, get hint() { return tr('dl.rankedGamesOnly', null, 'Ranked games only'); } },
-  ];
-  /** { queue: 'all'|'competitive', endsAt } from the new queueDelays list. */
-  function cleanDelay(x) {
-    if (!x || typeof x !== 'object') return null;
-    const q = typeof x.queue === 'string' ? x.queue.toLowerCase() : '';
-    const queue = q === 'competitive' || q === 'ranked' ? 'competitive' : q === 'all' || q === 'any' || q === '' ? 'all' : null;
-    const endsAt = numOrNull(x.endsAt);
-    return queue && endsAt ? { queue, endsAt } : null;
-  }
-  /** Older answers only have penalties[]: a timed queue penalty counts, nothing else. */
-  function delayFromPenalty(p) {
-    if (!p || typeof p !== 'object') return null;
-    const endsAt = numOrNull(p.endsAt);
-    if (!endsAt) return null;
-    if (p.kind === 'queue') return { queue: 'all', endsAt };
-    if (p.kind === 'ranked') return { queue: 'competitive', endsAt };
-    return null;
-  }
-  /** The longest running delay per queue (a delay on every queue holds Competitive too). */
+  /** The longest running lock per queue: { all, competitive } (end times, or null). */
   function delaysFrom(r, now) {
-    const raw = Array.isArray(r.queueDelays) ? r.queueDelays.map(cleanDelay) : Array.isArray(r.penalties) ? r.penalties.map(delayFromPenalty) : [];
     const out = { all: null, competitive: null };
-    for (const d of raw) if (d && d.endsAt > now && (!out[d.queue] || d.endsAt > out[d.queue])) out[d.queue] = d.endsAt;
+    for (const d of Array.isArray(r.queueDelays) ? r.queueDelays : []) {
+      const endsAt = numOrNull(d && d.endsAt);
+      const q = d && d.queue === 'competitive' ? 'competitive' : 'all';
+      if (endsAt && endsAt > now && (!out[q] || endsAt > out[q])) out[q] = endsAt;
+    }
     return out;
   }
 
-  /** { games, dodges, remakes } for "in your last 10 games", or null when the main process didn't count. */
-  function cleanLast(r) {
-    const l = [r.lastGames, r.last10, r.recent].find((x) => x && typeof x === 'object');
-    if (!l) return null;
-    const int = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
-    const dodges = int(l.dodges);
-    const remakes = int(l.remakes);
-    if (dodges == null && remakes == null) return null;
-    return { games: int(l.games) || 10, dodges, remakes };
-  }
-  /** "Last dodge RR loss": { rr (negative), at, gamesAgo|null }, or null. */
-  function cleanLoss(v) {
-    if (!v || typeof v !== 'object' || !Number.isInteger(v.rr) || v.rr >= 0) return null;
-    return { rr: v.rr, at: numOrNull(v.at), gamesAgo: Number.isInteger(v.gamesAgo) && v.gamesAgo >= 0 ? v.gamesAgo : null };
-  }
-  /** Last-10 counts: yellow at 2, red at 3. */
-  const levelCls = (n) => (n == null || n < 2 ? null : n >= 3 ? 'dl-count-bad' : 'dl-count-warn');
-  /**
-   * The projected next penalty, only when the main process sends one (it does so only
-   * with a credible, recent public description of the escalation): a sentence, or
-   * { text, source?, asOf? }. Nothing is ever worked out here.
-   */
-  function cleanProjection(v) {
-    const o = typeof v === 'string' ? { text: v } : v && typeof v === 'object' ? v : null;
-    const text = o ? str(o.text || o.next || o.label).trim().slice(0, 120) : '';
-    if (!text) return null;
-    return { text: text.replace(/^next dodge:\s*/i, '').replace(/[.]$/, ''), source: str(o.source).trim().slice(0, 80) || null, asOf: numOrNull(o.asOf) };
+  const SPAN = { mine: 0, rr: 0, waitMs: 0 };
+  function cleanSummary(v) {
+    const o = v && typeof v === 'object' ? v : {};
+    const span = (x) => Object.fromEntries(Object.keys(SPAN).map((k) => [k, (x && numOrNull(x[k])) || 0]));
+    const l = o.last && typeof o.last === 'object' ? o.last : null;
+    return { day: span(o.day), week: span(o.week), month: span(o.month), last: l && numOrNull(l.at) ? { at: l.at, rr: numOrNull(l.rr), waitMs: numOrNull(l.waitMs) } : null };
   }
 
   function failText(r) {
-    if (r && r.code === 'MISSING') return NOT_LOADED();
+    if (r && r.code === 'MISSING') return tr('dl.theDodgeLogDidnt', null, 'The dodge log didn’t load. Restart Entry to try again.');
     if (r && typeof r.message === 'string' && r.message.trim()) {
       const m = kn(r.message.trim());
       return /[.!?]$/.test(m) ? m : m + '.';
@@ -132,9 +86,10 @@
     return ui && typeof ui.snap === 'function' ? ui.snap() : null;
   };
   const phaseOf = (snap) => (snap && snap.status === 'connected' && snap.live && snap.live.phase) || 'none';
+  const whoOf = (snap) => (snap && snap.account && snap.account.name ? `${snap.account.name}#${snap.account.tag || ''}` : '');
 
   // ---------- loading ----------
-  let expiry = null; // one timer, set only while a queue restriction is running
+  let expiry = null; // one timer, set only while a queue lock is running
   function watchExpiry() {
     if (expiry !== null) clearTimeout(expiry);
     expiry = null;
@@ -152,35 +107,42 @@
     const seq = ++S.seq;
     S.loading = true;
     S.phase = phaseOf(currentSnap());
+    S.who = whoOf(currentSnap());
     const r = await call('dodgeLog');
     if (seq !== S.seq) return;
     S.loading = false;
     if (r.ok) {
-      const now = Date.now();
       S.data = {
         items: (Array.isArray(r.items) ? r.items : []).map(cleanItem).filter(Boolean).sort((a, b) => b.at - a.at),
-        delays: delaysFrom(r, now),
-        last: cleanLast(r),
-        loss: cleanLoss(r.lastLoss),
-        projection: cleanProjection(r.projection),
+        delays: delaysFrom(r, Date.now()),
+        summary: cleanSummary(r.summary),
+        account: r.account && str(r.account.name) ? { name: str(r.account.name), tag: str(r.account.tag) } : null,
+        savedAt: numOrNull(r.savedAt),
         checkedAt: numOrNull(r.checkedAt),
       };
       S.error = null;
-    } else if (S.data === null) {
-      S.error = failText(r);
-    } else {
-      say('bad', failText(r));
-    }
+    } else if (S.data === null) S.error = failText(r);
+    else say('bad', failText(r));
     watchExpiry();
     refresh();
   }
 
-  // A dodge is noticed when agent select ends: read the list again when the phase changes.
+  // A dodge is noticed when agent select ends: read the list again when the phase changes or
+  // you switch accounts, and once more later, when Riot has taken the RR and set the wait.
+  let later = null;
   if (typeof api.onSnapshot === 'function') {
     api.onSnapshot((snap) => {
-      if (!root || !root.isConnected || S.loading || S.busy) return;
+      if (!root || !root.isConnected || S.busy) return;
       const phase = phaseOf(snap);
-      if (phase !== S.phase) load();
+      const who = whoOf(snap);
+      if (who && S.who && who !== S.who) S.data = null; // never another account's dodges on screen
+      if (phase === S.phase && who === S.who) return;
+      const was = S.phase;
+      load();
+      if (was === 'pregame' && phase === 'menus') {
+        clearTimeout(later);
+        later = setTimeout(() => root && root.isConnected && load(), 30000);
+      }
     });
   }
 
@@ -205,108 +167,106 @@
   }
 
   // ---------- pieces ----------
-  /**
-   * "Can you queue right now?": one line for any queue and one for Competitive,
-   * each with the time left on a running delay.
-   */
-  function penaltyBlock() {
-    const { h, ago, countdown } = UI();
+  /** "6 min", "1 h 30 min" */
+  function dur(ms) {
+    const min = Math.max(1, Math.round(ms / 60000));
+    const hr = Math.floor(min / 60);
+    return hr ? tr('dl.hours', { h: hr }, '{h} h') + (min % 60 ? ' ' + tr('dl.minutes', { m: min % 60 }, '{m} min') : '') : tr('dl.minutes', { m: min }, '{m} min');
+  }
+  const costText = (rr, waitMs) => [rr ? `−${Math.abs(rr)} RR` : null, waitMs ? dur(waitMs) : null].filter(Boolean).join(', ');
+
+  /** Can you queue right now, and what would a dodge cost? */
+  function queueCard() {
+    const { h, countdown, ago } = UI();
     const d = S.data;
-    const checked = d.checkedAt ? h('span', { class: 'muted dl-checked', title: new Date(d.checkedAt).toLocaleString(loc()), text: Date.now() - d.checkedAt < 60 * 1000 ? tr('dl.checkedJustNow', null, 'Checked just now') : tr('dl.checked', { checkedAt: ago(d.checkedAt) }, 'Checked {checkedAt}') }) : null;
     const snap = currentSnap();
     const online = !!(snap && snap.status === 'connected');
     const now = Date.now();
     const all = d.delays.all && d.delays.all > now ? d.delays.all : null;
-    // a delay on every queue holds Competitive back too
-    const comp = Math.max(all || 0, d.delays.competitive && d.delays.competitive > now ? d.delays.competitive : 0) || null;
-    const anyOn = !!(all || comp);
-    if (!anyOn && (!online || !d.checkedAt)) {
-      // Delays are read from the Riot Client: without it, "none" would be a guess.
-      return h(
-        'div',
-        { class: 'dl-pen dl-pen-unknown' },
-        h('div', { class: 'dl-pen-top' }, h('span', { class: 'dl-pen-dot', 'aria-hidden': 'true' }), h('strong', { text: tr('dl.queueRestrictionsCantBe', null, 'Queue restrictions can’t be checked right now') })),
-        h('span', { class: 'muted', text: tr('dl.openTheRiotClient', null, 'Open the Riot Client and sign in, then press Check again.') })
-      );
-    }
-    const line = (q, endsAt) => {
-      const on = !!endsAt;
-      return h(
-        'li',
-        { class: 'dl-q' + (on ? ' dl-q-on' : ' dl-q-off') },
-        h('span', { class: 'dl-pen-dot', 'aria-hidden': 'true' }),
-        h('span', { class: 'dl-q-name', title: q.hint, text: q.label }),
-        on
-          ? h('span', { class: 'dl-q-state' }, ...(window.ScoutI18n ? trParts('dl.restrictedLeft', { time: h('span', { class: 'countdown dl-q-left', 'data-ends': String(endsAt), text: countdown(endsAt - Date.now()) }) }, 'Restricted · {time} left') : []))
-          : h('span', { class: 'dl-q-state', text: tr('dl.youCanQueue', null, 'You can queue') })
-      );
-    };
+    const comp = d.delays.competitive && d.delays.competitive > now ? d.delays.competitive : null;
+    const ends = all || comp;
+    const known = !!ends || (online && !!d.checkedAt); // read from the Riot Client: without it, "yes" would be a guess
+    const state = ends ? 'locked' : known ? 'free' : 'unknown';
+    const title = ends
+      ? [h('strong', { text: all ? tr('dl.queueLocked', null, 'Queue locked') : tr('dl.rankedLocked', null, 'Ranked locked') }), h('span', { class: 'countdown dl-left', 'data-ends': String(ends), text: countdown(ends - now) })]
+      : [h('strong', { text: known ? tr('dl.youCanQueue', null, 'You can queue') : tr('dl.queueRestrictionsCantBe', null, 'Queue restrictions can’t be checked right now') })];
+    const last = d.summary.last;
+    const cost = last ? costText(last.rr, last.waitMs) : '';
+    const n = d.summary.day.mine;
     return h(
-      'div',
-      { class: 'dl-pen ' + (anyOn ? 'dl-pen-on' : 'dl-pen-none'), role: 'status' },
-      h('div', { class: 'dl-pen-top' }, h('strong', { text: anyOn ? tr('dl.queueRestrictionRunning', null, 'Queue restriction running') : tr('dl.noQueueRestriction', null, 'No queue restriction') }), checked),
-      h('ul', { class: 'dl-pen-list', 'aria-label': tr('dl.queueRestrictions', null, 'Queue restrictions') }, line(QUEUES[0], all), line(QUEUES[1], comp)),
-      h('p', { class: 'muted dl-pen-note', text: tr('dl.theShortWaitUsually', null, 'The short wait (usually a few minutes) you get after a dodge, the same one the Play button shows.') }),
-      d.projection
-        ? h(
-            'p',
-            { class: 'dl-proj', title: [d.projection.source ? tr('dl.from', { source: d.projection.source }, 'From {source}') : null, d.projection.asOf ? tr('dl.asOf', { asOf: UI().fmtDate(d.projection.asOf) }, 'as of {asOf}') : null].filter(Boolean).join(', ') || null },
-            h('span', { class: 'dl-proj-label', text: tr('dl.nextDodge', null, 'Next dodge') }),
-            h('span', { class: 'dl-proj-text', text: d.projection.text }),
-            h('span', { class: 'muted dl-proj-note', text: tr('dl.anEstimateRiotDoesnt', null, 'An estimate: Riot doesn’t publish the exact steps.') })
-          )
-        : null
+      'section',
+      { class: 'dl-card dl-card-' + state },
+      h('div', { class: 'dl-status', role: 'status' }, h('span', { class: 'dl-dot', 'aria-hidden': 'true' }), title),
+      h('h3', { text: tr('dl.ifYouDodgeNow', null, 'If you dodge now') }),
+      last
+        ? h('p', { class: 'dl-cost' }, h('b', { text: cost || '–' }), h('span', { class: 'muted', text: tr('dl.yourLastOne', { ago: ago(last.at) }, 'what your last one cost, {ago}') }))
+        : h('p', { class: 'dl-cost' }, h('b', { text: '6–24 RR' }), h('span', { class: 'muted', text: tr('dl.noneIn30', null, 'you haven’t dodged in 30 days') })),
+      h('p', { class: 'muted dl-rule', text: tr('dl.riotRule', null, 'Riot takes 6–24 RR in ranked and locks the queue for 3 min to 4 h. Each repeat costs more.') + (n ? ' ' + (n === 1 ? tr('dl.oneToday', null, 'You’ve dodged once in the last 24 hours.') : tr('dl.manyToday', { n }, 'You’ve dodged {n} times in the last 24 hours.')) : '') })
     );
   }
 
-  function summary() {
+  /** Your dodges and what they cost, per span. */
+  function totals() {
     const { h } = UI();
-    const last = S.data.last;
-    const loss = S.data.loss;
-    const tile = (label, value, cls, title) => h('div', { class: 'stat', title }, h('span', { class: 'stat-label', text: label }), h('span', { class: 'stat-value' + (cls ? ' ' + cls : ''), text: value }));
-    const n = last ? last.games : 10;
-    const count = (v) => (v == null ? '–' : String(v));
-    const unknown = last ? null : tr('dl.countedFromYourMatch', null, 'Counted from your match history, which couldn’t be read right now');
+    const s = S.data.summary;
+    const row = (label, v) =>
+      h(
+        'tr',
+        null,
+        h('th', { scope: 'row', text: label }),
+        h('td', { class: v.mine ? 'dl-t-you' : 'muted', text: String(v.mine) }),
+        h('td', { class: v.rr ? 'dl-t-you' : 'muted', text: v.rr ? `−${v.rr}` : '0' }),
+        h('td', { class: v.waitMs ? '' : 'muted', text: v.waitMs ? dur(v.waitMs) : '–' })
+      );
     return h(
-      'div',
-      { class: 'stats dl-stats' },
-      tile(tr('dl.dodgesInYourLast', { n: n }, 'Dodges in your last {n} games'), count(last && last.dodges), levelCls(last && last.dodges), unknown || tr('dl.agentSelectsThatEnded', { n: n }, 'Agent selects that ended without a match since the oldest of your last {n} games. Yellow at 2, red at 3.')),
-      tile(tr('dl.remakesInYourLast', { n: n }, 'Remakes in your last {n} games'), count(last && last.remakes), levelCls(last && last.remakes), unknown || tr('dl.howManyOfYour', { n: n }, 'How many of your last {n} games ended by a remake vote (read from your match history). Yellow at 2, red at 3.')),
-      tile(
-        tr('dl.lastDodgeRrLoss', null, 'Last dodge RR loss'),
-        loss ? tr('dl.rr', { v: -loss.rr }, '−{v} RR') + (loss.gamesAgo != null ? (loss.gamesAgo === 1 ? tr('dl.oneGameAgo', null, ', 1 game ago') : tr('dl.gamesAgo', { n: loss.gamesAgo }, ', {n} games ago')) : '') : tr('dl.none', null, 'None'),
-        loss ? 'down' : null,
-        tr('dl.theNewestDodgeIn', null, 'The newest dodge in this log that cost you RR, and how many games you have played since')
+      'section',
+      { class: 'dl-card dl-totals' },
+      h(
+        'table',
+        null,
+        h('thead', null, h('tr', null, h('td'), h('th', { scope: 'col', text: tr('dl.yourDodges', null, 'Your dodges') }), h('th', { scope: 'col', text: tr('dl.rrLost', null, 'RR lost') }), h('th', { scope: 'col', text: tr('dl.lockedOut', null, 'Locked out') }))),
+        h('tbody', null, row(tr('dl.last24h', null, 'Last 24 hours'), s.day), row(tr('dl.last7d', null, 'Last 7 days'), s.week), row(tr('dl.last30d', null, 'Last 30 days'), s.month))
       )
     );
   }
 
-  function whoText(v) {
-    if (v === true) return [tr('dl.probablyYou', null, 'Probably you'), 'dl-who-you'];
-    if (v === false) return [tr('dl.someoneElse', null, 'Someone else'), 'dl-who-other'];
-    return [tr('dl.notSure', null, 'Not sure'), 'dl-who-unsure'];
+  function when(at) {
+    const d = new Date(at);
+    const time = d.toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' });
+    return new Date().toDateString() === d.toDateString() ? tr('dl.today', { time }, 'Today, {time}') : `${UI().fmtDate(at)}, ${time}`;
+  }
+
+  function lineup(x) {
+    const { h, agentChip, tierIcon, tierInfo } = UI();
+    if (!x.team.length) return h('div', { class: 'dl-team' });
+    return h(
+      'div',
+      { class: 'dl-team', role: 'list', 'aria-label': tr('dl.lineup', null, 'Your team in that agent select') },
+      x.team.map((p) => {
+        const rank = p.tier ? tierInfo(p.tier).name : null;
+        const chip = agentChip(p.agent ? { name: p.agent, icon: str(p.icon) || null } : null, '');
+        chip.title = [p.self ? tr('app.you', null, 'You') : null, p.agent || tr('app.noAgentYet', null, 'No agent yet'), rank].filter(Boolean).join(', ');
+        const src = p.tier ? tierIcon(p.tier) : null;
+        return h('span', { class: 'dl-mate' + (p.self ? ' dl-mate-you' : '') + (p.locked ? '' : ' dl-mate-open'), role: 'listitem', 'aria-label': chip.title }, chip, src ? h('img', { class: 'dl-mate-rank', src, alt: '' }) : null);
+      })
+    );
   }
 
   function itemRow(x) {
-    const { h, fmtDate } = UI();
-    const d = new Date(x.at);
-    const time = d.toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' });
-    const sameDay = new Date().toDateString() === d.toDateString();
-    const remake = x.how === 'remake';
-    const [who, whoCls] = remake ? [tr('dl.remakeVote', null, 'Remake vote'), 'dl-who-other'] : whoText(x.likelyYou);
-    const rr = x.rrChange;
+    const { h, mapThumb } = UI();
+    const cost = costText(x.rrChange < 0 ? x.rrChange : null, x.waitMs);
     return h(
-      'div',
-      { class: 'dl-row' + (remake ? ' dl-row-remake' : ''), role: 'row' },
-      h('div', { class: 'dl-cell', role: 'cell', title: d.toLocaleString(loc()) }, h('span', { class: 'dl-time', text: sameDay ? tr('dl.today', { time: time }, 'Today, {time}') : `${fmtDate(x.at)}, ${time}` })),
-      h('div', { class: 'dl-cell', role: 'cell' }, h('span', { class: 'dl-map', text: x.map || tr('page.unknownMap', null, 'Unknown map') }), x.mode ? h('span', { class: 'muted dl-mode', text: kn(x.mode) }) : null),
-      h('div', { class: 'dl-cell', role: 'cell' }, remake ? h('span', { class: 'badge dl-remake', title: tr('dl.theMatchEndedEarly', null, 'The match ended early by a remake vote'), text: tr('dl.remake', null, 'Remake') }) : x.how === 'button' ? tr('dl.dodgeButton', null, 'Dodge button') : tr('dl.agentSelectEnded', null, 'Agent select ended')),
+      'li',
+      { class: 'dl-item' },
+      mapThumb(x.map),
+      h('div', { class: 'dl-main' }, h('strong', { text: x.map || tr('page.unknownMap', null, 'Unknown map') }), h('span', { class: 'muted', text: [kn(x.mode), when(x.at)].filter(Boolean).join(', ') })),
+      lineup(x),
       h(
         'div',
-        { class: 'dl-cell dl-num', role: 'cell' },
-        rr == null ? h('span', { class: 'muted', title: remake ? tr('dl.aRemakeDoesntChange', null, 'A remake doesn’t change your rating') : tr('dl.yourRatingWasntRead', null, 'Your rating wasn’t read again afterwards'), text: '–' }) : h('span', { class: 'delta ' + (rr < 0 ? 'down' : rr > 0 ? 'up' : 'dl-flat'), text: rr > 0 ? `+${rr}` : rr < 0 ? `−${-rr}` : '0' })
-      ),
-      h('div', { class: 'dl-cell', role: 'cell' }, h('span', { class: 'dl-who ' + whoCls, text: who }))
+        { class: 'dl-out' },
+        cost ? h('b', { class: 'dl-minus', text: cost }) : h('span', { class: 'muted', text: tr('dl.costUnknown', null, 'Cost not known') }),
+        x.left != null ? h('span', { class: 'muted', text: tr('dl.leftToLock', { s: x.left }, '{s} s left to lock in') }) : null
+      )
     );
   }
 
@@ -358,26 +318,15 @@
       }
       return [h('div', { class: 'dl-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: tr('dl.loadingTheDodgeLog', null, 'Loading the dodge log…') }))];
     }
-    const kids = [penaltyBlock(), summary()];
-    kids.push(h('div', { class: 'dl-sub' }, h('h3', { text: tr('page.dodgesRemakes', null, 'Dodges and remakes') }), S.data.items.length ? h('span', { class: 'muted', text: String(S.data.items.length) }) : null, clearButton()));
+    const { items, account, savedAt } = S.data;
+    const kids = [
+      h('div', { class: 'section-head' }, h('h2', { text: tr('nav.dodgelog', null, 'Dodge log') }), account ? h('span', { class: 'dl-acct' }, h('strong', { text: account.name }), account.tag ? h('span', { class: 'muted', text: '#' + account.tag }) : null) : null, items.length ? clearButton() : null),
+    ];
+    if (savedAt && UI().savedNote) kids.push(UI().savedNote(savedAt));
+    kids.push(h('div', { class: 'dl-top' }, queueCard(), totals()));
     if (S.notice) kids.push(h('p', { class: 'dl-notice dl-notice-' + S.notice.tone, role: 'status', text: S.notice.text }));
-    if (!S.data.items.length) {
-      kids.push(h('p', { class: 'dl-empty muted', text: tr('dl.nothingHereForThis', null, 'Nothing here for this account yet. When agent select ends without the match starting, it is added here by itself, with how your rating moved. Remakes are read from your match history. Entries are kept for 30 days.') }));
-    } else {
-      kids.push(
-        h(
-          'div',
-          { class: 'dl-table', role: 'table', 'aria-label': tr('page.dodgesRemakes', null, 'Dodges and remakes') },
-          h(
-            'div',
-            { class: 'dl-row dl-head', role: 'row' },
-            [tr('dl.when', null, 'When'), tr('bd.map', null, 'Map'), tr('dl.whatHappened', null, 'What happened'), 'RR', tr('dl.whoDodged', null, 'Who dodged')].map((t, i) => h('div', { class: 'dl-cell' + (i === 3 ? ' dl-num' : ''), role: 'columnheader', text: t }))
-          ),
-          S.data.items.map(itemRow)
-        )
-      );
-    }
-    kids.push(h('p', { class: 'note', text: tr('dl.rrChangeIsYour', null, 'RR change is your rating before and after; Riot doesn’t say who dodged.') }));
+    kids.push(items.length ? h('ul', { class: 'dl-list' }, items.map(itemRow)) : h('p', { class: 'dl-empty muted', text: tr('dl.emptyLog', null, 'No dodges on this account in the last 30 days.') }));
+    kids.push(h('p', { class: 'note', text: tr('dl.ownOnly', null, 'Only your own dodges, for the account you’re on. Kept for 30 days.') }));
     return kids;
   }
 
@@ -388,26 +337,7 @@
   function build() {
     const { h } = UI();
     body = h('div', { class: 'dl-body' });
-    root = h(
-      'div',
-      { class: 'dl-root' },
-      h(
-        'div',
-        { class: 'section-head' },
-        h('h2', { text: tr('page.dodgelog', null, 'Dodge log') }),
-        h('button', {
-          class: 'btn btn-quiet',
-          type: 'button',
-          'data-fk': 'refresh',
-          text: tr('dl.checkAgain', null, 'Check again'),
-          onclick: () => {
-            say(null);
-            load();
-          },
-        })
-      ),
-      body
-    );
+    root = h('div', { class: 'dl-root' }, body);
   }
 
   function paint() {

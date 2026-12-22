@@ -11,7 +11,7 @@ const THEMES = Object.freeze(['light', 'dark', 'system']);
 const DISCORD_DEFAULTS = Object.freeze({ enabled: false, appId: '', showRank: true, showMatch: true });
 const DISMISS_LIMIT = 100;
 // Tabs that can be turned off in Settings → Tabs. Live match and Settings are always there.
-const TAB_IDS = Object.freeze(['games', 'friends', 'accounts', 'store', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause', 'pastnames']);
+const TAB_IDS = Object.freeze(['games', 'friends', 'store', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause', 'pastnames']);
 // Everything is on unless turned off (none of these tabs is experimental-by-default).
 const TAB_DEFAULTS = Object.freeze(Object.fromEntries(TAB_IDS.map((t) => [t, true])));
 const AUTOPAUSE_WHEN = Object.freeze(['found', 'loads']);
@@ -243,7 +243,7 @@ class Settings {
     this.file = file;
     this.data = {};
     try {
-      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const data = this.readFile();
       this.data = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
       // API keys are no longer used at all: an old saved key (HenrikDev or Riot) is removed.
       if (this.data.henrikKey !== undefined || this.data.riotKey !== undefined) {
@@ -256,12 +256,51 @@ class Settings {
     }
   }
 
-  /** Write to a temporary file first so a crash can't leave half a settings file. */
+  /**
+   * The saved settings. If the file is damaged (a power cut, a disk problem), it is kept as
+   * settings.json.bad and the last good copy (settings.json.bak) is used instead.
+   */
+  readFile() {
+    let text = null;
+    try {
+      text = fs.readFileSync(this.file, 'utf8');
+    } catch (e) {
+      if (e && e.code === 'ENOENT' && !fs.existsSync(this.file + '.bak')) return {}; // first start
+    }
+    if (text !== null) {
+      try {
+        const data = JSON.parse(text);
+        if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+      } catch {
+        /* damaged: see below */
+      }
+      try {
+        fs.copyFileSync(this.file, this.file + '.bad');
+      } catch {
+        /* the good copy still helps */
+      }
+    }
+    return JSON.parse(fs.readFileSync(this.file + '.bak', 'utf8'));
+  }
+
+  /** Write to a temporary file first so a crash can't leave half a settings file, then keep a second copy. */
   write() {
     const tmp = this.file + '.tmp';
     try {
-      fs.writeFileSync(tmp, JSON.stringify(this.data));
+      const text = JSON.stringify(this.data);
+      const fd = fs.openSync(tmp, 'w');
+      try {
+        fs.writeSync(fd, text);
+        fs.fsyncSync(fd); // on the disk before it replaces the old one
+      } finally {
+        fs.closeSync(fd);
+      }
       fs.renameSync(tmp, this.file);
+      try {
+        fs.writeFileSync(this.file + '.bak', text);
+      } catch {
+        /* a spare copy, never a reason to fail */
+      }
     } catch {
       try {
         fs.rmSync(tmp, { force: true });

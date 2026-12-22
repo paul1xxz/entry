@@ -87,7 +87,7 @@ function ok(name) {
     assert.equal(savedRegion, 'na');
     ok('reports the region while the game runs, once per change');
 
-    // 3c. nothing changed: nothing is sent to the window, and a quiet pass is 3 small requests
+    // 3c. nothing changed: nothing is sent to the window, and a quiet pass is 4 small requests (2 of them on this PC)
     {
       const sent = updates;
       const snap = service.snapshot;
@@ -99,7 +99,7 @@ function ok(name) {
       assert.equal(service.snapshot, snap);
       assert.equal(service.snapshot.updatedAt, stamp);
       const quiet = mock.state.log.slice(before);
-      assert.equal(quiet.length, 6, quiet.map((r) => r.where + ' ' + r.path).join(', ')); // per pass: sessions + 2 "are you in a match?"
+      assert.equal(quiet.length, 8, quiet.map((r) => r.where + ' ' + r.path).join(', ')); // per pass: sessions + your presence + 2 "are you in a match?"
       assert.ok(!quiet.some((r) => r.where === 'pd' || r.where === 'shared'));
     }
     ok('sends no snapshot when nothing changed');
@@ -247,16 +247,25 @@ function ok(name) {
       await service.tick();
       await service.tick();
       await service.tick();
-      assert.equal(presenceReads(), reads, 'no party re-read within 30 s');
+      assert.equal(presenceReads(), reads + 3, 'one read on this PC per pass');
       assert.equal(updates, sent);
       assert.equal(service.snapshot, snap);
       const quiet = mock.state.log.slice(before);
-      assert.equal(quiet.length, 12, quiet.map((r) => r.where + ' ' + r.path).join(', ')); // per pass: sessions + 3 match reads
+      assert.equal(quiet.length, 15, quiet.map((r) => r.where + ' ' + r.path).join(', ')); // per pass: sessions + presence + 3 match reads
       assert.ok(!quiet.some((r) => r.where === 'pd'));
       service.partiesAt -= 31 * 1000; // half a minute later
       await service.tick();
-      assert.equal(presenceReads(), reads + 1);
+      assert.equal(presenceReads(), reads + 4, 'the parties come from the same read');
       assert.equal(updates, sent);
+      // with your presence saying "in a match", a settled match asks Riot nothing at all
+      mock.state.loop = 'INGAME';
+      await service.tick();
+      const from = mock.state.log.length;
+      await service.tick();
+      await service.tick();
+      assert.ok(mock.state.log.slice(from).every((r) => r.where === 'local'), 'only reads on this PC');
+      assert.equal(updates, sent);
+      mock.state.loop = null;
     }
     ok('a settled match: no snapshot when nothing changed, parties re-read at most every 30 s');
 
@@ -506,6 +515,7 @@ function ok(name) {
         const passes = sessions() - n0;
         assert.ok(passes >= 3 && passes <= 17, 'passes in 400 ms at 25 ms: ' + passes);
         assert.equal(sent, 0);
+        await new Promise((r) => setTimeout(r, 40)); // a pass already on its way may finish
         const after = sessions();
         await new Promise((r) => setTimeout(r, 80));
         assert.equal(sessions(), after, 'stop() ends the loop');
@@ -597,9 +607,10 @@ function ok(name) {
       // the button dodge is reported at once, marked as the button, with what agent select looked like
       assert.equal(ended.length, 1, JSON.stringify(ended));
       const e0 = ended[0];
-      assert.deepEqual(Object.keys(e0).sort(), ['at', 'byButton', 'map', 'mode', 'queue', 'rrBefore', 'tierBefore']);
+      assert.deepEqual(Object.keys(e0).sort(), ['at', 'byButton', 'closed', 'fp', 'left', 'map', 'mode', 'partySize', 'queue', 'requeued', 'rrBefore', 'side', 'team', 'tierBefore']);
       assert.deepEqual([e0.map, e0.mode, e0.queue, e0.rrBefore, e0.tierBefore, e0.byButton], ['Ascent', 'Competitive', 'competitive', 10, 12, true]);
       assert.ok(Math.abs(e0.at - Date.now()) < 5000);
+      assert.equal(e0.fp, service.accountFp(), 'whose agent select it was, as a hash');
       ok('a button dodge emits agentSelectEnded straight away, marked byButton');
     }
 
@@ -656,11 +667,33 @@ function ok(name) {
       mock.removeLockfile();
       await service.tick();
       assert.equal(service.snapshot.status, 'no-client');
+      assert.equal(ended.length, n0 + 3, 'not yet: one failed read is not a dodge');
+      service.lostSelect.at -= 31e3;
+      await service.tick();
       assert.equal(ended.length, n0 + 4);
       mock.writeLockfile();
       mock.state.phase = 'menus';
       await service.tick();
       assert.equal(ended.length, n0 + 4);
+      // a dropped connection in agent select that comes back to the same match: no dodge
+      mock.state.phase = 'pregame';
+      await service.tick();
+      mock.removeLockfile();
+      await service.tick();
+      mock.writeLockfile();
+      await service.tick();
+      assert.equal(service.snapshot.live.phase, 'pregame');
+      assert.equal(service.lostSelect, null);
+      assert.equal(ended.length, n0 + 4, 'a short drop is not a dodge');
+      // … and one that comes back in the menus is
+      mock.removeLockfile();
+      await service.tick();
+      mock.writeLockfile();
+      mock.state.phase = 'menus';
+      await service.tick();
+      service.lostSelect.backAt -= 13e3;
+      await service.tick();
+      assert.equal(ended.length, n0 + 5);
       const evText = JSON.stringify(ended);
       for (const id of mock.ids.P.concat([mock.ids.MATCH, mock.state.matchId])) assert.ok(!evText.includes(id), 'id in event');
       ok('agent select that ends in the menus is reported once no match starts; game or client closing counts at once');
@@ -739,16 +772,16 @@ function ok(name) {
       // match server, from agent select onwards and on scoreboards
       mock.state.phase = 'pregame';
       await service.tick();
-      assert.deepEqual([service.snapshot.live.phase, service.snapshot.live.server], ['pregame', 'Ashburn (US East)']);
+      assert.deepEqual([service.snapshot.live.phase, service.snapshot.live.server], ['pregame', 'US East (N. Virginia)']);
       mock.state.phase = 'ingame';
       await service.tick();
-      assert.equal(service.snapshot.live.server, 'Ashburn (US East)');
+      assert.equal(service.snapshot.live.server, 'US East (N. Virginia)');
       mock.state.phase = 'menus';
       await service.tick();
       assert.ok(!('server' in service.snapshot.live));
       const mb = new MatchBrowser({ client, assets, delayMs: 0 });
       const board = await mb.detail(mock.ids.compMatch(0));
-      assert.equal(board.server, 'Ashburn (US East)');
+      assert.equal(board.server, 'US East (N. Virginia)');
       ok('the match server shows from agent select, through the match and on scoreboards');
 
       // achievements and remakes on match list items
@@ -808,34 +841,81 @@ function ok(name) {
       const t = Date.now();
       const iso = (ms) => new Date(ms).toISOString();
       const pen = (o) => ({ Penalties: [o] });
-      assert.deepEqual(parseQueueDelays({ RestrictedSeconds: 180 }, null, t), [{ queue: 'all', endsAt: t + 180e3, text: 'Queue delay · all queues' }]);
-      assert.deepEqual(parseQueueDelays(null, pen({ Expiry: iso(t + 360e3), QueueRestrictionEffect: { QueueIDs: ['competitive'] } }), t).map((x) => [x.queue, x.endsAt]), [['competitive', t + 360e3]]);
-      assert.deepEqual(parseQueueDelays({ RestrictedSeconds: 60 }, pen({ Expiry: iso(t + 360e3), QueueRestrictionEffect: { QueueIDs: ['competitive', 'premier'] } }), t).map((x) => x.queue), ['all', 'competitive']);
-      assert.deepEqual(parseQueueDelays({ RestrictedSeconds: 600 }, pen({ Expiry: iso(t + 360e3), QueueRestrictionEffect: { QueueIDs: ['competitive'] } }), t).map((x) => x.queue), ['all']); // the longer wait covers it
-      assert.deepEqual(parseQueueDelays(null, pen({ Expiry: iso(t + 200e3), QueueDelayEffect: {} }), t).map((x) => x.queue), ['all']);
+      assert.deepEqual(parseQueueDelays(pen({ Expiry: iso(t + 180e3), QueueDelayEffect: {} }), t), [{ queue: 'all', endsAt: t + 180e3, text: 'Queue delay · all queues' }]);
+      assert.deepEqual(parseQueueDelays(pen({ Expiry: iso(t + 360e3), QueueRestrictionEffect: { QueueIDs: ['competitive'] } }), t).map((x) => [x.queue, x.endsAt]), [['competitive', t + 360e3]]);
+      assert.deepEqual(parseQueueDelays({ Penalties: [{ Expiry: iso(t + 60e3), QueueDelayEffect: {} }, { Expiry: iso(t + 360e3), QueueRestrictionEffect: { QueueIDs: ['competitive', 'premier'] } }] }, t).map((x) => x.queue), ['all', 'competitive']);
+      assert.deepEqual(parseQueueDelays({ Penalties: [{ Expiry: iso(t + 600e3), QueueDelayEffect: {} }, { Expiry: iso(t + 360e3), QueueRestrictionEffect: { QueueIDs: ['competitive'] } }] }, t).map((x) => x.queue), ['all']); // the longer wait covers it
+      assert.deepEqual(parseQueueDelays(pen({ Expiry: iso(t + 200e3), QueueDelayEffect: {} }), t).map((x) => x.queue), ['all']);
       for (const none of [
-        [null, null], [{}, {}], [{ RestrictedSeconds: 0 }, { Penalties: 'x' }], [{ RestrictedSeconds: 'soon' }, { Penalties: [null, 4, []] }],
+        [null, null], [{}, {}], [null, { Penalties: 'x' }], [null, { Penalties: [null, 4, []] }],
         [null, pen({ Expiry: iso(t - 1), QueueDelayEffect: {} })], // over
         [null, pen({ Expiry: iso(t + 7 * 86400e3), QueueRestrictionEffect: { QueueIDs: ['competitive'] } })], // a ranked ban, not a queue delay
         [null, pen({ Expiry: iso(t + 60e3), QueueRestrictionEffect: { QueueIDs: ['premier'] } })], // Premier is left out
         [null, pen({ Expiry: iso(t + 60e3), GameBanEffect: {}, RankedRatingPenaltyEffect: {} })],
         [null, pen({ GamesRemaining: 3, QueueRestrictionEffect: { QueueIDs: ['competitive'] } })],
-      ]) assert.deepEqual(parseQueueDelays(none[0], none[1], t), [], out(none));
-      mock.state.restrictedSeconds = 180;
+      ]) assert.deepEqual(parseQueueDelays(none[1], t), [], out(none));
+      mock.state.restrictedSeconds = 240; // someone else dodged: not your wait
       mock.state.penalties = [{ ID: 'q', Expiry: iso(Date.now() + 6 * 60e3), QueueRestrictionEffect: { QueueIDs: ['competitive'] } }];
       const before = mock.state.log.length;
       const qd = await service.queueDelays();
-      assert.deepEqual(qd.map((x) => x.queue), ['all', 'competitive']);
-      assert.ok(qd[0].endsAt - Date.now() > 170e3 && qd[0].endsAt - Date.now() <= 180e3 && qd[1].endsAt - Date.now() > 350e3);
+      assert.deepEqual(qd.map((x) => x.queue), ['competitive'], 'the party number is ignored');
+      assert.ok(qd[0].endsAt - Date.now() > 350e3);
       assert.ok(!out(qd).includes('0000'));
       await service.queueDelays();
-      const sent = mock.state.log.slice(before);
-      assert.deepEqual(sent.map((r) => r.method + ' ' + r.where), ['GET glz', 'GET glz', 'GET pd'], 'two party reads and the penalties, once (cached 15 s)');
-      mock.state.restrictedSeconds = 0;
+      const sent = mock.state.log.slice(before).filter((r) => /^(parties|restrictions)\//.test(r.path)); // player stats load in the background
+      assert.deepEqual(sent.map((r) => r.method + ' ' + r.where), ['GET pd'], 'the penalties, once (cached 15 s)');
       mock.state.penalties = [];
       service.queueDelayCache.at -= 16e3;
-      assert.deepEqual(await service.queueDelays(), []);
-      ok('queue delays come from the party’s RestrictedSeconds and timed queue penalties, for all queues and Competitive, read-only');
+      assert.deepEqual(await service.queueDelays(), [], 'no penalty of your own: no timer');
+      mock.state.restrictedSeconds = 0;
+      ok('queue delays come from your own timed queue penalties, for all queues and Competitive, read-only');
+
+
+      // your own presence (on this PC) says where you are: Riot is asked only when that changes
+      {
+        const glz = () => mock.state.log.filter((r) => r.where === 'glz' && /^(pregame|core-game)\/v1\/players/.test(r.path)).length;
+        const s3 = new Service({ client, assets, statsDelayMs: 0, endConfirmMs: 0 });
+        const ended = [];
+        s3.on('agentSelectEnded', (e) => ended.push(e));
+        mock.state.phase = 'menus';
+        mock.state.loop = 'MENUS';
+        await s3.tick();
+        let n = glz();
+        await s3.tick();
+        await s3.tick();
+        assert.equal(glz(), n, 'nothing changed: Riot isn\'t asked');
+        assert.equal(await s3.watchPresence(), false);
+        mock.state.phase = 'pregame';
+        mock.state.loop = 'PREGAME';
+        assert.equal(await s3.watchPresence(), true, 'a change starts a pass at once');
+        assert.equal(s3.snapshot.live.phase, 'pregame');
+        n = glz();
+        await s3.tick();
+        assert.equal(glz(), n, 'agent select: picks are read, the match isn\'t looked up again');
+        // someone else dodges: back in the queue straight away
+        mock.state.phase = 'menus';
+        mock.state.loop = 'MENUS';
+        mock.state.partyState = 'MATCHMAKING';
+        await s3.watchPresence();
+        assert.equal(s3.snapshot.live.phase, 'menus');
+        await s3.tick();
+        assert.equal(ended.length, 1);
+        assert.equal(ended[0].requeued, true, 'Riot put you back in the queue');
+        assert.ok(ended[0].team.length === 5 && ended[0].team.filter((p) => p.self).length === 1);
+        assert.ok(!JSON.stringify(ended[0]).includes('0000-4000'), 'no IDs');
+        mock.state.partyState = null;
+        // a presence that stays behind is not trusted any more
+        mock.state.phase = 'ingame';
+        s3.riotAt = 0;
+        await s3.tick();
+        assert.equal(s3.snapshot.live.phase, 'ingame', 'found by the 30 s check');
+        s3.presenceLagAt = Date.now() - 20e3;
+        await s3.tick();
+        assert.equal(s3.presenceOff, true);
+        mock.state.phase = 'menus';
+        mock.state.loop = null;
+        ok('match detection follows your own presence, with Riot as the check');
+      }
 
       // friends: three local reads, nothing else
       const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
@@ -855,13 +935,13 @@ function ok(name) {
       const fr = await service.friends();
       assert.equal(fr.ok, true);
       assert.deepEqual(fr.requests, { incoming: 2, outgoing: 1 });
-      assert.deepEqual(fr.friends.map((f) => [f.name, f.status]), [['Old Kettle', 'offline'], ['quietmango', 'match'], ['Tessellate', 'queue']]);
-      const mango = fr.friends[1];
+      assert.deepEqual(fr.friends.map((f) => [f.name, f.status]), [['quietmango', 'match'], ['Tessellate', 'queue'], ['Old Kettle', 'offline']], 'busiest first');
+      const mango = fr.friends[0];
       assert.deepEqual([mango.tag, mango.map, mango.mode, mango.score, mango.party, mango.rank, mango.level, mango.note], ['0421', 'Ascent', 'Competitive', { us: 7, them: 5 }, { size: 2, max: 5, open: false }, { tier: 13, rr: null }, 212, 'duo']);
-      assert.ok(fr.friends[0].lastOnlineAt > 0 && fr.friends[0].since === null);
+      assert.ok(fr.friends[2].lastOnlineAt > 0 && fr.friends[2].since === null);
       assert.ok(!out(fr).includes('party-secret'));
       await service.friends(); // a second ask right away shares the read
-      const reads = mock.state.log.slice(localBefore);
+      const reads = mock.state.log.slice(localBefore).filter((r) => r.where === 'local'); // player stats load in the background
       assert.deepEqual(reads.map((r) => r.where + ' ' + r.method + ' ' + r.path).sort(), ['local GET /chat/v4/friendrequests', 'local GET /chat/v4/friends', 'local GET /chat/v4/presences']);
       for (const bad of ['/chat/v4/friends/x', '/chat/v6/messages', '/chat/v4/friendrequests?x=1', '/chat/v1/session']) await assert.rejects(client.chat(bad), (e) => e.code === 'BLOCKED');
       await assert.rejects(client.local('/chat/v6/conversations'), (e) => e.code === 'BLOCKED');

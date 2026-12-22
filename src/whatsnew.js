@@ -3,6 +3,31 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.3.6',
+    items: [
+      'A new look for the whole app: plain greys, a clearer font, and no more pills, glows or gradients. Everything is still where it was.',
+      'Live match puts ranks, K/D and the last 10 games first, and players in the same party sit together with a line down the side.',
+      'Agent select has the lock timer and the Dodge button side by side. Wide windows also show headshot % and win rate.',
+      'The lobby shows your party’s player cards, how long you’ve been in the queue and which servers it searches.',
+      'The Dodge log is rebuilt: only your own dodges, for the account you’re on, with the RR and queue time each one cost and what another would cost you.',
+      'New on Live match: five quick games to play in the queue. Drone dash and Tower are new; Snake, Block breaker and Blockfall are rebuilt with new art and answer your keys at once. The other games are gone. A game pauses when a match is found.',
+      'Past names is much faster. Names show within seconds, exact dates follow, and a one-year account usually finishes without waiting for HenrikDev. You can stop a search, or start the next one without waiting for the first.',
+      'Live match shows everyone’s last games sooner and no longer runs into Riot’s limit, which used to pause everything for a minute. One slow answer from Riot is asked for again at once.',
+      'Replays look and play far better: a bigger map with place names, both teams with their guns and scores as the round goes on, and every kill in a list you can click. Players now walk round walls between kills instead of sliding through them, and you can zoom in.',
+      'The Strategy board fills its space, keeps place names readable, zooms with the mouse wheel and holds up to ten steps. When you play a plan, agents walk round walls.',
+      'The Accounts tab is gone. Logins you saved there stay encrypted on your PC in accounts.json, but Entry no longer opens them.',
+      'A match shows up faster: Entry now follows the Riot Client on your PC instead of asking Riot every few seconds.',
+      'With VALORANT closed, your last rank, Career and store stay on screen.',
+      'Career shows the RR for your newest ranked games and updates by itself after a match.',
+      'Friends puts people in a match, agent select or the queue first, and servers use the same names as the game.',
+      'Fixed: Last 10 could miss the game you just finished, and K/D, ADR and ACS stayed the same until Entry restarted.',
+      'Fixed: with Entry closed to the tray, Auto-pause, Discord status and “Bring Entry to the front when a match is found” stopped working.',
+      'Fixed: a dodge by closing VALORANT was never saved, and one just before switching accounts could land on the wrong account.',
+      'Fixed: a queue delay timer could show when someone else dodged. Only your own penalties count now.',
+      'Fixed: a damaged settings file no longer resets everything.',
+    ],
+  },
+  {
     version: '1.3.5',
     items: [
       'New Tools → Past names: type a name#tag and see every Riot ID that account has gone by, with how many games and the date and act each was last seen. Names show up while it searches, oldest first, and every name change is pinned to the exact game.',

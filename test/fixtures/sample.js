@@ -391,8 +391,8 @@ const lives = {
       queue: 'Competitive',
       queueing: false,
       members: [
-        { name: 'PaperLantern', tag: 'moth', level: 142, rank: { tier: 14 }, isSelf: true, owner: true },
-        { name: 'quietmango', tag: '0421', level: 97, rank: { tier: 13 }, isSelf: false, owner: false },
+        { name: 'PaperLantern', tag: 'moth', level: 142, rank: { tier: 14 }, isSelf: true, owner: true, card: 'https://media.valorant-api.com/playercards/1711d20d-4b1c-c64a-14be-d4ae58a457c6/smallart.png' },
+        { name: 'quietmango', tag: '0421', level: 97, rank: { tier: 13 }, isSelf: false, owner: false, card: 'https://media.valorant-api.com/playercards/da593a51-479e-4800-4cb5-1b8f86d5086e/smallart.png' },
         { name: 'Party member', tag: '', level: null, rank: { tier: 15 }, isSelf: false, owner: false },
       ],
     },

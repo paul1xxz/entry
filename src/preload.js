@@ -66,6 +66,7 @@ const api = {
   // Past names: { ok, hasKey, canSaveKey, region, regions }; lookup → { ok, id, region, names, matches } or { ok: false, code, message }.
   pastNamesStatus: () => ipcRenderer.invoke('pastnames:status'),
   pastNamesLookup: (text, region) => ipcRenderer.invoke('pastnames:lookup', text, region),
+  pastNamesStop: () => ipcRenderer.invoke('pastnames:stop'),
   setHenrikKey: (key) => ipcRenderer.invoke('pastnames:setKey', key),
   openHenrikDashboard: () => ipcRenderer.invoke('pastnames:openDashboard'),
   onPastNamesProgress: (cb) => {
@@ -90,20 +91,6 @@ const api = {
   syncRemove: (id) => ipcRenderer.invoke('sync:remove', id),
   syncSetDefault: (id) => ipcRenderer.invoke('sync:setDefault', id),
   syncDismiss: () => ipcRenderer.invoke('sync:dismiss'),
-  // Saved accounts. Lists never carry a password (only hasPassword); copying happens in
-  // the main process, which clears the clipboard again after 30 s.
-  accountsList: () => ipcRenderer.invoke('accounts:list'),
-  accountSave: (account) => ipcRenderer.invoke('accounts:save', account),
-  accountRemove: (id) => ipcRenderer.invoke('accounts:remove', id),
-  accountCopyLogin: (id, field) =>
-    ipcRenderer.invoke('accounts:copyLogin', id && typeof id === 'object' ? { id: id.id, field: id.field } : { id, field }),
-  accountReveal: (id) => ipcRenderer.invoke('accounts:reveal', id),
-  // An account's match history: { id, page } and { id, matchId }, like matches()/match().
-  accountMatches: (id, page) =>
-    ipcRenderer.invoke('accounts:matches', id && typeof id === 'object' ? { id: id.id, page: id.page } : { id, page }),
-  accountMatch: (id, matchId) =>
-    ipcRenderer.invoke('accounts:match', id && typeof id === 'object' ? { id: id.id, matchId: id.matchId } : { id, matchId }),
-
   // Start with Windows: { startWithWindows, startMinimized } (both off by default; built app only).
   setStartup: (obj) => ipcRenderer.invoke('settings:startup', obj),
   // Updates (on by default): the installed copy updates itself; the portable one shows a note.

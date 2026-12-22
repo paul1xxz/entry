@@ -1,26 +1,26 @@
 /* Auto-pause. Tokens only, so the dark theme follows. */
 .ap-root { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
-.ap-intro, .ap-how { margin: 0; font-size: 13px; line-height: 1.5; }
-.ap-how { font-size: 12.5px; }
+.ap-intro, .ap-how { margin: 0; font-size: var(--fs-sm); line-height: 1.5; }
+.ap-how { font-size: var(--fs-sm); }
 .ap-body { display: flex; flex-direction: column; gap: 16px; }
 .ap-row { padding: 12px 16px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .ap-row + .ap-row { margin-top: -8px; }
-.ap-notice { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--bad-soft); color: var(--bad-ink); font-size: 12.5px; }
-.ap-label { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.ap-notice { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--bad-soft); color: var(--bad-ink); font-size: var(--fs-sm); }
+.ap-label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 
-.ap-state { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.ap-state { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--fs-sm); }
 .ap-state-error { flex-wrap: wrap; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--bad-soft); color: var(--bad-ink); }
 .ap-unavailable { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: var(--radius-sm); background: var(--warn-soft); }
-.ap-unavailable-title { color: var(--warn-ink); font-size: 13.5px; }
-.ap-reason { margin: 0; font-size: 13px; line-height: 1.5; }
+.ap-unavailable-title { color: var(--warn-ink); font-size: var(--fs-md); }
+.ap-reason { margin: 0; font-size: var(--fs-sm); line-height: 1.5; }
 
 /* when to pause: two choices side by side */
 .ap-when { display: flex; flex-direction: column; gap: 8px; }
 .ap-when.ap-dim { opacity: 0.55; }
 .ap-when-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ap-when-opt { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.12s ease, border-color 0.12s ease; }
-.ap-when-opt strong { font-size: 13.5px; }
-.ap-when-opt .muted { font-size: 12.5px; line-height: 1.45; }
+.ap-when-opt strong { font-size: var(--fs-md); }
+.ap-when-opt .muted { font-size: var(--fs-sm); line-height: 1.45; }
 .ap-when-opt:hover:not(:disabled):not(.ap-when-on) { background: var(--hover); }
 .ap-when-opt:disabled { cursor: default; }
 .ap-when-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -30,7 +30,7 @@
 /* media apps Windows reports */
 .ap-apps { display: flex; flex-direction: column; gap: 8px; }
 .ap-sub { display: flex; align-items: center; gap: 8px; }
-.ap-sub h3 { margin: 0; font-size: 14px; }
+.ap-sub h3 { margin: 0; font-size: var(--fs-md); }
 .ap-look { margin-inline-start: auto; }
 .ap-app-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ap-app { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 9px 10px; border-radius: var(--radius-sm); }
@@ -38,15 +38,15 @@
 .ap-app-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dot-off); }
 .ap-app-playing .ap-app-dot { background: var(--good); }
 .ap-app-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.ap-app-name { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ap-app-state { font-size: 12.5px; }
-.ap-app-rule { font-size: 12.5px; white-space: nowrap; color: var(--text-2); }
+.ap-app-name { font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-app-state { font-size: var(--fs-sm); }
+.ap-app-rule { font-size: var(--fs-sm); white-space: nowrap; color: var(--text-2); }
 .ap-app-rule.muted { color: var(--muted); }
 .ap-app-skipped .ap-app-name, .ap-app-missing .ap-app-name { color: var(--text-2); font-weight: 500; }
 .ap-app-missing .ap-app-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--dot-off); }
-.ap-empty, .ap-apps-note { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.ap-empty, .ap-apps-note { margin: 0; font-size: var(--fs-sm); line-height: 1.5; }
 .ap-empty { padding: 12px 14px; border: 1px dashed var(--line); border-radius: var(--radius-sm); }
 
-.ap-last { margin: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 13px; }
+.ap-last { margin: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: var(--fs-sm); }
 
 @media (max-width: 640px) { .ap-when-opts { grid-template-columns: 1fr; } }

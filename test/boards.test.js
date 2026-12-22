@@ -101,7 +101,7 @@ test('built-in maps carry both spawns, so the board can turn to a side', () => {
 test('cleanBoard: shape, limits, names', () => {
   assert.equal(cleanBoard(null), null);
   assert.equal(cleanBoard({ name: 'x' }), null); // no id
-  const b = cleanBoard({ id: 'abc', name: ' My\nplan ', mapId: ASCENT.toUpperCase(), side: 'Defense', steps: new Array(9).fill([agent(0.5, 0.5)]), extra: 1, puuid: 'x' }, { now: 1000 });
+  const b = cleanBoard({ id: 'abc', name: ' My\nplan ', mapId: ASCENT.toUpperCase(), side: 'Defense', steps: new Array(14).fill([agent(0.5, 0.5)]), extra: 1, puuid: 'x' }, { now: 1000 });
   assert.equal(b.name, 'My plan');
   assert.equal(b.mapId, ASCENT);
   assert.equal(b.side, 'defence');

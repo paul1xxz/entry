@@ -1,7 +1,7 @@
 'use strict';
 // Saved strategy boards: one small JSON file per board in userData/boards.
 //
-// A board is only what the user drew: a map id, a side, and up to five steps of
+// A board is only what the user drew: a map id, a side, and up to ten steps of
 // items (agents, abilities, lines, areas, text) in map coordinates. Nothing about
 // accounts or matches is in it. Everything that comes from the window or from a
 // file on disk is checked again here before it is kept or handed back.
@@ -22,7 +22,7 @@ const crypto = require('node:crypto');
 const draw = require('./ui/draw');
 
 const VERSION = 1;
-const MAX_STEPS = 5;
+const MAX_STEPS = 10;
 const MAX_BOARDS = 200;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;

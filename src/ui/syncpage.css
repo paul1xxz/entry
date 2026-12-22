@@ -9,7 +9,7 @@
 .sy-intro { margin-top: -6px; max-width: 76ch; }
 
 /* who is signed in, and whether a copy can run now */
-.sy-status { display: flex; align-items: baseline; gap: 10px; font-size: 13.5px; }
+.sy-status { display: flex; align-items: baseline; gap: 10px; font-size: var(--fs-md); }
 .sy-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); transform: translateY(-1px); }
 .sy-dot-on { background: var(--good); }
 .sy-dot-warn { background: var(--warn); }
@@ -17,23 +17,14 @@
 .sy-warn { color: var(--warn-ink); font-weight: 500; }
 
 /* the four steps */
-.sy-steps { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.sy-steps { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
 .sy-steps li { display: flex; align-items: center; gap: 8px; }
-.sy-step-n {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 22px; height: 22px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-size: 12px;
-  font-weight: 700;
-}
+.sy-step-n { color: var(--muted); font-weight: 700; }
+.sy-step-n::after { content: '.'; }
 
 /* save the current settings */
 .sy-save { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
-.sy-label { padding: 0 2px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.sy-label { padding: 0 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .sy-save-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .sy-save-row .sy-input { flex: 0 1 300px; }
 .sy-input {
@@ -44,7 +35,7 @@
   border: 1px solid transparent;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--fs-md);
   user-select: text;
 }
 .sy-input::placeholder { color: var(--muted); opacity: 0.75; }
@@ -53,7 +44,7 @@
 .sy-input:disabled { opacity: 0.55; }
 
 /* notice after an action */
-.sy-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; font-weight: 500; }
+.sy-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: var(--fs-sm); font-weight: 500; }
 .sy-notice-ok { color: var(--good-ink); }
 .sy-notice-bad { color: var(--bad-ink); user-select: text; }
 .sy-notice .sy-btn { color: var(--text); }
@@ -61,7 +52,7 @@
 /* lists */
 .sy-lists { display: flex; flex-direction: column; gap: 10px; }
 .sy-sub { display: flex; align-items: baseline; gap: 10px; margin-top: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.sy-empty { padding: 6px 4px 4px; font-size: 13px; }
+.sy-empty { padding: 6px 4px 4px; font-size: var(--fs-sm); }
 .sy-list { display: flex; flex-direction: column; }
 .sy-row {
   display: grid;
@@ -76,10 +67,10 @@
 .sy-row:hover + .sy-row { background-image: none; }
 .sy-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sy-line { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 0; }
-.sy-name { font-size: 14.5px; font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; user-select: text; }
-.sy-meta { font-size: 12.5px; overflow-wrap: anywhere; }
+.sy-name { font-size: var(--fs-md); font-weight: 700; overflow-wrap: anywhere; user-select: text; }
+.sy-meta { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 
-.sy-cross { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
+.sy-cross { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
 .sy-k { flex: none; color: var(--muted); }
 .sy-code {
   min-width: 0;
@@ -92,13 +83,13 @@
   background: var(--surface-2);
   color: var(--text);
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   user-select: all;
 }
 
 .sy-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; max-width: 460px; }
-.sy-btn { padding: 5px 12px; font-size: 12.5px; }
-.sy-copy { padding: 2px 10px; font-size: 12px; }
+.sy-btn { padding: 5px 12px; font-size: var(--fs-sm); }
+.sy-copy { padding: 2px 10px; font-size: var(--fs-sm); }
 .sy-btn.sy-copied, .sy-btn.sy-copied:hover { background: var(--good-soft); color: var(--good-ink); font-weight: 600; }
 .sy-remove:hover:not(:disabled) { background: var(--bad-soft); color: var(--bad-ink); }
 .sy-remove.sy-armed, .sy-remove.sy-armed:hover { background: var(--danger); border-color: var(--danger); color: var(--accent-ink); font-weight: 600; }

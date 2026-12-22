@@ -176,14 +176,14 @@
 
   // ---------- leaderboard position (Immortal and above) ----------
   const IMMORTAL = 24;
-  /** "#312 · 187 RR" for an Immortal+ row whose position is known, else null. */
+  /** "#312, 187 RR" for an Immortal+ row whose position is known, else null. */
   function leaderboardText(p) {
     if (!p || !(p.tier >= IMMORTAL)) return null;
     const lb = p.leaderboard && typeof p.leaderboard === 'object' ? p.leaderboard : {};
     const pos = [p.leaderboardRank, p.leaderboardPosition, typeof p.leaderboard === 'number' ? p.leaderboard : null, lb.rank, lb.position].find((v) => Number.isInteger(v) && v > 0);
     if (!pos) return null;
     const rr = [p.rr, lb.rr].find((v) => Number.isInteger(v) && v >= 0);
-    return `#${pos.toLocaleString(loc())}` + (rr != null ? tr('app.rr', { rr: rr }, ' · {rr} RR') : '');
+    return `#${pos.toLocaleString(loc())}` + (rr != null ? tr('app.rr', { rr: rr }, ', {rr} RR') : '');
   }
 
   /**
@@ -242,6 +242,7 @@
       for (const m of r.items || []) if (m && !seen.has(m.id)) list.items.push(m);
       list.nextPage = page + 1;
       list.hasMore = !!r.hasMore;
+      list.savedAt = r.savedAt || null; // the game is closed: read from what Entry kept
       list.loaded = true;
     } else {
       list.error = { code: (r && r.code) || 'ERROR', status: (r && r.status) || null, retryAt: (r && r.retryAt) || null, riotCode: (r && r.riotCode) || null, message: kn(r && r.message) || tr('mt.somethingWentWrongWhile', null, 'Something went wrong while loading the matches.') };
@@ -282,6 +283,19 @@
     UI().render();
   }
 
+  // A match just ended: put the new games on top, without clearing the list.
+  async function freshen() {
+    if (!list.loaded || list.loading) return;
+    const myGen = gen;
+    const r = await o.fetchPage(0).catch(() => null);
+    if (myGen !== gen || !r || !r.ok) return;
+    const seen = new Set(list.items.map((m) => m.id));
+    const added = (r.items || []).filter((m) => m && !seen.has(m.id));
+    const fresh = new Map((r.items || []).filter(Boolean).map((m) => [m.id, m]));
+    list.items = added.concat(list.items.map((m) => fresh.get(m.id) || m)); // RR can arrive later than the game
+    if (added.length || fresh.size) UI().render();
+  }
+
   // Throw away everything loaded so far (another account is signed in).
   function clearData() {
     gen++;
@@ -291,6 +305,7 @@
     list.loaded = false;
     list.loading = false;
     list.error = null;
+    list.savedAt = null;
     details.clear();
     replayState.clear();
     detailLoad.id = null;
@@ -358,7 +373,9 @@
   function listRow(m) {
     const { h, agentChip, ago } = UI();
     const res = m.result || 'none';
+    const rrText = Number.isFinite(m.rr) ? (m.rr > 0 ? '+' : m.rr < 0 ? '−' : '') + Math.abs(m.rr) + ' RR' : null;
     const label = [
+      rrText,
       RESULT_SHORT[m.result] || tr('mt.match', null, 'Match'),
       tr('mt.on', { v: m.map || tr('mt.unknownMap', null, 'unknown map') }, 'on {v}'),
       kn(m.mode),
@@ -397,7 +414,7 @@
           achievementBadges(m.achievements)
         )
       ),
-      h('span', { class: 'gm-cell gm-score' }, h('span', { class: 'gm-res', text: RESULT_SHORT[m.result] || '' }), h('span', { class: 'gm-score-num', text: scoreText(m.score) })),
+      h('span', { class: 'gm-cell gm-score' }, h('span', { class: 'gm-res', text: RESULT_SHORT[m.result] || '' }), h('span', { class: 'gm-score-num' }, scoreText(m.score), rrText ? h('span', { class: 'gm-rr ' + (m.rr > 0 ? 'up' : m.rr < 0 ? 'down' : ''), text: rrText }) : null)),
       h('span', { class: 'gm-cell gm-num', title: tr('mt.killsDeaths', { k: whole(m.k), d: whole(m.d) }, '{k} kills, {d} deaths') }, h('span', { class: gc('kd', m.kd), text: two(m.kd) })),
       h('span', { class: 'gm-cell gm-num' }, h('span', { class: gc('acs', m.acs), text: whole(m.acs) })),
       h('span', { class: 'gm-cell gm-num' }, h('span', { class: gc('adr', m.adr), text: whole(m.adr) })),
@@ -433,7 +450,8 @@
 
     if (!list.loaded) {
       if (list.error) {
-        const custom = o.firstError ? o.firstError(list.error) : null;
+        const closed = ['NO_CLIENT', 'NO_GAME'].includes(list.error.code) && UI().closed ? UI().closed() : null;
+        const custom = o.firstError ? o.firstError(list.error) : closed;
         return [head, custom || errorBox(o.errorTitle, list.error, more)];
       }
       return [head, spinnerBox(o.loadingText)];
@@ -442,6 +460,7 @@
 
     let rows = list.items;
     const tools = [];
+    if (list.savedAt && UI().savedNote) tools.push(UI().savedNote(list.savedAt));
     if (o.modeTabs) {
       const modes = modesIn(list.items);
       if (!filter.mode || !modes.some((x) => x.mode === filter.mode)) filter.mode = (modes.find((x) => x.mode === 'Competitive') || modes[0]).mode;
@@ -487,7 +506,7 @@
       if (rounds.length > 12 && (r.n === 13 || (r.n > 24 && r.n % 2 === 1))) kids.push(h('span', { class: 'gm-half', 'aria-hidden': 'true' }));
       const state = r.winner === 'ally' ? 'won' : r.winner === 'enemy' ? 'lost' : 'none';
       const word = state === 'won' ? tr('mt.wonLower', null, 'won') : state === 'lost' ? tr('mt.lostLower', null, 'lost') : tr('mt.noResult', null, 'no result');
-      const text = tr('mt.round', { n: r.n, word: word, v: r.how ? ' · ' + kn(r.how) : '' }, 'Round {n}: {word}{v}');
+      const text = tr('mt.round', { n: r.n, word: word, v: r.how ? ', ' + kn(r.how) : '' }, 'Round {n}: {word}{v}');
       kids.push(h('span', { class: 'gm-round gm-round-' + state, role: 'listitem', title: text, 'aria-label': text, text: String(r.n) }));
     }
     return h('div', { class: 'gm-rounds', role: 'list', 'aria-label': tr('mt.roundsOldestFirst', null, 'Rounds, oldest first') }, kids);
@@ -562,7 +581,7 @@
 
   function matchHeader(d, mine) {
     const { h } = UI();
-    const meta = [kn(d.mode), duration(d.durationMs), fullDate(d.at)].filter(Boolean).join(' · ');
+    const meta = [kn(d.mode), duration(d.durationMs), fullDate(d.at)].filter(Boolean).join(', ');
     // The game server the match was played on, when the match data names it.
     const server = typeof d.server === 'string' && d.server.trim() ? d.server.trim() : null;
     return h(
@@ -573,7 +592,7 @@
         { class: 'gm-header-main' },
         h('h2', { text: d.map || tr('page.unknownMap', null, 'Unknown map') }),
         h('span', { class: 'muted', text: meta }),
-        server ? h('span', { class: 'muted gm-server', title: tr('mt.theGameServerThis', null, 'The game server this match was played on'), text: tr('app.server', { server: server }, 'Server · {server}') }) : null
+        server ? h('span', { class: 'muted gm-server', title: tr('mt.theGameServerThis', null, 'The game server this match was played on'), text: tr('app.server', { server: server }, 'Server, {server}') }) : null
       ),
       achievementBadges(d.achievements || mine),
       h('div', { class: 'gm-header-result' }, d.result ? h('span', { class: 'gm-res', text: RESULT_WORD[d.result] }) : null, d.score ? h('strong', { class: 'gm-big-score', text: scoreText(d.score) }) : null)
@@ -723,7 +742,7 @@
     filter.agent = '';
     filter.map = '';
   }
-  return { view, open, reset, career, clear: () => (clearData(), (openId = null)), isOpen: () => !!openId };
+  return { view, open, reset, career, freshen, clear: () => (clearData(), (openId = null)), isOpen: () => !!openId };
   }
 
   /** Save replay for the signed-in account's own matches, when the app has Replays. */
@@ -755,8 +774,26 @@
 
   // When another account is signed in, the loaded matches belong to someone else, so start over.
   let sourceKey = null;
+  let wasIn = false; // a match was running
+  let newestRanked = null;
+  let freshTimer = null;
+  function watchEnd(snap) {
+    if (snap.status !== 'connected') return;
+    const phase = snap.live && snap.live.phase;
+    const top = ((snap.matches && snap.matches.items) || [])[0];
+    const id = top ? top.id : null;
+    const ended = wasIn && phase !== 'ingame';
+    const posted = newestRanked !== null && id !== null && id !== newestRanked;
+    wasIn = phase === 'ingame';
+    if (id !== null) newestRanked = id;
+    if ((!ended && !posted) || wasIn) return;
+    // Riot needs a moment to post the game
+    clearTimeout(freshTimer);
+    freshTimer = setTimeout(main.freshen, posted ? 1000 : 20000);
+  }
   function watchSource(snap) {
     if (!snap) return;
+    watchEnd(snap);
     const a = snap.account;
     const key = [snap.status === 'connected' ? 'on' : 'off', a ? `${a.name}#${a.tag}` : ''].join('|');
     if (sourceKey !== null && key !== sourceKey) {

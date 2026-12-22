@@ -46,6 +46,8 @@ const str = (v) => (typeof v === 'string' ? v : null);
 const int = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
 
 /** The decoded VALORANT private presence blob, or null. Never throws. */
+const STATUS_ORDER = ['match', 'pregame', 'queue', 'menus', 'other-game', 'online', 'away', 'mobile', 'offline'];
+
 function decodePrivate(value) {
   if (typeof value !== 'string' || !value || value.length > MAX_PRIVATE) return null;
   try {
@@ -72,9 +74,14 @@ function fieldReader(d) {
   };
 }
 
-/** Riot's queue entry time "2024.08.01-12.34.56" (UTC) as ms, or null. */
+/** Riot's queue entry time (UTC) as ms, or null: "2024.08.01-12.34.56" (friends) or "2026-12-21T10:00:44.123456789Z" (your party). */
 function parseQueueEntryTime(v) {
   if (typeof v !== 'string') return null;
+  const iso = v.trim().match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?Z$/);
+  if (iso) {
+    const at = Date.parse(iso[1] + 'Z');
+    return Number.isFinite(at) && at > Date.UTC(2020, 0, 1) ? at : null;
+  }
   const m = v.trim().match(/^(\d{4})\.(\d{2})\.(\d{2})-(\d{2})\.(\d{2})\.(\d{2})$/);
   if (!m) return null;
   const t = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
@@ -256,7 +263,9 @@ function buildFriends(friendsRaw, presencesRaw, opts = {}) {
     }
     rows.push(row);
   }
-  rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.tag.localeCompare(b.tag));
+  // busiest first: in a match, agent select, in queue, then the menus and the rest; A–Z within each
+  const order = (st) => { const i = STATUS_ORDER.indexOf(st); return i < 0 ? STATUS_ORDER.length : i; };
+  rows.sort((a, b) => order(a.status) - order(b.status) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.tag.localeCompare(b.tag));
   return rows;
 }
 
@@ -285,6 +294,7 @@ function trackSince(prev, rows, now = Date.now()) {
 
 module.exports = {
   decodePrivate,
+  fieldReader,
   describePresence,
   buildFriends,
   countRequests,

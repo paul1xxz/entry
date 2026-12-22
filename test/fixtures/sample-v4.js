@@ -173,14 +173,11 @@ function syncOffer(account) {
 
 // ---------- Dodge log ----------
 
+const TEAM = (...a) => a.map(([agent, tier, locked], i) => ({ agent, tier, locked: locked !== false, self: i === 0, party: i === 1, icon: null }));
 let items = [
-  { id: 'demo-dodge-1', at: started - 38 * MIN, how: 'button', map: 'Ascent', mode: 'Competitive', rrChange: -3, likelyYou: true },
-  { id: 'demo-dodge-2', at: started - 5 * HOUR - 12 * MIN, how: 'agent-select-ended', map: 'Lotus', mode: 'Competitive', rrChange: 0, likelyYou: false },
-  { id: 'demo-dodge-r1', at: started - 9 * HOUR - 40 * MIN, how: 'remake', map: 'Sunset', mode: 'Competitive', rrChange: null, likelyYou: null },
-  { id: 'demo-dodge-3', at: started - 1 * DAY - 3 * HOUR, how: 'agent-select-ended', map: 'Bind', mode: 'Competitive', rrChange: -5, likelyYou: true },
-  { id: 'demo-dodge-4', at: started - 3 * DAY - 7 * HOUR, how: 'agent-select-ended', map: 'Split', mode: 'Unrated', rrChange: null, likelyYou: null },
-  { id: 'demo-dodge-r2', at: started - 4 * DAY - 2 * HOUR, how: 'remake', map: 'Haven', mode: 'Unrated', rrChange: null, likelyYou: null },
-  { id: 'demo-dodge-5', at: started - 6 * DAY - 1 * HOUR, how: 'button', map: 'Haven', mode: 'Competitive', rrChange: -3, likelyYou: true },
+  { id: 'demo-dodge-1', at: started - 38 * MIN, how: 'button', who: 'you', map: 'Ascent', mode: 'Competitive', side: 'You defend first', left: 41, rrChange: -6, waitMs: 6 * MIN, team: TEAM(['Sova', 14], ['Omen', 13], ['Jett', 15], ['Reyna', 12], ['Raze', 14, false]) },
+  { id: 'demo-dodge-5', at: started - 6 * DAY - 1 * HOUR, how: 'button', who: 'you', map: 'Haven', mode: 'Competitive', left: 28, rrChange: -6, waitMs: 3 * MIN, team: TEAM(['Sova', 14], ['Reyna', 13], ['Phoenix', 13], ['Jett', 12], ['Raze', 15]) },
+  { id: 'demo-dodge-7', at: started - 12 * DAY, how: 'agent-select-ended', who: 'you', map: 'Icebox', mode: 'Unrated', left: 9, rrChange: null, waitMs: 3 * MIN, team: TEAM(['Fade', 14], ['Killjoy', 14], ['Skye', 16], [null, 13, false], ['Viper', 14]) },
 ];
 
 // One short queue restriction that runs out a few minutes after the app starts. It is a
@@ -205,18 +202,14 @@ function dodgeLog() {
   const out = {
     ok: true,
     items: items.map((x) => Object.assign({}, x)),
-    penalties: penalties(),
     queueDelays: queueDelays(),
-    // "in your last 10 games": counted from the match list by the main process
-    lastGames: items.length ? { games: 10, dodges: 3, remakes: 2, dodgeLevel: 'bad', remakeLevel: 'warn' } : { games: 10, dodges: 0, remakes: 0 },
-    lastLoss: items.length ? { rr: -3, at: started - 38 * MIN, gamesAgo: 1 } : null,
+    connected: true,
+    account: { name: 'PaperLantern', tag: 'moth' },
+    summary: items.length
+      ? { day: { mine: 1, rr: 6, waitMs: 6 * MIN }, week: { mine: 2, rr: 12, waitMs: 9 * MIN }, month: { mine: 3, rr: 12, waitMs: 12 * MIN }, last: { at: started - 38 * MIN, rr: -6, waitMs: 6 * MIN } }
+      : { day: {}, week: {}, month: {}, last: null },
     checkedAt: Date.now(),
   };
-  // The real app sends a projection only when a credible, recent public description of
-  // the escalation exists; test runs switch it on to see the line.
-  if (process.env.SCOUTBOARD_FIXTURE_PROJECTION === '1') {
-    out.projection = { text: 'about 10 min queue delay', source: 'made-up test source', asOf: started - 30 * DAY };
-  }
   return out;
 }
 

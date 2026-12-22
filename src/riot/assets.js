@@ -66,6 +66,13 @@ class Assets {
     return last ? { name: last } : null;
   }
 
+  /** Map pictures by map name (lower case): { thumb, splash } links. */
+  mapPictures() {
+    const out = {};
+    for (const m of Object.values(this.data.maps || {})) if (m && typeof m.name === 'string' && (m.thumb || m.splash)) out[m.name.toLowerCase()] = { thumb: m.thumb || null, splash: m.splash || null };
+    return out;
+  }
+
   skin(id) {
     return (id && this.data.skins[String(id).toLowerCase()]) || null;
   }
@@ -199,7 +206,7 @@ class Assets {
         next.agents[String(a.uuid).toLowerCase()] = { name: a.displayName, icon: a.displayIconSmall || a.displayIcon || null };
       }
       for (const m of maps || []) {
-        if (m.mapUrl) next.maps[String(m.mapUrl).toLowerCase()] = { name: m.displayName };
+        if (m.mapUrl) next.maps[String(m.mapUrl).toLowerCase()] = { name: m.displayName, thumb: m.listViewIcon || null, splash: m.splash || null };
       }
       for (const s of skins || []) {
         next.skins[String(s.uuid).toLowerCase()] = { name: s.displayName, icon: s.displayIcon || null };

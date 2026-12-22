@@ -96,7 +96,7 @@ function tinyMatch() {
         bombDefuser: ID(3),
         defusePlayerLocations: [who(3, 4000, -5000), who(4, 3000, -5000)],
         playerStats: [{ subject: ID(4), kills: [kill3] }],
-        playerEconomies: [{ subject: ID(1), loadoutValue: 3900, spent: 2900, remaining: 500 }, { subject: 'not-in-match', loadoutValue: 1 }],
+        playerEconomies: [{ subject: ID(1), loadoutValue: 3900, spent: 2900, remaining: 500, weapon: '9C82E19D-4575-0200-1A81-3EACF00CF872' }, { subject: 'not-in-match', loadoutValue: 1 }],
       },
       {
         roundNum: 0,
@@ -240,7 +240,7 @@ try {
     assert.equal(r1.how, 'Spike defused');
     assert.deepEqual([r1.plant.time, r1.plant.site, r1.plant.by, r1.plant.players.length], [10000, 'A', 'p1', 4]);
     assert.deepEqual([r1.defuse.time, r1.defuse.by], [50000, 'p2']);
-    assert.deepEqual(r1.economy, [{ ref: 'p0', loadout: 3900, spent: 2900, remaining: 500 }]);
+    assert.deepEqual(r1.economy, [{ ref: 'p0', loadout: 3900, spent: 2900, remaining: 500, weapon: '9c82e19d-4575-0200-1a81-3eacf00cf872' }]);
     // top-level kills are the fallback
     const raw = tinyMatch();
     for (const r of raw.roundResults) r.playerStats = [];
@@ -413,6 +413,49 @@ try {
     assert.equal(cards[0].mark, marks[1]);
     assert.equal(cards[2].mark, null);
     assert.deepEqual(R.storyboard(null, null), []);
+  });
+
+  test('spreadDots: dots that would cover each other are told apart, the others stay', () => {
+    const gap = 0.036;
+    const pile = Array.from({ length: 5 }, (_, i) => ({ ref: 'p' + i, u: 0.5 + i * 0.0004, v: 0.5 }));
+    const out = R.spreadDots(pile.concat([{ ref: 'p9', u: 0.9, v: 0.9 }]), gap);
+    assert.deepEqual(out.p9, { u: 0.9, v: 0.9 });
+    for (const a of pile) {
+      assert.ok(Math.hypot(out[a.ref].u - a.u, out[a.ref].v - a.v) <= gap * 1.5 + 1e-9, 'not far from where they are');
+      for (const b of pile) if (a !== b) assert.ok(Math.hypot(out[a.ref].u - out[b.ref].u, out[a.ref].v - out[b.ref].v) > gap * 0.9);
+    }
+    assert.deepEqual(R.spreadDots(pile, gap), R.spreadDots(pile, gap), 'the same every time');
+    // one you moved by hand stays under your cursor
+    const held = R.spreadDots([{ ref: 'a', u: 0.5, v: 0.5, fixed: true }, { ref: 'b', u: 0.5, v: 0.5 }], gap);
+    assert.deepEqual(held.a, { u: 0.5, v: 0.5 });
+    assert.ok(Math.hypot(held.b.u - 0.5, held.b.v - 0.5) > gap * 0.9);
+  });
+
+  test('standings: kills, deaths, assists and the score as they were at that moment', () => {
+    const big = R.buildReplay(fx.source(), CATALOG_MAP);
+    const zero = R.standings(big, 0, 0);
+    assert.ok(Object.values(zero.stats).every((s) => s.k + s.d + s.a === 0) && zero.us === 0 && zero.them === 0);
+    const last = big.rounds.length - 1;
+    const end = R.standings(big, last, big.rounds[last].duration);
+    const deaths = big.rounds.reduce((n, r) => n + r.kills.length, 0);
+    assert.equal(Object.values(end.stats).reduce((n, s) => n + s.d, 0), deaths);
+    assert.equal(Object.values(end.stats).reduce((n, s) => n + s.k, 0), deaths);
+    assert.equal(end.us + end.them, last, 'rounds before this one');
+    const r = big.rounds[3];
+    const k = r.kills[0];
+    assert.equal(R.standings(big, 3, k.t).stats[k.killer].k, R.standings(big, 3, k.t - 1).stats[k.killer].k + 1);
+  });
+
+  test('killTool and gear: guns by name, abilities by their key', () => {
+    assert.equal(R.killTool({ kind: 'Weapon', weapon: '9C82E19D-4575-0200-1A81-3EACF00CF872' }).gun.name, 'Vandal');
+    assert.equal(R.killTool({ kind: 'Melee', weapon: '' }).gun.name, 'Melee');
+    assert.equal(R.killTool({ kind: 'Ability', weapon: 'GrenadeAbility' }).slot, 'C');
+    assert.equal(R.killTool({ kind: 'Ability', weapon: 'Ultimate' }).slot, 'X');
+    assert.deepEqual(R.killTool({ kind: 'Fall', weapon: null }), {});
+    assert.deepEqual(R.killTool(null), {});
+    const rp = R.buildReplay(tinySource(), CATALOG_MAP);
+    assert.equal(rp.rounds[1].gear.p0.gun.name, 'Vandal');
+    assert.match(rp.rounds[1].gear.p0.gun.icon, /^https:\/\/media\.valorant-api\.com\//);
   });
 
   test('boardPayload: the paused frame as a new Strategy board, no names and no refs', () => {

@@ -15,8 +15,8 @@ const {
 const { UpdateCheck, repoFromPackage } = require('./updates');
 const { copyKind, updaterMode, AutoUpdateState, installDecision, fixtureView, CHECK_EVERY_MS } = require('./autoupdate');
 const { decideEffects, EffectState, bringToFront, decideSyncOffer } = require('./effects');
-const { Accounts, sanitizeInput, toPublic, copyWithClear } = require('./accounts');
-const { DodgeLog, accountTag, remakesFrom } = require('./dodgelog');
+const { DodgeLog, accountTag } = require('./dodgelog');
+const { LastSeen } = require('./lastseen');
 const { whatsNewFor } = require('./whatsnew');
 
 // Keep the app light, so the game keeps the PC to itself. These must be set before the app is ready.
@@ -45,7 +45,7 @@ const fixtureState = {
 };
 const fixtureCache = {};
 let fixtureDir = null; // test runs: saved boards and replays go to a throwaway folder
-/** One fixture module (sample, sample-accounts, sample-v4), or null outside fixture mode. */
+/** One fixture module (sample, sample-v4), or null outside fixture mode. */
 function fixture(name) {
   if (!FIXTURES) return null;
   if (!(name in fixtureCache)) {
@@ -150,19 +150,17 @@ function diagnosticsText(d, lines) {
   return redact(out.join('\n'));
 }
 
-const BG = { light: '#ffffff', dark: '#121014' };
-const MIN = 60 * 1000;
-const SESSION_EVERY_MS = 10 * MIN; // saved sign-in and penalties: read at most this often
+const BG = { light: '#ffffff', dark: '#17191d' };
 
 let win = null;
 let service = null;
 let assets = null;
 let settings = null;
-let accounts = null;
 let dodgeLog = null;
+let lastSeen = null; // your last rank, Career and store, for when the game is closed
 let tagDodgeAccount = () => {};
 let sync = null; // SettingsSync, when src/settings-sync.js is there
-let riot = null; // the RiotClient; its account ID is only ever used inside this file and accounts.js
+let riot = null; // the RiotClient; its account ID is only ever used inside this file
 const effects = new EffectState();
 let onTopTimer = null;
 let lastSent = null;
@@ -241,18 +239,37 @@ function current() {
     // eslint-disable-next-line no-unused-vars
     const { demo, demoPhase, ...rest } = sample ? sample.snapshot(fixtureState.phase) : {};
     base = withFixtureFail(rest);
+    // test runs: SCOUTBOARD_FIXTURE_CLOSED=1 shows the game as closed, with what was saved
+    if (process.env.SCOUTBOARD_FIXTURE_CLOSED === '1') {
+      if (lastSeen && !lastSeen.view()) {
+        lastSeen.note(rest);
+        lastSeen.data.at = Date.now() - 3 * 3600 * 1000;
+      }
+      base = { status: 'no-client', reason: null, message: null, account: null, live: { phase: 'menus' }, matches: null, store: null, errors: {} };
+    }
+    // test runs: a server name like the real one
+    if (base.live && (fixtureState.phase === 'pregame' || fixtureState.phase === 'ingame') && !base.live.server) base.live = Object.assign({}, base.live, { server: 'US East (N. Virginia)' });
+    // test runs: SCOUTBOARD_FIXTURE_QUEUE=1 shows the menus phase as searching for a match
+    const fq = process.env.SCOUTBOARD_FIXTURE_QUEUE === '1' ? fixtureState.queueing !== false : fixtureState.queueing === true;
+    if (fixtureState.phase === 'menus' && fq && base.live) {
+      const since = fixtureState.queueSince || (fixtureState.queueSince = Date.now() - 83000);
+      base.live = Object.assign({}, base.live, { queueing: true, lobby: Object.assign({}, base.live.lobby, { queueing: true, queueSince: since, servers: ['US East (N. Virginia)', 'US Central (Texas)', 'US West (Oregon)'] }) });
+    }
   } else {
     // eslint-disable-next-line no-unused-vars
     const { demo, ...rest } = service.snapshot || {};
     base = rest;
+  }
+  // The game is closed: what your account last showed goes along, marked as saved.
+  if (base.status !== 'connected' && lastSeen) {
+    const saved = lastSeen.view();
+    if (saved) base = Object.assign({}, base, { saved });
   }
   return Object.assign({}, base, { tiers: assets ? assets.tiers() : {}, syncOffer: currentOffer() });
 }
 
 // ---------- Saved sign-in, penalties and Discord, fed by snapshots ----------
 
-const sessionState = { fp: null, at: 0, penaltiesStale: false };
-const sessionInfo = optional('./riot/session-info');
 
 /** Active penalties from the Service, cut down to plain display fields. */
 function cleanPenalties(list) {
@@ -277,50 +294,6 @@ async function readPenalties() {
   } catch {
     return null;
   }
-}
-
-/** The penalty line for the Accounts page: the first one still running, or null. */
-function activePenalty(list, now = Date.now()) {
-  return list.find((p) => (p.endsAt === null ? true : p.endsAt > now) || (p.gamesLeft || 0) > 0) || null;
-}
-
-/**
- * Store "Stay signed in", its expiry and any penalty on the signed-in account.
- * Read when the account changes and then at most every 10 minutes.
- */
-function updateSession(snap) {
-  if (FIXTURES || !accounts || !riot || !snap || snap.status !== 'connected' || !snap.account) return;
-  const id = riot.puuid;
-  const fp = Accounts.keyFor(id);
-  if (!fp) return;
-  const now = Date.now();
-  if (fp === sessionState.fp && now - sessionState.at < SESSION_EVERY_MS && !sessionState.penaltiesStale) return;
-  const full = fp !== sessionState.fp || now - sessionState.at >= SESSION_EVERY_MS;
-  sessionState.fp = fp;
-  sessionState.penaltiesStale = false;
-  if (full) {
-    sessionState.at = now;
-    if (sessionInfo && typeof sessionInfo.readSessionInfo === 'function') {
-      try {
-        const s = sessionInfo.readSessionInfo({ now }) || {};
-        accounts.setSession(id, {
-          staySignedIn: typeof s.staySignedIn === 'boolean' ? s.staySignedIn : null,
-          sessionExpiresAt: Number.isFinite(s.expiresAt) ? s.expiresAt : null,
-        });
-      } catch {
-        /* unknown stays unknown */
-      }
-    }
-  }
-  readPenalties().then((list) => {
-    if (!list) return; // not read: what is stored stays
-    const p = activePenalty(list);
-    try {
-      accounts.setSession(id, { penalty: p ? p.text : null, penaltyEndsAt: p ? p.endsAt : null });
-    } catch {
-      /* a convenience only */
-    }
-  });
 }
 
 const discordMod = optional('./discord');
@@ -471,8 +444,7 @@ function feedDiscord(snap) {
 
 /**
  * Side effects of a snapshot: bring the window forward (when that setting is on)
- * for a match that was just found, keep the
- * signed-in account on the Accounts page up to date, and feed Discord.
+ * for a match that was just found, and feed Discord.
  */
 function onSnapshot(snap) {
   try {
@@ -484,16 +456,6 @@ function onSnapshot(snap) {
     }
   } catch {
     /* an effect must never stop snapshots from reaching the window */
-  }
-  try {
-    if (accounts && riot && !FIXTURES && tabOn('accounts')) accounts.upsertFromSnapshot(snap, riot.puuid);
-  } catch {
-    /* saving the account is a convenience, never a reason to fail */
-  }
-  try {
-    if (tabOn('accounts')) updateSession(snap);
-  } catch {
-    /* the same */
   }
   try {
     // Game mode: pause the friends reads while you play, and pick up where things were after.
@@ -532,9 +494,9 @@ function onSnapshot(snap) {
  */
 function push(force = false) {
   if (!win || win.isDestroyed()) return;
-  if (!win.isVisible() && !win.isMinimized() && tray) return; // hidden in the tray: nothing to redraw
   const snap = current();
-  onSnapshot(snap);
+  onSnapshot(snap); // Auto-pause, Discord and "bring to front" follow the game in the tray too
+  if (!win.isVisible() && !win.isMinimized() && tray) return; // hidden in the tray: nothing to redraw
   let sig = null;
   try {
     sig = JSON.stringify(Object.assign({}, snap, { updatedAt: 0 }));
@@ -851,6 +813,7 @@ async function pushFriends() {
 const autopauseMod = optional('./autopause');
 const pastNamesMod = optional('./pastnames');
 let pastNames = null;
+let pastNamesRun = null; // the window's lookup that is running: an AbortController
 /** The user's HenrikDev key, decrypted, or null. Never sent to the window or the log. */
 function henrikKey() {
   try {
@@ -866,9 +829,7 @@ function henrikKey() {
 function pastNamesFor() {
   if (pastNames) return pastNames;
   const fx = fixture('sample-pastnames'); // test runs: a fake HenrikDev answer, no network
-  const strat = optional('./pastnames-strategy'); // test builds: which way to go through an account's history
-  // P5: big pages, names found first by narrowing, then two games read in every month
-  pastNames = new pastNamesMod.PastNames({ getKey: henrikKey, strategy: (strat && strat.strategy) || { bigPage: 1000, namesFirst: true, perMonth: 2 }, debug: (d) => logger.log(Object.assign({ area: 'pastnames' }, d)), fetch: FIXTURES ? (fx && fx.fetch) || (async () => ({ status: 404, headers: { get: () => null }, json: async () => ({}) })) : null });
+  pastNames = new pastNamesMod.PastNames({ getKey: henrikKey, debug: (d) => logger.log(Object.assign({ area: 'pastnames' }, d)), fetch: FIXTURES ? (fx && fx.fetch) || (async () => ({ status: 404, headers: { get: () => null }, json: async () => ({}) })) : null });
   return pastNames;
 }
 function pastNamesView() {
@@ -879,8 +840,7 @@ function pastNamesView() {
     canSave = false;
   }
   const reg = riot && riot.region ? String(riot.region).toLowerCase() : null;
-  const strat = optional('./pastnames-strategy');
-  return { ok: true, build: strat && typeof strat.label === 'string' ? strat.label : null, hasKey: !!(settings && settings.getHenrikKeyBlob()), canSaveKey: canSave, region: pastNamesMod && pastNamesMod.knownRegion(reg) ? reg : 'na', regions: pastNamesMod ? pastNamesMod.REGIONS : [] };
+  return { ok: true, hasKey: !!(settings && settings.getHenrikKeyBlob()), canSaveKey: canSave, region: pastNamesMod && pastNamesMod.knownRegion(reg) ? reg : 'na', regions: pastNamesMod ? pastNamesMod.REGIONS : [] };
 }
 
 const pauseState = { phase: null, account: null, paused: [], last: null, apps: [], busy: false };
@@ -1216,6 +1176,7 @@ if (!app.requestSingleInstanceLock()) {
   // Opening Entry again shows the running one (also when it is hidden in the tray).
   app.on('second-instance', () => showWindow());
   app.on('before-quit', () => {
+    if (lastSeen) lastSeen.save(true);
     quitting = true;
   });
 
@@ -1256,17 +1217,16 @@ if (!app.requestSingleInstanceLock()) {
     // Friends are named by a keyed hash of their account ID: the same ref after a restart, never the ID.
     const salt = settings.friendSalt();
     service = new Service({ client, assets, matchBrowser: browser, friendRef: (id) => friendRef(salt, id) });
-    // "Signed in right now" means the app is connected at this moment, not just that it once was.
-    accounts = new Accounts({
-      file: path.join(userData, 'accounts.json'),
-      safeStorage,
-      getCurrentId: () => (!FIXTURES && service.snapshot && service.snapshot.status === 'connected' ? client.puuid : null),
-    });
+    lastSeen = new LastSeen({ file: FIXTURES ? null : path.join(userData, 'last-seen.json') });
     dodgeLog = new DodgeLog({ file: path.join(userData, 'dodge-log.json') });
-    // The log only shows the signed-in account's dodges, tagged by a salted hash (never the ID).
+    // The log only shows the dodges of the account you're on, tagged by a salted hash (never the
+    // ID). With the game closed it stays on the account you were on last.
+    const dodgeTags = new Map(); // service.accountFp() → that account's tag, for an agent select that ends after you left
     tagDodgeAccount = () => {
-      const snap = service && service.snapshot;
-      dodgeLog.setAccount(snap && snap.status === 'connected' && client.puuid ? accountTag(settings.friendSalt(), client.puuid) : null);
+      if (!service.selfId) return;
+      const tag = accountTag(settings.friendSalt(), service.selfId);
+      dodgeTags.set(service.accountFp(), tag);
+      dodgeLog.setAccount(tag);
     };
 
     const syncMod = optional('./settings-sync');
@@ -1279,7 +1239,8 @@ if (!app.requestSingleInstanceLock()) {
       }
     }
 
-    service.on('update', () => {
+    service.on('update', (snap) => {
+      if (!FIXTURES) lastSeen.note(snap);
       if (!FIXTURES) push();
     });
     // The log notes each change of connection state and each new per-page error.
@@ -1291,6 +1252,8 @@ if (!app.requestSingleInstanceLock()) {
         logger.log({ area: 'status', status: snap.status, reason: snap.reason, clientOnly: snap.clientOnly, phase: snap.live && snap.live.phase, message: snap.message });
       }
     });
+    service.on('partyState', (ev) => logger.log({ area: 'party', state: ev.state, queueTimeFormat: ev.queueTimeFormat, queueSince: ev.queueSince }));
+    service.on('detect', (ev) => logger.log({ area: 'detect', by: ev.by, phase: ev.phase, note: ev.note || null }));
     service.on('areaError', (ev) => logger.log(Object.assign({ area: 'page-error' }, ev, { area: 'page-error', page: ev.area })));
     // Dodge log: agent select ended without the match starting, and rating reads to settle it.
     service.on('agentSelectEnded', (ev) => {
@@ -1299,7 +1262,7 @@ if (!app.requestSingleInstanceLock()) {
         tagDodgeAccount();
         const e = ev && typeof ev === 'object' ? ev : {};
         const snap = service.snapshot;
-        const rank = snap && snap.account && snap.account.rank;
+        const rank = e.fp === service.accountFp() && snap && snap.account && snap.account.rank;
         dodgeLog.record({
           how: e.byButton === true ? 'button' : 'agent-select-ended',
           at: e.at,
@@ -1308,11 +1271,43 @@ if (!app.requestSingleInstanceLock()) {
           queue: e.queue,
           rrBefore: Number.isInteger(e.rrBefore) ? e.rrBefore : rank ? rank.rr : null,
           tierBefore: Number.isInteger(e.tierBefore) ? e.tierBefore : rank ? rank.tier : null,
-        });
-        sessionState.penaltiesStale = true;
+          team: e.team,
+          side: e.side,
+          left: e.left,
+          requeued: e.requeued,
+          partySize: e.partySize,
+          closed: e.closed,
+        }, dodgeTags.get(e.fp));
+        // The wait it cost you, if any: Riot adds the penalty a moment later.
+        if (e.requeued !== true) for (const ms of [4000, 25000]) setTimeout(readDodgeWait, ms);
       } catch {
         /* the log is a convenience */
       }
+    });
+    const readDodgeWait = async () => {
+      try {
+        if (typeof service.queueDelays !== 'function' || !tabOn('dodgelog')) return;
+        service.queueDelayCache = null;
+        const self = service.selfId;
+        const list = await service.queueDelays();
+        if (service.selfId !== self) return; // another account signed in meanwhile
+        const ends = Math.max(0, ...(Array.isArray(list) ? list : []).map((d) => Number(d && d.endsAt) || 0));
+        if (!ends) return;
+        tagDodgeAccount();
+        if (dodgeLog.penalty(ends)) logger.log({ area: 'dodge', event: 'penalty read', minutes: Math.round((ends - Date.now()) / 60000) });
+      } catch {
+        /* the game closed: the wait stays unknown */
+      }
+    };
+    // Dodged by closing the game: the wait is read once it's open again.
+    let waitTries = { at: 0, n: 0 };
+    service.on('update', (snap) => {
+      if (snap.status !== 'connected' || snap.clientOnly || !tabOn('dodgelog')) return;
+      tagDodgeAccount();
+      if (!dodgeLog.needsWait()) return void (waitTries = { at: 0, n: 0 });
+      if (waitTries.n >= 6 || Date.now() - waitTries.at < 20 * 1000) return;
+      waitTries = { at: Date.now(), n: waitTries.n + 1 };
+      readDodgeWait();
     });
     service.on('rankRead', (ev) => {
       try {
@@ -1414,15 +1409,16 @@ if (!app.requestSingleInstanceLock()) {
       if (r && r.ok && r.match) return { ok: true, match: withServer(r.match) };
       return { ok: false, code: 'NOT_FOUND', message: 'Match not found' };
     };
-    // Your newest matches, kept for the Dodge log (remakes, "in your last 10 games"). Main process only.
-    const recentGames = { at: 0, items: null, loading: null, account: null };
-    const noteRecentGames = (items) => {
-      if (!Array.isArray(items) || !tabOn('dodgelog')) return;
-      recentGames.at = Date.now();
-      recentGames.account = accountLabel(service.snapshot);
-      // Remakes are read from here every time; they are never stored.
-      recentGames.items = items.filter((m) => m && typeof m === 'object').map((m) => ({ id: m.id, at: m.at, map: m.map, mode: m.mode, remake: m.remake === true }));
+    /** Adds the RR you won or lost (rr) to the matches Riot still lists it for: your newest ranked games. */
+    const withRr = (items) => {
+      const own = ((current() || {}).matches || {}).items;
+      const by = new Map((Array.isArray(own) ? own : []).filter((m) => m && m.id).map((m) => [String(m.id).toLowerCase(), m]));
+      return (items || []).map((m) => {
+        const r = m && by.get(String(m.id).toLowerCase());
+        return r && Number.isFinite(r.rrEarned) ? Object.assign({}, m, { rr: r.rrEarned }) : m;
+      });
     };
+    const GAME_CLOSED = new Set(['NO_CLIENT', 'NO_GAME', 'NO_REGION']);
     const matchesRead = async (page) => {
       if (!validPage(page)) return { ok: false, code: 'BAD_INPUT', message: 'Invalid page' };
       try {
@@ -1430,11 +1426,22 @@ if (!app.requestSingleInstanceLock()) {
           const e = withFixtureFail({}).errors.career;
           return { ok: false, code: e.code, message: e.message, status: e.status, retryAt: e.retryAt || null, riotCode: e.riotCode || null };
         }
-        if (FIXTURES) return await fixtureList(page);
+        if (FIXTURES && process.env.SCOUTBOARD_FIXTURE_CLOSED === '1') {
+          const f = await fixtureList(0);
+          return { ok: true, items: withRr(f.items), hasMore: false, savedAt: Date.now() - 3 * 3600 * 1000 };
+        }
+        if (FIXTURES) {
+          const f = await fixtureList(page);
+          return f.ok ? Object.assign(f, { items: withRr(f.items) }) : f;
+        }
         const r = await browser.list(page);
-        if (page === 0) noteRecentGames(r.items);
-        return { ok: true, items: r.items, hasMore: !!r.hasMore };
+        const items = withRr(r.items);
+        lastSeen.noteCareer((service.snapshot || {}).account, page, items);
+        return { ok: true, items, hasMore: !!r.hasMore };
       } catch (err) {
+        // The game is closed: your games as they were last read.
+        const saved = page === 0 && GAME_CLOSED.has(err && err.code) ? lastSeen.career() : null;
+        if (saved) return { ok: true, items: saved.items, hasMore: false, savedAt: saved.at };
         return failed(err);
       }
     };
@@ -1443,8 +1450,15 @@ if (!app.requestSingleInstanceLock()) {
       if (!validMatchId(id)) return { ok: false, code: 'BAD_INPUT', message: 'Invalid match ID' };
       try {
         if (FIXTURES) return await fixtureMatch(id);
-        return { ok: true, match: withServer(await browser.detail(id)) };
+        const match = withServer(await browser.detail(id));
+        lastSeen.noteDetail((service.snapshot || {}).account, id, match);
+        return { ok: true, match };
       } catch (err) {
+        if (GAME_CLOSED.has(err && err.code)) {
+          const saved = lastSeen.detail(id);
+          if (saved) return { ok: true, match: saved };
+          return { ok: false, code: 'CLOSED', message: 'Open VALORANT to see this scoreboard.' };
+        }
         return failed(err);
       }
     };
@@ -1603,18 +1617,28 @@ if (!app.requestSingleInstanceLock()) {
       if (!pastNamesMod) return { ok: false, code: 'UNAVAILABLE', message: 'Past names are not available in this version.' };
       if (typeof text !== 'string' || text.length > 40) return { ok: false, code: 'BAD_ID', message: 'Type a Riot ID like name#tag.' };
       const pn = pastNamesFor();
+      // one lookup at a time in the window: a new one ends the one before it
+      if (pastNamesRun) pastNamesRun.abort();
+      const run = (pastNamesRun = new AbortController());
       try {
-        // progress while it pages through stored matches: counts and wait seconds only
+        // how it's going: counts, seconds and the names found so far, never an account ID
         const progress = (p) => {
-          if (e.sender.isDestroyed()) return;
-          const names = Array.isArray(p.names) ? p.names.slice(0, 200).map((n) => ({ name: n.name, tag: n.tag, current: !!n.current, lastSeen: n.lastSeen, act: n.act, matches: n.matches })) : [];
-          e.sender.send('pastnames:progress', { checked: Number(p.checked) || 0, total: Number.isFinite(p.total) ? p.total : null, waiting: Number(p.waiting) || 0, monthsLeft: Number.isFinite(p.monthsLeft) ? p.monthsLeft : null, refining: p.refining === true, names });
+          if (e.sender.isDestroyed()) return run.abort();
+          if (pastNamesRun !== run || run.signal.aborted) return;
+          const num = (v) => (Number.isFinite(v) ? v : null);
+          e.sender.send('pastnames:progress', { stage: p.stage, checked: num(p.checked), total: num(p.total), read: num(p.read), left: num(p.left), complete: p.complete === true, secsLeft: num(p.secsLeft), waiting: num(p.waiting) || 0, names: Array.isArray(p.names) ? p.names.slice(0, 200).map((n) => ({ name: n.name, tag: n.tag, current: !!n.current, lastSeen: n.lastSeen, act: n.act, matches: n.matches, sure: n.sure !== false })) : [] });
         };
-        return await pn.lookup(text, typeof region === 'string' ? region : null, progress);
+        return await pn.lookup(text, typeof region === 'string' ? region : null, progress, run.signal);
       } catch (err) {
         logger.log({ area: 'pastnames', event: 'error', message: String((err && err.message) || err) });
         return { ok: false, code: 'ERROR', message: 'The lookup ran into a problem. Try again.' };
+      } finally {
+        if (pastNamesRun === run) pastNamesRun = null;
       }
+    });
+    ipcMain.handle('pastnames:stop', () => {
+      if (pastNamesRun) pastNamesRun.abort();
+      return { ok: true };
     });
     ipcMain.handle('pastnames:openDashboard', () => {
       if (FIXTURES) return { ok: true, opened: false };
@@ -1709,7 +1733,6 @@ if (!app.requestSingleInstanceLock()) {
             rrBefore: rank ? rank.rr : null,
             tierBefore: rank ? rank.tier : null,
           });
-          sessionState.penaltiesStale = true;
         } catch {
           /* the dodge itself worked */
         }
@@ -1740,41 +1763,23 @@ if (!app.requestSingleInstanceLock()) {
       }
       return penalties ? queueDelaysFrom(penalties).map((d) => ({ queue: d.queue, endsAt: d.endsAt, text: d.text })) : undefined;
     };
-    /** Your newest 15 matches for "in your last 10 games" (read at most every 2 minutes; waits 4 s at most). */
-    const loadRecentGames = async () => {
-      const label = accountLabel(service.snapshot);
-      if (recentGames.account !== label) recentGames.items = null;
-      if (recentGames.items && Date.now() - recentGames.at < 2 * MIN) return;
-      if (!recentGames.loading) {
-        recentGames.loading = browser
-          .list(0)
-          .then((r) => noteRecentGames(r.items))
-          .catch(() => {})
-          .finally(() => {
-            recentGames.loading = null;
-          });
-      }
-      await Promise.race([recentGames.loading, new Promise((resolve) => setTimeout(resolve, 4000))]);
-    };
     const dodgeLogRead = async () => {
       if (FIXTURES) {
         const v4 = fixture('sample-v4');
-        return v4 && typeof v4.dodgeLog === 'function' ? v4.dodgeLog() : { ok: true, items: [], penalties: [], queueDelays: [], last10: null, checkedAt: Date.now() };
+        return v4 && typeof v4.dodgeLog === 'function' ? v4.dodgeLog() : { ok: true, items: [], queueDelays: [], summary: dodgeLog.summary(), connected: true, checkedAt: Date.now() };
       }
       const s = service.snapshot;
       const connected = !!(s && s.status === 'connected');
       const penalties = connected ? await readPenalties() : null;
       const queueDelays = connected ? await readQueueDelays(penalties) : undefined;
-      if (connected && tabOn('dodgelog')) await loadRecentGames();
-      // Dodges and remakes in your last 10 games: { games, dodges, remakes }, or null when your matches aren't known.
       tagDodgeAccount();
-      const games = recentGames.items && recentGames.account === accountLabel(s) ? recentGames.items : null;
-      const last10 = games ? dodgeLog.lastGames(games) : null;
-      const items = dodgeLog.list().concat(remakesFrom(games)).sort((a, b) => b.at - a.at);
-      const lastLoss = dodgeLog.lastLoss(games);
-      const out = { ok: true, items, penalties: penalties || [], queueDelays, last10, lastLoss, checkedAt: penalties || queueDelays ? Date.now() : null };
-      // No projected next penalty: there is no recent, credible public description of the escalation.
-      return out;
+      const icons = new Map(Object.values((assets && assets.data && assets.data.agents) || {}).map((a) => [a.name, a.icon]));
+      const items = dodgeLog.list().map((x) => Object.assign({}, x, { team: x.team.map((p) => Object.assign({}, p, { icon: icons.get(p.agent) || null })) }));
+      // whose dodges these are: the account you're on, or the last one while the game is closed
+      const now = service.snapshot || {};
+      const kept = now.status === 'connected' ? null : lastSeen.view();
+      const who = now.status === 'connected' ? now.account : kept && kept.account;
+      return { ok: true, items, queueDelays, summary: dodgeLog.summary(), connected, account: who && who.name ? { name: who.name, tag: who.tag || '' } : null, savedAt: kept ? kept.at : null, checkedAt: penalties || queueDelays ? Date.now() : null };
     };
     ipcMain.handle('dodgelog:get', () => dodgeLogRead());
     ipcMain.handle('dodgelog:clear', () => {
@@ -1947,140 +1952,6 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: true };
       })
     );
-
-    // ---------- Saved accounts ----------
-    // Whatever the window sends is cut down to the known fields before anything else sees it.
-    // Passwords never leave this process in a list; only copyLogin and reveal touch one.
-    const accountStore = () => (FIXTURES ? fixture('sample-accounts') : accounts);
-    const noAccounts = { ok: false, code: 'ERROR', message: 'Could not load your accounts' };
-    const accountFailure = (r, fallback) => ({
-      ok: false,
-      code: r && typeof r.code === 'string' ? r.code : 'ERROR',
-      message: r && typeof r.message === 'string' ? r.message : fallback,
-    });
-    const withAccounts = async (fn) => {
-      const store = accountStore();
-      if (!store) return noAccounts;
-      try {
-        return await fn(store);
-      } catch (err) {
-        return failed(err);
-      }
-    };
-    const validAccountId = (id) => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id);
-    // Fixture accounts with a match history (the fixture's own matches); the third has none.
-    const FIXTURE_HISTORY = ['demo-acc-1', 'demo-acc-2'];
-    const listed = (a) => {
-      const pub = toPublic(a);
-      if (FIXTURES) pub.hasMatches = FIXTURE_HISTORY.includes(pub.id);
-      return pub;
-    };
-    ipcMain.handle('accounts:list', () =>
-      withAccounts(async (store) => {
-        const r = await store.list();
-        if (!r || !r.ok) return accountFailure(r, 'Could not load your accounts');
-        const list = Array.isArray(r.accounts) ? r.accounts.slice(0, 100) : [];
-        return { ok: true, accounts: list.map(listed) };
-      })
-    );
-    ipcMain.handle('accounts:save', (_e, input) => {
-      const clean = sanitizeInput(input);
-      if (!clean) return badInput('Invalid account');
-      if (clean.id !== undefined && !validAccountId(clean.id)) return badInput('Invalid account');
-      if (FIXTURES) {
-        // Fixture accounts never hold a password, not even in memory.
-        delete clean.password;
-        delete clean.clearPassword;
-      }
-      return withAccounts(async (store) => {
-        const r = await store.save(clean);
-        if (!r || !r.ok || !r.account) return accountFailure(r, 'Could not save the account');
-        return { ok: true, account: listed(r.account) };
-      });
-    });
-    ipcMain.handle('accounts:remove', (_e, id) => {
-      if (!validAccountId(id)) return badInput('Invalid account');
-      return withAccounts(async (store) => {
-        const r = await store.remove(id);
-        if (!r || !r.ok) return accountFailure(r, 'Could not remove the account');
-        return { ok: true };
-      });
-    });
-    // Copy a username or password: done here, and the clipboard is cleared again
-    // after 30 seconds if it still holds that value. The value never goes to the window.
-    ipcMain.handle('accounts:copyLogin', (_e, arg) => {
-      const id = arg && typeof arg === 'object' ? arg.id : null;
-      const field = arg && typeof arg === 'object' ? arg.field : null;
-      if (!validAccountId(id) || (field !== 'username' && field !== 'password')) return badInput('Invalid account');
-      return withAccounts(async (store) => {
-        const get = typeof store.loginField === 'function' ? store.loginField.bind(store) : store.login;
-        if (typeof get !== 'function') return accountFailure(null, 'Nothing to copy');
-        const r = await get(id, field);
-        if (!r || !r.ok || typeof r.value !== 'string' || !r.value) return accountFailure(r, 'Nothing to copy');
-        copyWithClear(clipboard, r.value);
-        return { ok: true, field, clearsInMs: 30000 };
-      });
-    });
-    // The eye button: the password once, for this click only.
-    ipcMain.handle('accounts:reveal', (_e, id) => {
-      if (!validAccountId(id)) return badInput('Invalid account');
-      return withAccounts(async (store) => {
-        if (typeof store.reveal !== 'function') return accountFailure(null, 'No password saved for this account');
-        const r = await store.reveal(id);
-        if (!r || !r.ok || typeof r.password !== 'string') return accountFailure(r, 'No password saved for this account');
-        return { ok: true, password: r.password };
-      });
-    });
-    // An account's match history: the same list and scoreboards as the Matches page.
-    const unknownAccount = {
-      ok: false,
-      code: 'UNKNOWN_ACCOUNT',
-      message: 'Sign in to this account once with Entry open, and its matches show here.',
-    };
-    /** The account ID to read with (main process only), or null. */
-    const historyIdFor = (id) => (accounts ? accounts.matchIdFor(id) : null);
-    const SHARD_OF = { na: 'na', latam: 'na', br: 'na', eu: 'eu', ap: 'ap', kr: 'kr' };
-    /** Options for MatchBrowser: the account and, when its region is known, its shard. */
-    const historyOpts = (id, puuid) => {
-      let region = '';
-      try {
-        const a = accounts.list().accounts.find((x) => x.id === id);
-        region = a ? a.region : '';
-      } catch {
-        region = '';
-      }
-      return SHARD_OF[region] ? { accountId: puuid, shard: SHARD_OF[region] } : { accountId: puuid };
-    };
-    ipcMain.handle('accounts:matches', async (_e, arg) => {
-      const id = arg && typeof arg === 'object' ? arg.id : null;
-      const page = arg && typeof arg === 'object' ? arg.page : null;
-      if (!validAccountId(id)) return badInput('Invalid account');
-      if (!validPage(page)) return badInput('Invalid page');
-      try {
-        if (FIXTURES) return FIXTURE_HISTORY.includes(id) ? await fixtureList(page) : unknownAccount;
-        const puuid = historyIdFor(id);
-        if (!puuid) return unknownAccount;
-        const r = puuid === String(client.puuid || '').toLowerCase() ? await browser.list(page) : await browser.list(page, historyOpts(id, puuid));
-        return { ok: true, items: r.items, hasMore: !!r.hasMore };
-      } catch (err) {
-        return failed(err);
-      }
-    });
-    ipcMain.handle('accounts:match', async (_e, arg) => {
-      const id = arg && typeof arg === 'object' ? arg.id : null;
-      const matchId = arg && typeof arg === 'object' ? arg.matchId : null;
-      if (!validAccountId(id)) return badInput('Invalid account');
-      if (!validMatchId(matchId)) return { ok: false, code: 'BAD_INPUT', message: 'Invalid match ID' };
-      try {
-        if (FIXTURES) return FIXTURE_HISTORY.includes(id) ? await fixtureMatch(matchId) : unknownAccount;
-        const puuid = historyIdFor(id);
-        if (!puuid) return unknownAccount;
-        const match = puuid === String(client.puuid || '').toLowerCase() ? await browser.detail(matchId) : await browser.detail(matchId, historyOpts(id, puuid));
-        return { ok: true, match: withServer(match) };
-      } catch (err) {
-        return failed(err);
-      }
-    });
 
     // ---------- Start with Windows and the update check ----------
     ipcMain.handle('settings:startup', (_e, obj) => {
@@ -2352,17 +2223,9 @@ if (!app.requestSingleInstanceLock()) {
       return replays;
     };
     /**
-     * Whose view of a match: yours (no extra), one of your saved accounts ({ account: id })
-     * or a friend ({ friend: ref }). Returns MatchBrowser options, or an error result.
+     * Whose view of a match: yours (no extra) or a friend's ({ friend: ref }). Returns MatchBrowser options, or an error result.
      */
     const sourceOpts = (arg) => {
-      if (arg.account !== undefined && arg.account !== null) {
-        if (!validAccountId(arg.account)) return badInput('Invalid account');
-        if (FIXTURES) return {};
-        const puuid = historyIdFor(arg.account);
-        if (!puuid) return unknownAccount;
-        return puuid === String(client.puuid || '').toLowerCase() ? {} : historyOpts(arg.account, puuid);
-      }
       if (arg.friend !== undefined && arg.friend !== null) {
         if (!validFriendRef(arg.friend)) return badInput('Invalid friend');
         if (FIXTURES) return {};
@@ -2371,7 +2234,7 @@ if (!app.requestSingleInstanceLock()) {
       }
       return {};
     };
-    const sourceArg = (a, b) => (a && typeof a === 'object' ? a : { matchId: a, friend: b && typeof b === 'object' ? b.friend : undefined, account: b && typeof b === 'object' ? b.account : undefined });
+    const sourceArg = (a, b) => (a && typeof a === 'object' ? a : { matchId: a, friend: b && typeof b === 'object' ? b.friend : undefined });
     /** The 2D replay of one match, built here from the full match details; nothing ID-like leaves. */
     const buildReplay = async (matchId, opts) => {
       if (!replayMod || typeof replayMod.fromMatchDetails !== 'function') return replaysUnavailable;
@@ -2405,7 +2268,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     ipcMain.handle('replays:list', () => storeCall(getReplays(), replaysUnavailable, 'list', []));
     ipcMain.handle('replays:get', (_e, id) => (validDocId(id) ? storeCall(getReplays(), replaysUnavailable, 'get', [id]) : badInput('Invalid replay')));
-    // Save for later: a slim, ID-free copy of the match, from your matches, an account's or a friend's.
+    // Save for later: a slim, ID-free copy of the match, from your matches or a friend's.
     ipcMain.handle('replays:save', async (_e, a, b) => {
       const arg = sourceArg(a, b);
       if (!validMatchId(arg.matchId)) return { ok: false, code: 'BAD_INPUT', message: 'Invalid match ID' };

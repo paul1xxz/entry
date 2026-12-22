@@ -1,29 +1,40 @@
-/* Live match games (minigames.js): every game sits on the same dark neon stage as Neon Rush. */
+/* The games on Live match (minigames.js, mobilegames.js): bright pictures, the same in both themes, one line under them. */
 .mg-game { display: flex; flex-direction: column; gap: 8px; }
-.mg-bar { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
-.mg-score { font-size: 18px; font-variant-numeric: tabular-nums; color: var(--accent-strong); }
-.mg-status { font-size: 12.5px; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
-.mg-best { margin-inline-start: auto; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.mg-wrap { position: relative; height: 360px; border-radius: var(--radius); overflow: hidden; background: linear-gradient(#2a0f3d, #0d0716); }
+.mg-wrap { position: relative; height: clamp(320px, calc(100vh - 390px), 600px); border-radius: var(--radius); overflow: hidden; background: #9ad7ff; }
 .mg-stage { position: absolute; inset: 0; outline: none; }
-.mg-stage:focus-visible { box-shadow: inset 0 0 0 2px #ff4d9d; }
+.mg-stage:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .mg-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
-.mg-layer { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; text-align: center; color: #fff; background: rgba(13, 7, 22, 0.72); }
-.mg-layer[hidden] { display: none; }
-.mg-title { font-size: 26px; font-weight: 900; letter-spacing: 0.01em; color: #fff; text-shadow: 0 0 18px rgba(255, 77, 157, 0.8); }
-.mg-hint { max-width: 420px; font-size: 13px; color: rgba(255, 255, 255, 0.82); }
-.mg-kicker { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #ff8fa3; }
-.mg-big { font-size: 44px; font-weight: 900; color: #ffd166; font-variant-numeric: tabular-nums; }
-.mg-new { font-size: 13px; font-weight: 800; color: #2fd9ff; }
-.mg-go { min-width: 140px; }
-
-.mg-layer-clear { background: rgba(13, 7, 22, 0.35); }
-/* the pause and results card: small, in the middle */
-.mg-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 22px; border-radius: 14px; background: rgba(20, 8, 32, 0.92); border: 1px solid rgba(255, 77, 157, 0.45); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 24px rgba(255, 77, 157, 0.18); }
-.mg-card-start { padding: 0; background: none; border: 0; box-shadow: none; gap: 10px; }
-.mg-card .mg-big { font-size: 38px; line-height: 1.05; }
-.mg-big-calm { color: #fff; }
-.mg-kicker-calm { color: #2fd9ff; }
-.mg-extra { font-size: 12.5px; color: rgba(255, 255, 255, 0.75); font-variant-numeric: tabular-nums; }
-.mg-stage-dodge.mg-playing .mg-canvas { cursor: none; }
+.mg-playing .mg-canvas { cursor: default; }
 .mg-stage-breaker.mg-playing .mg-canvas { cursor: none; }
+.mg-stage-flight.mg-playing .mg-canvas, .mg-stage-tower.mg-playing .mg-canvas { cursor: pointer; }
+
+/* what stands over the stage: start, paused, results. All of it is one button. */
+.mg-layer { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; color: #fff; background: rgba(24, 33, 62, 0.5); cursor: pointer; }
+.mg-layer[hidden] { display: none; }
+.mg-layer-start { background: rgba(24, 33, 62, 0.1); }
+.mg-card { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.mg-layer-pause .mg-card, .mg-layer-result .mg-card { min-width: 250px; padding: 18px 28px 16px; border-radius: 14px; background: #26345f; box-shadow: 0 0 0 4px #1a2447, 0 8px 0 4px rgba(16, 24, 50, 0.45); animation: mg-card-in 0.22s cubic-bezier(0.2, 1.5, 0.5, 1); }
+@keyframes mg-card-in { from { transform: scale(0.8); opacity: 0; } }
+.mg-layer-start .mg-card { gap: 12px; }
+.mg-title { font-family: var(--font-title); font-size: clamp(38px, 6.5vh, 58px); line-height: 1; font-weight: 800; color: #fff; -webkit-text-stroke: 7px #1f2a4a; paint-order: stroke fill; filter: drop-shadow(0 4px 0 #1f2a4a); }
+.mg-go.btn { min-width: 176px; height: 46px; border: 0; border-radius: 12px; font-size: var(--fs-lg); font-weight: 700; color: #fff; background: #e23a80; box-shadow: 0 5px 0 #9c1f54; transition: transform 0.07s ease, box-shadow 0.07s ease; }
+.mg-layer:hover .mg-go.btn { background: #ec4a8e; }
+.mg-layer:active .mg-go.btn { transform: translateY(4px); box-shadow: 0 1px 0 #9c1f54; }
+.mg-go.btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.mg-card .mg-go:not(:nth-child(2)) { margin-top: 10px; }
+.mg-hint { max-width: 460px; text-wrap: balance; margin-top: 6px; font-size: var(--fs-sm); color: rgba(255, 255, 255, 0.8); }
+.mg-layer-start .mg-hint { padding: 4px 12px; border-radius: 8px; color: #fff; background: rgba(24, 33, 62, 0.78); }
+.mg-kicker { font-size: var(--fs-md); font-weight: 600; }
+.mg-big { font-family: var(--font-title); font-size: 54px; line-height: 1; font-weight: 800; color: #ffd23f; font-variant-numeric: tabular-nums; }
+.mg-compare { font-weight: 600; }
+.mg-compare.good { color: #7fe3a0; }
+.mg-extra { font-size: var(--fs-sm); color: rgba(255, 255, 255, 0.8); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .mg-card { animation: none !important; } }
+
+/* the line under it */
+.mg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; min-height: 28px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.mg-now { display: inline-flex; align-items: center; gap: 8px; margin-inline-end: auto; }
+.mg-rounds { white-space: pre; }
+.mg-best { color: var(--text); font-weight: 600; }
+.mg-sound { padding: 2px 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.mg-sound:hover { color: var(--text); text-decoration: underline; }

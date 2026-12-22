@@ -17,15 +17,15 @@ function check(name, fn) {
 
 check('known pod IDs in every shape Riot has used give the city and area', () => {
   const cases = [
-    ['aresriot.aws-rclusterprod-use1-1.na-gp-ashburn-1', 'Ashburn (US East)'],
-    ['aresriot.aws-use1-prod.na-gp-ashburn-1', 'Ashburn (US East)'],
-    ['aresriot.aws-rclusterprod-use1-1.na-gp-ashburn-awsedge-1', 'Ashburn (US East)'],
-    ['aresriot.aws-usw2-prod.na-gp-oregon-1', 'Oregon (US West)'],
-    ['aresriot.aws-usw1-prod.na-gp-norcal-1', 'N. California (US West)'],
-    ['aresriot.aws-usw1-prod.ext1-gp-na2', 'N. California (US West)'],
-    ['aresriot.aws-dfw2-prod.na-gp-dallas-2', 'Dallas (US Central)'],
-    ['aresriot.aws-atl1-prod.na-gp-atlanta-1', 'Atlanta (US Central)'],
-    ['aresriot.aws-chi1-prod.latam-gp-chicago-1', 'Chicago (US Central)'],
+    ['aresriot.aws-rclusterprod-use1-1.na-gp-ashburn-1', 'US East (N. Virginia)'],
+    ['aresriot.aws-use1-prod.na-gp-ashburn-1', 'US East (N. Virginia)'],
+    ['aresriot.aws-rclusterprod-use1-1.na-gp-ashburn-awsedge-1', 'US East (N. Virginia)'],
+    ['aresriot.aws-usw2-prod.na-gp-oregon-1', 'US West (Oregon)'],
+    ['aresriot.aws-usw1-prod.na-gp-norcal-1', 'US West (N. California)'],
+    ['aresriot.aws-usw1-prod.ext1-gp-na2', 'US West (N. California)'],
+    ['aresriot.aws-dfw2-prod.na-gp-dallas-2', 'US Central (Texas)'],
+    ['aresriot.aws-atl1-prod.na-gp-atlanta-1', 'US Central (Georgia)'],
+    ['aresriot.aws-chi1-prod.latam-gp-chicago-1', 'US Central (Illinois)'],
     ['aresriot.mtl-tmx-mex1-1.ext1-gp-mexicocity-1', 'Mexico City'],
     ['aresriot.aws-qro1-prod.ext1-gp-mexico-1', 'Mexico City'],
     ['aresriot.aws-bog1-prod.latam-gp-bogota-1', 'Bogotá'],
@@ -45,8 +45,8 @@ check('known pod IDs in every shape Riot has used give the city and area', () =>
     ['aresriot.aws-apne1-prod.ext1-gp-kr1', 'Tokyo'],
     ['aresriot.aws-apne2-prod.kr-gp-seoul-1', 'Seoul'],
     ['aresriot.aws-apse2-prod.ap-gp-sydney-1', 'Sydney'],
-    ['na-gp-ashburn-1', 'Ashburn (US East)'], // just the last part
-    ['  ARESRIOT.AWS-USE1-PROD.NA-GP-ASHBURN-1 ', 'Ashburn (US East)'], // case and spaces
+    ['na-gp-ashburn-1', 'US East (N. Virginia)'], // just the last part
+    ['  ARESRIOT.AWS-USE1-PROD.NA-GP-ASHBURN-1 ', 'US East (N. Virginia)'], // case and spaces
   ];
   for (const [id, want] of cases) assert.equal(serverName(id), want, id);
 });

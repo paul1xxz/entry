@@ -29,6 +29,8 @@ ok('reads the nested and the flat presence layout: match, map, mode, score, part
 d = f.describePresence(val({ sessionLoopState: 'MENUS', partyState: 'MATCHMAKING', queueId: 'competitive', queueEntryTime: '2026.12.16-11.58.00', partySize: 3, maxPartySize: 5, partyAccessibility: 'OPEN' }), opts);
 assert.deepEqual([d.status, d.mode, d.queueSince, d.party], ['queue', 'Competitive', now - 120e3, { size: 3, max: 5, open: true }]);
 assert.equal(f.parseQueueEntryTime('yesterday'), null);
+assert.equal(f.parseQueueEntryTime('2026-12-21T10:00:44.12345678Z'), Date.UTC(2026, 11, 21, 10, 0, 44)); // what your party sends
+assert.equal(f.parseQueueEntryTime('0001-01-01T00:00:00Z'), null);
 assert.equal(f.describePresence(val({ sessionLoopState: 'MENUS', partyState: 'DEFAULT' }), opts).status, 'menus');
 assert.equal(f.describePresence(val({ sessionLoopState: 'MENUS', isIdle: true }), opts).status, 'away');
 assert.equal(f.describePresence(val({ sessionLoopState: 'MENUS' }, 'away'), opts).status, 'away');
@@ -62,8 +64,9 @@ const presRaw = { presences: [
   { puuid: id(77), product: 'valorant', state: 'chat' }, // not a friend
 ] };
 const rows = f.buildFriends(friendsRaw, presRaw, Object.assign({ selfId: id(9) }, opts));
-assert.deepEqual(rows.map((r) => [r.name, r.tag, r.status]), [['FromPresence', 'fp', 'menus'], ['Old Kettle', 'steam', 'offline'], ['quietmango', '0421', 'match']]);
-assert.deepEqual([rows[2].note, rows[2].lastOnlineAt, rows[1].lastOnlineAt], ['duo', null, now - 5000]);
+// busiest first (in a match before the menus), then A–Z
+assert.deepEqual(rows.map((r) => [r.name, r.tag, r.status]), [['quietmango', '0421', 'match'], ['FromPresence', 'fp', 'menus'], ['Old Kettle', 'steam', 'offline']]);
+assert.deepEqual([rows[0].note, rows[0].lastOnlineAt, rows[2].lastOnlineAt], ['duo', null, now - 5000]);
 assert.deepEqual(f.buildFriends(null, null), []);
 assert.deepEqual(f.buildFriends({ friends: 'x' }, { presences: 4 }), []);
 assert.deepEqual(f.countRequests({ requests: [{ subscription: 'pending_in' }, { subscription: 'pending_out' }, { subscription: 'pending_out' }, null, { subscription: 'both' }] }), { incoming: 1, outgoing: 2 });
@@ -79,7 +82,7 @@ f.trackSince(since, later, now + 15e3);
 assert.deepEqual(later.map((r) => [r.status, r.since]), [['menus', null], ['offline', null], ['offline', null]]);
 const back = f.buildFriends(friendsRaw, presRaw, Object.assign({ selfId: id(9) }, opts));
 f.trackSince(since, back, now + 30e3);
-assert.equal(back[2].since, now + 30e3); // went into a match between two reads
+assert.equal(back.find((r) => r.status === 'match').since, now + 30e3); // went into a match between two reads
 f.trackSince(since, [], now);
 assert.equal(since.size, 0);
 ok('tracks when each status began between reads and forgets removed friends');

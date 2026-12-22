@@ -176,7 +176,6 @@
             'div',
             { class: 'ar-meta' },
             h('span', { class: 'ar-team' + (teamFree ? ' muted' : ''), text: r.team === 'Free agent' ? tr('ar.freeAgent', null, 'Free agent') : r.team || tr('ar.noTeam', null, 'No team') }),
-            h('span', { class: 'ar-dot', 'aria-hidden': 'true', text: '·' }),
             cc ? h('span', { class: 'ar-cc', text: cc, 'aria-hidden': 'true' }) : null,
             h('span', { class: 'ar-country muted', text: countryName(r.country) })
           )
@@ -190,7 +189,7 @@
   function paint() {
     const { h } = UI();
     const rows = L.filterRoutines(D.ROUTINES, state);
-    $count.textContent = (rows.length === 1 ? tr('ar.onePlayerCodes', { codes: L.codeCount(rows) }, '1 player · {codes} codes') : tr('ar.playersCodes', { n: rows.length, codes: L.codeCount(rows) }, '{n} players · {codes} codes'));
+    $count.textContent = (rows.length === 1 ? tr('ar.onePlayerCodes', { codes: L.codeCount(rows) }, '1 player, {codes} codes') : tr('ar.playersCodes', { n: rows.length, codes: L.codeCount(rows) }, '{n} players, {codes} codes'));
     $list.replaceChildren(
       ...(rows.length
         ? rows.map(card)

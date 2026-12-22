@@ -15,7 +15,11 @@ const DATA = [
   null,
 ];
 
-const mk = (o = {}) => new PastNames(Object.assign({ sleep: async () => {} }, o)); // no real waiting in tests
+// no real waiting in tests: sleeping moves a pretend clock on
+const mk = (o = {}) => {
+  let t = 1000;
+  return new PastNames(Object.assign({ now: () => t, sleep: async (ms) => void (t += ms) }, o));
+};
 const res = (status, body, headers = {}) => ({ status, json: async () => body, headers: { get: (k) => headers[k.toLowerCase()] || null } });
 
 (async () => {
@@ -55,7 +59,7 @@ const res = (status, body, headers = {}) => ({ status, json: async () => body, h
   const r = await pn.lookup('paul1x#real', 'na');
   assert.equal(r.ok, true);
   assert.equal(calls[0].url, 'https://api.henrikdev.xyz/valorant/v1/account/paul1x/real', 'finds the account first');
-  assert.equal(calls[1].url, `https://api.henrikdev.xyz/valorant/v1/by-puuid/stored-matches/na/${PUUID}?page=1&size=100`, 'then its matches under every name');
+  assert.equal(calls[1].url, `https://api.henrikdev.xyz/valorant/v1/by-puuid/stored-matches/na/${PUUID}?page=1&size=1000`, 'then its matches under every name, as many at once as it gives');
   assert.equal(calls[0].headers.Authorization, undefined, 'no key header without a key');
   assert.ok(!JSON.stringify(r).includes(PUUID), 'account IDs stay in the main process');
   assert.equal(r.names.length, 2);
@@ -97,19 +101,6 @@ const res = (status, body, headers = {}) => ({ status, json: async () => body, h
   assert.equal(lim.retryIn, 30);
   assert.equal((await mk({ fetch }).lookup('nope', 'na')).code, 'BAD_ID');
 
-  // After a 429 the next lookups wait without calling HenrikDev
-  let t = 1000;
-  reply = () => res(429, {}, { 'retry-after': '20' });
-  const p2 = mk({ fetch, now: () => t });
-  await p2.lookup('abc#123', 'na');
-  calls = [];
-  const again = await p2.lookup('def#456', 'na');
-  assert.equal(again.code, 'RATE_LIMITED');
-  assert.equal(calls.length, 0);
-  t += 21000;
-  reply = () => res(200, { data: DATA });
-  assert.equal((await p2.lookup('def#456', 'na')).ok, true);
-
   // The by-name list (used when the account can't be found first): keeps asking for pages
   // until HenrikDev has no more
   const many = [];
@@ -117,7 +108,7 @@ const res = (status, body, headers = {}) => ({ status, json: async () => body, h
   const pager = async (url) => {
     const q = new URL(url).searchParams;
     const pg = Number(q.get('page'));
-    const sz = Number(q.get('size'));
+    const sz = Math.min(100, Number(q.get('size'))); // HenrikDev sending fewer than asked for
     const data = many.slice((pg - 1) * sz, pg * sz);
     return res(200, { results: { total: many.length, returned: data.length, before: (pg - 1) * sz, after: Math.max(0, many.length - pg * sz) }, data });
   };
@@ -139,7 +130,8 @@ const res = (status, body, headers = {}) => ({ status, json: async () => body, h
     },
   }).lookup('abc#123', 'na');
   assert.equal(noSize.ok, true);
-  assert.ok(seenUrls[1].endsWith('?page=1'));
+  assert.ok(seenUrls[1].endsWith('?page=1&size=100'), 'the smaller size first');
+  assert.ok(seenUrls[2].endsWith('?page=1'), 'then its own');
 
   // Rate limited part way through: keeps what it has, says it's partial
   let n2 = 0;
@@ -182,8 +174,8 @@ const res = (status, body, headers = {}) => ({ status, json: async () => body, h
   assert.equal(noNames.names.length, 2);
   account = () => res(200, { data: { puuid: PUUID } });
 
-  // The account's list has no names (the real HenrikDev answer): one match per month is
-  // opened, oldest month first, and names show up as they are found
+  // The account's list labels every match with today's name (the real HenrikDev answer): a few
+  // full matches are opened, and names show up as they are found (more in pastnames-search.test.js)
   {
     const rows = [];
     const plan = [['2026-06', 'now', 'one', 5], ['2025-03', 'mid', 'two', 3], ['2025-02', 'mid', 'two', 2], ['2024-01', 'old', 'three', 4]];
@@ -212,46 +204,13 @@ const res = (status, body, headers = {}) => ({ status, json: async () => body, h
     assert.equal(r.names[0].current, true);
     assert.equal(r.names[1].matches, 5, 'two months of mid#two');
     assert.deepEqual(r.names[1].act, { episode: 10, act: 1 });
-    assert.ok(opened.length <= 12, `a few reads, not one per match (${opened.length})`);
-    assert.ok(opened[0].startsWith('2024-01'), 'the oldest match is read first');
-    const firstNames = prog.find((p) => p.names && p.names.length);
-    assert.deepEqual(firstNames.names.map((x) => x.name), ['old'], 'the oldest name shows up first');
+    assert.ok(opened.length < 14, `a few reads, not one per match (${opened.length})`);
+    assert.deepEqual([...opened].slice(0, 2).map((x) => x.slice(0, 7)), ['2026-06', '2024-01'], 'the newest and the oldest match are read first');
+    assert.equal(new Set(opened).size, opened.length, 'no match is read twice');
+    assert.ok(prog.some((p) => p.names.length > 0 && p.stage === 'names'), 'names come with the progress');
   }
 
-  // Names are read while the list is still coming in: oldest page first, then its months
-  {
-    const rows = [];
-    for (let i = 0; i < 250; i++) rows.push({ meta: { id: 'r' + i, started_at: new Date(Date.UTC(2026, 6, 1) - i * 5 * 86400000).toISOString(), season: { short: 'e9a1' } }, stats: { puuid: PUUID, name: 'cur', tag: 'rent' } });
-    const seq = [];
-    const fx = async (u) => {
-      if (u.includes('/v1/account/')) return res(200, { data: { puuid: PUUID } });
-      const pm = /[?&]page=(\d+)/.exec(u);
-      if (u.includes('/by-puuid/') && pm) {
-        const pg = Number(pm[1]);
-        seq.push('page' + pg);
-        const data = rows.slice((pg - 1) * 100, pg * 100);
-        return res(200, { results: { total: rows.length }, data });
-      }
-      const mm = /\/v4\/match\/na\/([^/?]+)/.exec(u);
-      if (mm) {
-        const i = Number(mm[1].slice(1));
-        seq.push('match');
-        return res(200, { data: { players: [{ puuid: PUUID, name: i >= 200 ? 'oldest' : i >= 100 ? 'middle' : 'cur', tag: 'x' }] } });
-      }
-      return res(404, {});
-    };
-    const prog = [];
-    const r = await mk({ fetch: fx }).lookup('cur#rent', 'na', (p) => prog.push(p));
-    assert.deepEqual(seq.slice(0, 3), ['page1', 'page3', 'match'], 'page 1 for the count, then the oldest page, then its months right away');
-    assert.ok(seq.indexOf('page2') > seq.indexOf('match'), 'names are read before the rest of the list');
-    assert.deepEqual(r.names.map((n) => n.name), ['cur', 'middle', 'oldest']);
-    assert.equal(r.names[0].current, true);
-    const early = prog.find((p) => p.names && p.names.length);
-    assert.equal(early.names[0].name, 'oldest', 'the oldest name shows first');
-    assert.ok(early.checked < 250, 'and shows before the whole list is in');
-  }
-
-  // A name used only briefly (a support-ticket change) between two monthly reads is found,
+  // A name used only briefly (a support-ticket change) between two reads is found,
   // and every change is pinned to the exact match
   {
     const N = 120;

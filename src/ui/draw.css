@@ -23,12 +23,12 @@
   transform: translate(-50%, -50%);
   width: 180px;
   padding: 5px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--accent);
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-align: center;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
@@ -38,7 +38,7 @@
 /* the tool row */
 .sd-bar { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .sd-bar-row { flex-direction: row; flex-wrap: wrap; }
-.sd-group { display: flex; flex-direction: inherit; align-items: center; gap: 2px; padding: 3px; border-radius: 14px; background: var(--surface-2); }
+.sd-group { display: flex; flex-direction: inherit; align-items: center; gap: 2px; padding: 3px; border-radius: var(--radius); background: var(--surface-2); }
 .sd-btn {
   display: grid;
   place-items: center;
@@ -46,14 +46,14 @@
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 .sd-btn:hover { background: var(--hover-strong); color: var(--text); }
-.sd-btn[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-strong); }
+.sd-btn[aria-pressed='true'] { background: var(--chosen); color: var(--text); }
 .sd-btn:disabled { opacity: 0.4; cursor: default; }
 .sd-color { width: 26px; height: 26px; border-radius: 50%; }
 .sd-swatch { width: 16px; height: 16px; border-radius: 50%; background: var(--sd-c); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); }
@@ -65,3 +65,14 @@
 .sd-handle { cursor: grab; }
 .sd-handle-resize { cursor: nwse-resize; }
 .sd-editable.sd-tool-text .sd-item[data-sd-type='text'] { cursor: text; }
+
+/* zoom: the cursor says when the map can be moved about */
+.sd-svg.sd-zoomed { cursor: grab; }
+.sd-svg.sd-panning, .sd-svg.sd-panning * { cursor: grabbing !important; }
+.sd-zoom { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: rgba(11, 10, 13, 0.72); }
+.sd-zoom-btn { min-width: 26px; height: 26px; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: #ffffff; font: inherit; font-size: var(--fs-md); font-weight: 600; line-height: 1; cursor: pointer; }
+.sd-zoom-btn:hover { background: rgba(255, 255, 255, 0.16); }
+.sd-zoom-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sd-zoom-btn:disabled { opacity: 0.4; cursor: default; background: transparent; }
+.sd-zoom-all { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.sd-zoom-btn[hidden] { display: none; }

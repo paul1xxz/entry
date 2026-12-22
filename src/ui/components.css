@@ -10,7 +10,7 @@
 .rank-emblem { display: block; width: 26px; height: 26px; flex: none; }
 .rank-icon.rank-icon-lg, .rank-emblem.rank-icon-lg { width: 56px; height: 56px; }
 .me .rank-emblem, .me .rank-icon { width: 34px; height: 34px; }
-.me .rank { font-size: 14.5px; gap: 8px; }
+.me .rank { font-size: var(--fs-md); gap: 8px; }
 
 /* ---------- top bar ---------- */
 .me-level { font-weight: 600; color: var(--muted); }
@@ -20,55 +20,28 @@
 
 /* ---------- sidebar extras ---------- */
 .side-tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.side-tools .gear-btn { margin-inline-start: auto; }
 .gear-btn { border-color: transparent; background: transparent; }
-.gear-btn:hover { color: var(--accent-strong); border-color: transparent; background: var(--accent-soft); }
+.gear-btn:hover { color: var(--text); border-color: transparent; background: var(--hover-strong); }
 .gear-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.gear-btn .ico { transition: transform 0.4s ease; }
-.gear-btn:hover .ico { transform: rotate(60deg); }
 
 .sample-line { display: flex; align-items: center; gap: 6px; color: var(--muted); min-width: 0; white-space: nowrap; }
 .sample-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dot-off); flex: none; }
 .sample-dot.on { background: var(--accent); }
-.sample-switch { font-size: 12px; font-weight: 600; }
+.sample-switch { font-size: var(--fs-sm); font-weight: 600; }
 
-/* "Night Market" pill at the end of the Store item. The reset timer (.nav-timer,
-   style.css) sits right after the word "Store", the pill stays at the far end. */
-.nav-pill {
-  order: 2;
-  flex: none;
-  margin-inline-start: auto;
-  padding: 1px 8px;
-  border-radius: var(--pill);
-  background: var(--accent-deep);
-  color: var(--accent-ink);
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0;
-  line-height: 1.6;
-  white-space: nowrap;
-}
-.nav-timer { order: 1; }
-/* Both at once do not fit one line of the sidebar, so while the timer shows the
-   pill folds down to a round moon badge (its words stay for screen readers and
-   the tooltip). */
-.nav-item:has(.nav-timer) .nav-pill {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 18px;
-  padding: 0;
-  font-size: 0;
-  line-height: 0;
-}
-.nav-item:has(.nav-timer) .nav-pill::before {
+/* The Night Market is open: a moon beside "Store" (its words are for screen readers and the tooltip). */
+.nav-pill { order: 2; flex: none; width: 14px; height: 14px; margin-inline-start: auto; overflow: hidden; font-size: 0; color: var(--accent-strong); }
+.nav-pill::before {
   content: "";
-  width: 11px;
-  height: 11px;
+  display: block;
+  width: 14px;
+  height: 14px;
   background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+.nav-timer { order: 1; }
+.nav-timer + .nav-pill, .nav-item:has(.nav-timer) .nav-pill { margin-inline-start: 0; }
 
 .team-head .team-hint { margin-inline-start: auto; }
 .pcard-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -107,28 +80,28 @@
   padding: 18px 24px 12px;
   background: var(--surface);
 }
-.sheet-head h2 { font-size: 20px; }
+.sheet-head h2 { font-size: var(--fs-xl); }
 /* settings groups: whitespace between them, a thin rule under each heading */
 .sheet-body { display: flex; flex-direction: column; gap: 26px; padding: 8px 24px 28px; }
-.set-section { display: flex; flex-direction: column; gap: 12px; }
-.set-head { padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.set-desc { font-size: 12.5px; line-height: 1.5; }
+.set-section { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 64px; }
+.set-head { padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: var(--fs-md); font-weight: 700; color: var(--text); }
+.set-desc { font-size: var(--fs-sm); line-height: 1.5; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
 .set-row-off { cursor: default; opacity: 0.55; }
 .set-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.set-text strong { font-size: 13.5px; }
-.set-text .muted { font-size: 12.5px; line-height: 1.45; }
+.set-text strong { font-size: var(--fs-md); }
+.set-text .muted { font-size: var(--fs-sm); line-height: 1.45; }
 .set-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .set-between { justify-content: space-between; flex-wrap: nowrap; }
-.set-between .muted { font-size: 12.5px; line-height: 1.45; }
+.set-between .muted { font-size: var(--fs-sm); line-height: 1.45; }
 .set-between .btn { flex: none; }
 .set-input { flex: 1 1 200px; max-width: none; }
-.set-status { font-size: 12.5px; }
+.set-status { font-size: var(--fs-sm); }
 .set-ok { color: var(--good-ink); }
 .btn.set-danger { color: var(--danger); }
 .btn.set-danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
 .set-legal { gap: 6px; }
-.set-reads { font-size: 13px; font-weight: 600; }
+.set-reads { font-size: var(--fs-sm); font-weight: 600; }
 
 /* on/off switch */
 .switch {
@@ -163,133 +136,40 @@
 @keyframes sheet-fade { from { opacity: 0; } }
 @keyframes sheet-in { from { transform: translateX(24px); opacity: 0; } }
 
-/* ---------- Night Market showcase ---------- */
-.nm {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 24px 24px 20px;
-  border-radius: 20px;
-  color: var(--accent-ink);
-  background:
-    radial-gradient(120% 140% at 100% 0%, var(--accent) 0%, rgba(232, 62, 140, 0) 55%),
-    linear-gradient(135deg, var(--nm-base) 0%, var(--nm-base) 35%, var(--accent-deep) 100%);
-  overflow: hidden;
-}
-.nm::before {
-  /* a few soft "stars" */
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(1.5px 1.5px at 12% 22%, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1px 1px at 28% 68%, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1.5px 1.5px at 46% 14%, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(1px 1px at 64% 40%, rgba(255, 255, 255, 0.4), transparent),
-    radial-gradient(1.5px 1.5px at 84% 76%, rgba(255, 255, 255, 0.5), transparent);
-}
-.nm > * { position: relative; }
-.nm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.nm-titles { display: flex; flex-direction: column; gap: 4px; }
-.nm-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  padding: 2px 10px 2px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.nm-kicker .ico { width: 13px; height: 13px; }
-.nm-title { font-size: 28px; font-weight: 750; letter-spacing: -0.03em; }
-.nm-sub { font-size: 13px; opacity: 0.8; }
-.nm-timer {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  padding: 8px 16px;
-  border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.14);
-}
-.nm-timer-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
-.nm-countdown { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-
-.nm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
-.nm-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border-radius: 14px;
-  background: var(--surface);
-  color: var(--text);
-  overflow: hidden;
-  min-width: 0;
-  transition: transform 0.15s ease;
-}
-.nm-card:hover { transform: translateY(-2px); }
-.nm-best { box-shadow: 0 0 0 3px var(--accent); }
-.nm-ribbon {
-  position: absolute;
-  top: 14px;
-  right: -34px;
-  z-index: 1;
-  width: 130px;
-  padding: 3px 0;
-  transform: rotate(35deg);
-  background: var(--accent-deep);
-  color: var(--accent-ink);
-  text-align: center;
-  font-size: 10.5px;
-  font-weight: 750;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.nm-art {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 7;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--surface-2), var(--accent-soft));
-}
+/* ---------- Night Market ---------- */
+.nm { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+.nm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.nm-titles { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; }
+.nm-kicker { display: none; }
+.nm-title { font-size: var(--fs-xl); font-weight: 700; }
+.nm-sub { color: var(--muted); }
+.nm-timer { display: flex; align-items: baseline; gap: 8px; }
+.nm-timer-label { color: var(--muted); }
+.nm-countdown { font-weight: 600; font-variant-numeric: tabular-nums; }
+.nm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.nm-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nm-ribbon { order: 9; color: var(--accent-strong); font-size: var(--fs-sm); font-weight: 600; }
+.nm-art { display: grid; place-items: center; height: 96px; margin-bottom: 4px; border-radius: var(--radius-sm); background: var(--art-bg); overflow: hidden; }
 .nm-art img { max-width: 88%; max-height: 80%; object-fit: contain; }
-.nm-name { font-size: 13.5px; line-height: 1.3; min-height: 2.6em; user-select: text; }
+.nm-name { font-size: var(--fs-md); font-weight: 600; line-height: 1.3; user-select: text; }
 .nm-price { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.nm-price strong { font-size: 16px; }
-.nm-price s { color: var(--muted); font-size: 12.5px; }
-.nm-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.nm-off { padding: 1px 9px; border-radius: var(--pill); background: var(--accent-deep); color: var(--accent-ink); font-size: 12px; font-weight: 700; }
-.nm-save { color: var(--accent-strong); font-size: 12px; font-weight: 600; }
-.nm-bar { position: relative; height: 4px; border-radius: 999px; background: var(--accent-soft); overflow: hidden; }
-.nm-bar-fill { position: absolute; inset: 0 auto 0 0; width: var(--off); border-radius: 999px; background: linear-gradient(90deg, var(--accent-deep), var(--accent)); }
-
-.nm-foot { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 13px; }
-.nm-foot s { opacity: 0.65; }
-.nm-foot-save { margin-inline-start: auto; padding: 2px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); }
+.nm-price s { color: var(--muted); font-size: var(--fs-sm); }
+.nm-meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); }
+.nm-off { color: var(--good-ink); font-weight: 600; }
+.nm-save { color: var(--muted); }
+.nm-bar { display: none; }
+.nm-foot { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--muted); }
+.nm-foot-save { margin-inline-start: auto; color: var(--good-ink); }
 
 @media (prefers-reduced-motion: reduce) {
   .sheet-backdrop, .sheet { animation: none; }
-  .nm-card, .nm-card:hover { transition: none; transform: none; }
-  .gear-btn .ico, .gear-btn:hover .ico { transition: none; transform: none; }
   .switch, .switch::after { transition: none; }
 }
 
 /* ---------- dark theme touches (tokens do the rest) ---------- */
 /* the switch knob stays white so "off" reads as a knob on a dark track */
-:root[data-theme='dark'] .switch::after { background: #f4f1f7; }
-:root[data-theme='dark'] .switch:disabled::after { background: #8a8392; }
-/* the Night Market keeps its night: a thin edge so it doesn't melt into the page */
-:root[data-theme='dark'] .nm { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
-:root[data-theme='dark'] .nm-card { background: var(--surface-2); }
-:root[data-theme='dark'] .nm-art { background: linear-gradient(135deg, #2e2834, var(--accent-soft)); }
+:root[data-theme='dark'] .switch::after { background: #f2f3f5; }
+:root[data-theme='dark'] .switch:disabled::after { background: #868d98; }
 :root[data-theme='dark'] .sheet { border-left: 1px solid var(--line); }
 
 /* ---------- v4 shell pieces (app.js) ---------- */
@@ -300,32 +180,30 @@
   flex-wrap: wrap;
   gap: 12px;
   padding: 8px 24px;
-  background: var(--accent-tint);
-  border-bottom: 1px solid var(--accent-line);
+  background: var(--surface-2);
   color: var(--text);
-  font-size: 13px;
 }
-.sync-offer .btn { padding: 5px 14px; font-size: 12.5px; }
+.sync-offer .btn { padding: 5px 14px; font-size: var(--fs-sm); }
 /* settings sheet status lines and numbered steps */
 .set-warn { color: var(--warn-ink); }
 .set-bad { color: var(--bad-ink); }
-.set-step strong { color: var(--accent-strong); }
+
 
 /* ---------- v5 settings: Tabs (two columns of small switches), folded fields, segmented choices ---------- */
 .set-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 28px; }
 .set-tab { gap: 10px; }
-.set-tab .set-text strong { font-size: 13px; font-weight: 500; }
+.set-tab .set-text strong { font-size: var(--fs-sm); font-weight: 500; }
 .set-tab-fixed { cursor: default; }
 .set-tab-fixed .set-text strong { color: var(--muted); }
 .set-seg { align-self: flex-start; }
 .set-fold { display: flex; flex-direction: column; gap: 10px; }
-.set-fold > summary { align-self: flex-start; color: var(--accent-strong); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.set-fold > summary { align-self: flex-start; color: var(--accent-strong); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .set-fold > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
 .set-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-sm); }
 .set-fold[open] > summary { margin-bottom: 2px; }
 @media (max-width: 520px) { .set-tabs { grid-template-columns: 1fr; } }
 
 /* one-time "still running in the tray" note */
-.tray-note { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 460px; padding: 10px 12px 10px 16px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); font-size: 13px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
-.tray-note .btn { margin-inline-start: auto; padding: 4px 12px; font-size: 12.5px; }
+.tray-note { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 460px; padding: 10px 12px 10px 16px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); font-size: var(--fs-sm); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
+.tray-note .btn { margin-inline-start: auto; padding: 4px 12px; font-size: var(--fs-sm); }
 

@@ -7,8 +7,11 @@
   // by, newest first, with the date and act each was last seen. The main process asks
   // HenrikDev's public API (stored matches); this page only shows names, dates and acts.
   //   pastNamesStatus()            → { ok, hasKey, canSaveKey, region, regions }
-  //   pastNamesLookup(text, region) → { ok, id: {name, tag}, region, names: [{ name, tag, current, lastSeen, act, matches }], matches }
-  //                                   or { ok: false, code, message, retryIn? }
+  //   pastNamesLookup(text, region) → { ok, id: {name, tag}, region, names: [{ name, tag, current, lastSeen, act, matches, sure }],
+  //                                     matches, partial, stopped, limit, waited } or { ok: false, code, message, retryIn? }
+  //   onPastNamesProgress(cb)       → { stage, checked, total, read, left, complete, secsLeft, waiting, names } while one runs
+  //                                     (complete: every name is there, only exact dates are missing)
+  //   pastNamesStop()               ends it with the names found so far
   //   setHenrikKey(key|'')          → the status (the key itself never comes back)
   //   openHenrikDashboard()
   // Nothing here runs on its own: a lookup happens only when Look up is pressed.
@@ -27,18 +30,32 @@
     keyNote: null,
     copied: null,
     keyDraft: '', // what's typed in the key box
-    progress: null, // { checked, total, waiting, names } while a lookup runs
+    progress: null, // how the lookup is going (see onPastNamesProgress)
+    asked: null, // what is being looked up: 'text|region'
+    seq: 0, // counts lookups, so a replaced one's answer is ignored
   };
 
   if (typeof api.onPastNamesProgress === 'function') {
     api.onPastNamesProgress((p) => {
       if (!S.busy || !p || typeof p !== 'object') return;
-      const names = Array.isArray(p.names) ? p.names : S.progress && S.progress.names ? S.progress.names : [];
-      S.progress = { checked: Number(p.checked) || 0, total: Number.isFinite(p.total) ? p.total : null, waiting: Number(p.waiting) || 0, monthsLeft: Number.isFinite(p.monthsLeft) ? p.monthsLeft : null, refining: p.refining === true, names };
+      const num = (v) => (Number.isFinite(v) ? v : null);
+      const had = S.progress && S.progress.names ? S.progress.names : [];
+      S.progress = { stage: p.stage === 'names' ? 'names' : 'list', total: num(p.total), read: num(p.read) || 0, left: num(p.left), complete: p.complete === true, secsLeft: num(p.secsLeft), waiting: num(p.waiting) || 0, names: Array.isArray(p.names) && p.names.length ? p.names : had };
       if (S.progress.waiting) startCountdown(S.progress.waiting);
       else stopCountdown();
-      paintResult(); // only the results: the form and key box keep what was typed
+      paintSoon();
     });
+  }
+  // answers can come ten times a second: that's too often to redraw a table someone may be clicking in
+  let soon = null;
+  let painted = 0;
+  function paintSoon() {
+    if (soon) return;
+    soon = setTimeout(() => {
+      soon = null;
+      painted = Date.now();
+      paintResult(); // only the results: the form and key box keep what was typed
+    }, Math.max(0, 300 - (Date.now() - painted)));
   }
 
   let tick = null;
@@ -51,8 +68,9 @@
     let left = secs;
     tick = setInterval(() => {
       left -= 1;
-      if (!S.progress || left < 0) return stopCountdown();
+      if (!S.progress || left < 1) return stopCountdown();
       S.progress.waiting = left;
+      if (S.progress.secsLeft) S.progress.secsLeft -= 1;
       paintResult(); // only the results: the form and key box keep what was typed
     }, 1000);
   }
@@ -75,7 +93,9 @@
     if (Number.isFinite(a.season) && Number.isFinite(a.act)) return tr('pn.seasonAct', { s: a.season, a: a.act }, 'Season {s} Act {a}');
     return typeof a.raw === 'string' ? a.raw.toUpperCase() : '';
   }
-  const dateText = (t) => (Number.isFinite(t) ? new Date(t).toLocaleDateString(loc(), { year: 'numeric', month: 'short', day: 'numeric' }) : '');
+  /** sure: the whole date; not yet: the month it was seen in. */
+  const dateText = (t, sure) => (Number.isFinite(t) && t > 0 ? new Date(t).toLocaleDateString(loc(), sure ? { year: 'numeric', month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short' }) : '');
+  const countText = (n) => (n.matches > 0 ? (n.sure === false ? '~' : '') + n.matches.toLocaleString(loc()) : '');
 
   async function copy(text, which) {
     try {
@@ -97,10 +117,6 @@
     const r = await call('pastNamesStatus');
     if (r.ok !== false) {
       S.status = r;
-      if (buildChip && typeof r.build === 'string' && r.build) {
-        buildChip.textContent = r.build;
-        buildChip.hidden = false;
-      }
       if (!S.region) S.region = typeof r.region === 'string' ? r.region : 'na';
     } else {
       S.status = { ok: false, message: r.code === 'MISSING' ? tr('pn.didntLoad', null, 'Past names didn’t load. Restart Entry to try again.') : kn(r.message) || '' };
@@ -110,21 +126,28 @@
 
   async function lookup() {
     const text = S.text.trim();
-    if (!text || S.busy) return;
+    const asked = `${text.toLowerCase()}|${S.region || 'na'}`;
+    if (!text || (S.busy && S.asked === asked)) return; // already on it
     if (!/.#./.test(text)) {
       S.result = { ok: false, code: 'BAD_ID', message: tr('pn.typeRiotId', null, 'Type a Riot ID like name#tag.') };
       paint();
       return;
     }
+    // a lookup that is still running makes way for the new one
+    const seq = ++S.seq;
     S.busy = true;
+    S.asked = asked;
     S.result = null;
     S.progress = null;
+    going = null;
+    stopCountdown();
     paint();
     const r = await call('pastNamesLookup', text, S.region || 'na');
+    if (seq !== S.seq) return;
     S.busy = false;
     S.progress = null;
     stopCountdown();
-    S.result = r;
+    S.result = r.code === 'STOPPED' ? null : r;
     if (r.ok === false && (r.code === 'NEEDS_KEY' || r.code === 'BAD_KEY')) S.keyOpen = true;
     paint();
   }
@@ -143,7 +166,7 @@
     paint();
   }
 
-  function namesTable(names, copyable) {
+  function namesTable(names) {
     const { h } = UI();
     return h(
       'table',
@@ -152,15 +175,15 @@
       h(
         'tbody',
         null,
-        names.map((n, i) =>
+        names.map((n) =>
           h(
             'tr',
             null,
             h('td', { class: 'pn-name' }, riotId(n), n.current ? h('span', { class: 'chip chip-pink', text: tr('pn.current', null, 'current') }) : null),
-            h('td', { class: 'pn-num', text: dateText(n.lastSeen) }),
+            h('td', { class: 'pn-num', text: dateText(n.lastSeen, n.sure !== false) }),
             h('td', { class: 'pn-act', text: actText(n.act) }),
-            h('td', { class: 'pn-num', text: String(n.matches || '') }),
-            h('td', null, copyable ? h('button', { class: 'btn btn-quiet pn-copy-one', type: 'button', 'aria-label': tr('pn.copyName', { id: riotId(n) }, 'Copy {id}'), text: S.copied === 'n' + i ? tr('pn.copied', null, 'Copied') : tr('pn.copy', null, 'Copy'), onclick: () => copy(riotId(n), 'n' + i) }) : null)
+            h('td', { class: 'pn-num', text: countText(n) }),
+            h('td', null, h('button', { class: 'btn btn-quiet pn-copy-one', type: 'button', 'data-fk': 'copy' + riotId(n), 'aria-label': tr('pn.copyName', { id: riotId(n) }, 'Copy {id}'), text: S.copied === riotId(n) ? tr('pn.copied', null, 'Copied') : tr('pn.copy', null, 'Copy'), onclick: () => copy(riotId(n), riotId(n)) }))
           )
         )
       )
@@ -202,28 +225,56 @@
       { class: 'pn-form' },
       input,
       sel,
-      h('button', { class: 'btn', type: 'button', 'data-fk': 'go', disabled: S.busy, text: S.busy ? tr('pn.lookingUp', null, 'Looking up…') : tr('pn.lookUp', null, 'Look up'), onclick: lookup })
+      h('button', { class: 'btn', type: 'button', 'data-fk': 'go', text: tr('pn.lookUp', null, 'Look up'), onclick: lookup })
     );
+  }
+
+  // While a lookup runs: one row that stays put (so Stop can always be clicked) and changes its
+  // words and bar, and the names under it, drawn again only when they changed.
+  let going = null; // { root, text, fill, note, names, key }
+  function goingBlock() {
+    const { h } = UI();
+    if (!going) {
+      const text = h('span', { class: 'pn-num', role: 'status' });
+      const fill = h('span', { class: 'pn-fill' });
+      const note = h('p', { class: 'note', hidden: true, text: tr('pn.usable', null, 'You can use these already. Entry is still checking exact dates and names that were only used briefly.') });
+      const names = h('div');
+      const root = h(
+        'div',
+        { class: 'pn-result' },
+        h('div', { class: 'pn-going' }, h('div', { class: 'pn-state' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), text, h('button', { class: 'btn btn-quiet', type: 'button', text: tr('pn.stop', null, 'Stop'), onclick: () => call('pastNamesStop') })), h('span', { class: 'pn-bar', 'aria-hidden': 'true' }, fill)),
+        note,
+        names
+      );
+      going = { root, text, fill, note, names, key: '' };
+    }
+    const p = S.progress;
+    const found = cleanNames(p && p.names);
+    const reading = !!p && p.stage === 'names' && p.left !== null && p.read + p.left > 0;
+    let text = p ? tr('pn.getList', null, 'Getting the match list…') : tr('pn.lookingUp', null, 'Looking up…');
+    if (reading) text = tr('pn.reading', { d: p.read, t: p.read + p.left }, 'Reading names: {d} of about {t} games');
+    if (p && p.complete && p.left > 0) {
+      text = tr('pn.allFound', null, 'All names found, getting exact dates');
+      if (p.secsLeft > 75) text += ', ' + tr('pn.leftMin', { m: Math.round(p.secsLeft / 60) }, 'about {m} min left');
+    } else if (p && p.waiting > 0) {
+      text = tr('pn.goesOn', { s: p.waiting }, 'HenrikDev’s limit reached, goes on in {s}s');
+      if (p.secsLeft > 75) text += ', ' + tr('pn.leftMin', { m: Math.round(p.secsLeft / 60) }, 'about {m} min left');
+    }
+    if (going.text.textContent !== text) going.text.textContent = text;
+    going.fill.style.setProperty('--fill', reading ? `${Math.round((100 * p.read) / (p.read + p.left))}%` : '0%');
+    // from the first wait until every name is in
+    if (p && p.waiting > 0 && found.length) going.note.hidden = false;
+    if (p && p.complete) going.note.hidden = true;
+    const key = JSON.stringify([found, S.copied]);
+    if (key !== going.key) {
+      going.key = key;
+      redraw(going.names, () => (found.length ? namesTable(found) : null));
+    }
+    return going.root;
   }
 
   function resultBlock() {
     const { h } = UI();
-    if (S.busy) {
-      const p = S.progress;
-      let text = tr('pn.searching', null, 'Going through stored matches… this can take a few seconds.');
-      if (p && p.checked) text = p.total ? tr('pn.checkedOf', { c: p.checked.toLocaleString(loc()), t: p.total.toLocaleString(loc()) }, 'Checked {c} of {t} stored matches') : tr('pn.checked', { c: p.checked.toLocaleString(loc()) }, 'Checked {c} stored matches');
-      if (p && Number.isFinite(p.monthsLeft)) text = p.monthsLeft > 0 ? tr('pn.monthsLeft', { n: p.monthsLeft }, 'Reading names month by month · {n} months left to check') : tr('pn.finishing', null, 'Finishing up…');
-      if (p && p.refining) text = tr('pn.refining', null, 'Finding exactly when each name changed…');
-      if (p && p.waiting > 0) text += ' · ' + tr('pn.waiting', { s: p.waiting }, 'waiting {s}s for HenrikDev');
-      const found = cleanNames(p && p.names);
-      return h(
-        'div',
-        { class: 'pn-result' },
-        h('div', { class: 'pn-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text })),
-        found.length ? h('p', { class: 'pn-summary', text: tr('pn.foundSoFar', { n: found.length }, 'Names found so far: {n}. Older names show up as the search goes back.') }) : null,
-        found.length ? namesTable(found, false) : null
-      );
-    }
     const r = S.result;
     if (!r) return null;
     if (r.ok === false) {
@@ -256,15 +307,16 @@
     return h(
       'div',
       { class: 'pn-result' },
-      h('p', { class: 'pn-summary', text: tr('pn.summary', { n: names.length, m: r.matches || 0, r: REGION_NAMES[r.region] || String(r.region || '').toUpperCase() }, 'Names: {n} · Stored matches: {m} · {r}') }),
-      r.partial ? h('p', { class: 'note', text: tr('pn.partial', null, 'HenrikDev kept Entry waiting too long, so these are the names found so far. Look up again in a few minutes to find older ones.') }) : null,
+      h('p', { class: 'pn-summary', text: tr('pn.summary', { n: names.length, m: r.matches || 0, r: REGION_NAMES[r.region] || String(r.region || '').toUpperCase() }, 'Names: {n}, Stored matches: {m}, {r}') }),
+      r.stopped ? h('p', { class: 'note', text: tr('pn.stoppedNote', null, 'You stopped this early. Counts with ~ and dates without a day can still be off, and a name that was only used briefly could be missing.') }) : r.partial ? h('p', { class: 'note', text: tr('pn.partial', null, 'HenrikDev stopped answering, so these are the names found so far. Look up again in a few minutes to check the rest.') }) : null,
       h(
         'div',
         { class: 'pn-head' },
         h('h3', { class: 'pn-name', text: cur ? riotId(cur) : '' }),
         h('button', { class: 'btn btn-quiet', type: 'button', 'data-fk': 'copyall', text: S.copied === 'all' ? tr('pn.copied', null, 'Copied') : tr('pn.copyAll', null, 'Copy all'), onclick: () => copy(all, 'all') })
       ),
-      namesTable(names, true)
+      namesTable(names),
+      r.waited > 0 && r.limit > 0 && r.limit < 90 && S.status && S.status.hasKey ? h('p', { class: 'note', text: tr('pn.slowKey', { n: r.limit }, 'This one waited for HenrikDev: your key allows {n} requests a minute. An Advanced key allows 90, and you can ask HenrikDev for one.') }) : null
     );
   }
 
@@ -310,7 +362,6 @@
 
   let root = null;
   let body = null;
-  let buildChip = null; // test builds: which version this is
 
   function build() {
     const { h } = UI();
@@ -321,7 +372,7 @@
     root = h(
       'div',
       { class: 'pn-page' },
-      h('div', { class: 'section-head' }, h('h2', { text: tr('nav.pastnames', null, 'Past names') }), (buildChip = h('span', { class: 'chip chip-pink pn-build', hidden: true }))),
+      h('div', { class: 'section-head' }, h('h2', { text: tr('nav.pastnames', null, 'Past names') })),
       h('p', { class: 'note pn-intro', text: tr('pn.intro', null, 'Every Riot ID an account has gone by, from its stored matches. Type a name#tag you know.') }),
       body
     );
@@ -360,6 +411,12 @@
   }
 
   function paintResult() {
+    if (S.busy && !failed()) {
+      const el = goingBlock();
+      if (resultBox && el.parentNode !== resultBox) resultBox.replaceChildren(el);
+      return;
+    }
+    going = null;
     redraw(resultBox, () => (failed() ? null : resultBlock()));
   }
 
@@ -387,6 +444,7 @@
 
   window.addEventListener('scout:lang', () => {
     root = null;
+    going = null;
   });
   window.ScoutPastNames = { view };
 })();

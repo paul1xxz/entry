@@ -102,6 +102,8 @@ function rng(seed) {
 }
 
 const dist = (a, b) => Math.hypot(a.u - b.u, a.v - b.v);
+const PISTOLS = ['29a0cfab-485b-f5d5-779a-b59f85e204a8', '1baa85b4-4c70-1284-64bb-6481dfc3bb4e', 'e336c6b8-418d-9340-d77f-7a9e4cfe0702'];
+const RIFLES = ['9c82e19d-4575-0200-1a81-3eacf00cf872', 'ee8e8d15-496b-07ac-e5f6-8fae5d4c7b1a', 'a03b24d3-4319-996d-0f8c-94bbfba1dfc7', '9c82e19d-4575-0200-1a81-3eacf00cf872', '462080d1-4035-2937-7c09-27aa2a5c27a7'];
 const SPEED = 0.024; // minimap units per second, about walking speed
 
 /** Keyframes { t (ms), u, v } along waypoints, starting at t0, waiting at the last point. */
@@ -314,7 +316,7 @@ function simRound(n, [winner, how, site], r) {
     playerEconomies: atk.concat(def).map((id, i) => {
       const pistol = n === 0 || n === 12;
       const value = pistol ? 800 : 2900 + Math.round(r() * 1500);
-      return { subject: id, loadoutValue: value, weapon: '', armor: '', remaining: pistol ? 0 : 400 + i * 120, spent: value - (pistol ? 0 : 900) };
+      return { subject: id, loadoutValue: value, weapon: pistol ? PISTOLS[i % 3] : RIFLES[(i + n) % 5], armor: '', remaining: pistol ? 0 : 400 + i * 120, spent: value - (pistol ? 0 : 900) };
     }),
   };
   if (planted) {

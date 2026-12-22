@@ -1,80 +1,56 @@
-/* ==========================================================================
-   Dodge log page (dodgelog.js). Design tokens from style.css only, so the dark
-   theme follows by itself. Flat: hairline rows, no framed cards.
-   ========================================================================== */
+/* Dodge log */
+.dl-acct { font-size: var(--fs-md); }
+.dl-acct strong { font-weight: 600; }
+.dl-body { display: flex; flex-direction: column; gap: 16px; }
+.dl-state { display: flex; align-items: center; gap: 10px; padding: 32px 0; color: var(--muted); }
+.dl-state-error { flex-direction: column; align-items: flex-start; color: var(--text); }
+.dl-state-error p { margin: 0; color: var(--muted); }
 
-.dl-root { display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
-.dl-body { display: flex; flex-direction: column; gap: 18px; }
+.dl-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; }
+.dl-card { padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+.dl-status { display: flex; align-items: center; gap: 9px; font-size: var(--fs-lg); }
+.dl-status strong { font-weight: 700; }
+.dl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; }
+.dl-card-free .dl-dot { background: var(--good); }
+.dl-card-locked .dl-dot { background: var(--bad); }
+.dl-left { margin-inline-start: auto; font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--bad-ink); }
+.dl-card h3 { margin: 14px 0 2px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+.dl-cost { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0; }
+.dl-cost b { font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dl-cost span, .dl-rule { font-size: var(--fs-sm); }
+.dl-rule { margin: 8px 0 0; line-height: 1.45; }
 
-/* queue restrictions: one line for any queue, one for Competitive */
-.dl-pen { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-radius: var(--radius); font-size: 14px; }
-.dl-pen-none { background: var(--good-soft); color: var(--good-ink); }
-.dl-pen-on { background: var(--bad-soft); color: var(--bad-ink); }
-.dl-pen strong { font-weight: 650; }
-.dl-pen-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
-.dl-pen-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
-.dl-pen-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.dl-q { display: grid; grid-template-columns: 9px minmax(110px, auto) 1fr; align-items: center; gap: 0 10px; }
-.dl-q-name { font-weight: 600; color: var(--text); }
-.dl-q-off .dl-q-state { color: var(--good-ink); }
-.dl-q-off .dl-pen-dot { background: var(--good-ink); }
-.dl-q-on .dl-q-state { color: var(--bad-ink); font-weight: 600; }
-.dl-q-on .dl-pen-dot { background: var(--bad-ink); }
-.dl-pen .countdown { font-weight: 700; font-variant-numeric: tabular-nums; }
-.dl-pen-note { font-size: 12px; }
-.dl-checked { margin-inline-start: auto; font-size: 12px; font-weight: 400; }
+.dl-totals table { width: 100%; height: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.dl-totals th, .dl-totals td { padding: 8px 6px; text-align: end; font-size: var(--fs-lg); font-weight: 600; }
+.dl-totals thead th { padding-top: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); vertical-align: bottom; }
+.dl-totals tbody th { text-align: start; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
+.dl-totals tbody tr { border-top: 1px solid var(--line-soft); }
+.dl-totals .dl-t-you { color: var(--bad-ink); }
+.dl-totals td.muted { font-weight: 500; }
 
-.dl-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.dl-stats .stat:first-child { padding-left: 4px; }
+.dl-clear { margin-inline-start: auto; }
+.dl-armed { background: var(--bad-soft); color: var(--bad-ink); }
 
-.dl-sub { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.dl-sub .dl-clear { margin-inline-start: auto; padding: 5px 12px; font-size: 12.5px; }
-.dl-clear:hover:not(:disabled) { background: var(--bad-soft); color: var(--bad-ink); }
-.dl-clear.dl-armed, .dl-clear.dl-armed:hover { background: var(--danger); border-color: var(--danger); color: var(--accent-ink); font-weight: 600; }
+.dl-list { list-style: none; margin: 0; padding: 0; }
+.dl-item { display: grid; grid-template-columns: 60px minmax(0, 1fr) 204px 150px; align-items: center; gap: 14px; padding: 10px; border-top: 1px solid var(--line-soft); }
+.dl-item:first-child { border-top: 0; }
+.dl-item .map-thumb { width: 60px; height: 38px; }
+.dl-main, .dl-out { display: flex; flex-direction: column; min-width: 0; line-height: 1.4; }
+.dl-main strong { font-size: var(--fs-md); font-weight: 700; }
+.dl-main .muted, .dl-out .muted { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-out { text-align: end; }
+.dl-out b { font-size: var(--fs-md); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dl-minus { color: var(--bad-ink); }
 
-.dl-notice { font-size: 12.5px; font-weight: 500; }
+/* the lineup: agents with a small rank; yours has the pink ring, not locked in is faded */
+.dl-team { display: flex; gap: 8px; direction: ltr; }
+.dl-mate { position: relative; }
+.dl-mate .agent { width: 32px; height: 32px; }
+.dl-mate-you .agent { box-shadow: 0 0 0 2px var(--accent); }
+.dl-mate-open .agent { opacity: 0.5; }
+.dl-mate-rank { position: absolute; right: -6px; bottom: -5px; width: 17px; height: 17px; object-fit: contain; }
+
+.dl-notice { margin: 0; font-size: var(--fs-sm); }
 .dl-notice-ok { color: var(--good-ink); }
-.dl-notice-bad { color: var(--bad-ink); user-select: text; }
-.dl-empty { padding: 4px; font-size: 13px; max-width: 64ch; }
-
-/* the list */
-.dl-table { display: flex; flex-direction: column; margin-top: -10px; }
-.dl-row {
-  display: grid;
-  grid-template-columns: minmax(150px, 1.2fr) minmax(130px, 1fr) minmax(130px, 1fr) 70px minmax(110px, 0.8fr);
-  align-items: center;
-  gap: 12px;
-  padding: 10px 10px;
-  border-radius: var(--radius-sm);
-}
-.dl-row + .dl-row { background: var(--hair); }
-.dl-row:not(.dl-head):hover { background: var(--hover); }
-.dl-row:not(.dl-head):hover + .dl-row { background-image: none; }
-.dl-head { padding-top: 4px; padding-bottom: 6px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
-.dl-cell { min-width: 0; overflow-wrap: anywhere; }
-.dl-num { text-align: right; }
-.dl-time { white-space: nowrap; }
-.dl-map { font-weight: 600; }
-.dl-mode { margin-inline-start: 8px; font-size: 12.5px; }
-.delta.dl-flat { background: var(--surface-2); color: var(--muted); }
-.dl-who { font-size: 12.5px; font-weight: 500; }
-.dl-who-you { color: var(--accent-strong); }
-.dl-who-other { color: var(--muted); }
-.dl-who-unsure { color: var(--muted); font-style: italic; }
-
-.dl-state { display: flex; align-items: center; gap: 10px; padding: 20px 4px; color: var(--muted); }
-.dl-state-error { flex-direction: column; align-items: flex-start; gap: 6px; color: var(--text); }
-.dl-state-error p { color: var(--muted); }
-.dl-pen-unknown { background: var(--surface-2); color: var(--muted); }
-.dl-pen-unknown strong { color: var(--text); }
-
-/* remakes and the projected next penalty */
-.dl-remake { background: var(--surface-2); color: var(--muted); }
-.dl-proj { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--text); font-size: 13px; }
-.dl-proj-label { font-size: 11.5px; font-weight: 600; color: var(--muted); }
-.dl-proj-text { font-weight: 600; }
-.dl-proj-note { font-size: 12px; }
-
-/* 0.7.0: last-10 counts turn yellow at 2 and red at 3 */
-.stat-value.dl-count-warn { color: var(--warn-ink); }
-.stat-value.dl-count-bad { color: var(--bad-ink); }
+.dl-notice-bad { color: var(--bad-ink); }
+.dl-empty { padding: 20px 0; margin: 0; }

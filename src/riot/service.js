@@ -17,6 +17,8 @@ const PARTY_REFRESH_MS = 30 * 1000; // how often "who queued together" is re-rea
 // Agent select ended without a match: wait this long for the match to show up
 // before calling it a dodge (the game can take a few seconds to load a match).
 const END_CONFIRM_MS = 12 * 1000;
+const LOST_CONFIRM_MS = 30 * 1000; // agent select, then nothing to read for this long: the game was closed
+const AREA_RETRY_MS = 15 * 1000; // a page that failed is tried again after this, then twice as long each time
 const PENALTY_CACHE_MS = 60 * 1000;
 const QUEUE_DELAY_CACHE_MS = 15 * 1000;
 const MAX_QUEUE_DELAY_MS = 24 * 60 * 60 * 1000;
@@ -35,6 +37,8 @@ const DELAYS = {
   pregameLoaded: 5 * 1000, // agent select with everything loaded (picks still change)
   match: 5 * 1000, // in a match, ranks and stats still loading
   matchLoaded: 10 * 1000, // in a match, every player's rank and stats are in
+  watch: 1500, // your own presence, read from the Riot Client on this PC (no request to Riot)
+  watchMatch: 4 * 1000, // … while you play
 };
 
 const QUEUES = {
@@ -49,9 +53,15 @@ const QUEUES = {
   premier: 'Premier',
   newmap: 'New Map',
   snowball: 'Snowball Fight',
+  skirmish2v2: 'Skirmish 2v2',
+  abilitydraftarena: 'Ability Draft Arena',
 };
 
-const LOBBY_MS = 10 * 1000; // the lobby's party read, at most this often
+const LOBBY_MS = 5 * 1000; // the lobby's party read, at most this often
+const LOBBY_QUIET_MS = 30 * 1000; // … while your own presence says the party hasn't changed
+const RIOT_CHECK_MS = 30 * 1000; // ask Riot for the match at least this often, whatever the presence says
+const PRESENCE_LAG_MS = 15 * 1000; // a presence that stays wrong this long isn't used any more
+const LOOPS = { MENUS: 'menus', PREGAME: 'pregame', INGAME: 'ingame' };
 
 /** A queue id from a party (MatchmakingData.QueueID) as the game names it. */
 function queueName(queueId) {
@@ -64,6 +74,19 @@ function queueName(queueId) {
  * The lobby from a party read: { queue, queueing, members: [{ name, tag, level, rank, isSelf, owner }] }.
  * namesFor(ids) resolves to a Map id → { name, tag }. Pure apart from that call.
  */
+// A player card's small picture (shown beside names in the lobby).
+const CARD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function cardUrl(id) {
+  return typeof id === 'string' && CARD_ID.test(id) ? `https://media.valorant-api.com/playercards/${id.toLowerCase()}/smallart.png` : null;
+}
+// What the queue looks like: since when, and the servers it searches (names, not pod IDs).
+function queueInfo(party) {
+  const mm = (party && party.MatchmakingData) || {};
+  const pods = Array.isArray(mm.PreferredGamePods) ? mm.PreferredGamePods : [];
+  const servers = [...new Set(pods.map((p) => serverName(p)).filter(Boolean))].slice(0, 6);
+  return { queueSince: party && party.State === 'MATCHMAKING' ? friendsLib.parseQueueEntryTime(party.QueueEntryTime) : null, servers };
+}
+
 async function describeLobby(party, selfId, namesFor) {
   const members = party && Array.isArray(party.Members) ? party.Members.filter((m) => m && typeof m.Subject === 'string').slice(0, 5) : [];
   const mm = party && party.MatchmakingData;
@@ -73,6 +96,7 @@ async function describeLobby(party, selfId, namesFor) {
     queueing: !!party && party.State === 'MATCHMAKING',
     members: [],
   };
+  Object.assign(out, queueInfo(party));
   if (!members.length) return out;
   let names = new Map();
   try {
@@ -92,10 +116,41 @@ async function describeLobby(party, selfId, namesFor) {
       rank: Number.isInteger(tier) && tier >= 3 ? { tier } : null,
       isSelf,
       owner: m.IsOwner === true,
+      card: cardUrl(ident.PlayerCardID),
+      ready: m.IsReady === true,
     });
   }
   out.members.sort((a, b) => (b.isSelf ? 1 : 0) - (a.isSelf ? 1 : 0));
   return out;
+}
+
+/** Riot's rating updates → the last ranked games, oldest first: [{ id, at, rr }]. Rows without a map aren't games. */
+function formGames(r) {
+  return ((r && r.Matches) || [])
+    .filter((m) => m && m.MapID !== '')
+    .map((m, i) => ({ id: m.MatchID || null, at: Number(m.MatchStartTime) || 0, rr: Number(m.RankedRatingEarned) || 0, i }))
+    .sort((a, b) => a.at - b.at || b.i - a.i)
+    .slice(-FORM_GAMES)
+    .map(({ id, at, rr }) => ({ id, at, rr }));
+}
+
+/**
+ * What Last 10 shows, oldest first: { form: RR per game, formRes: 'w' | 'l' | 'd' per game }.
+ * The result comes from the match itself once it's loaded (`played`, StatsLoader.matchesFor),
+ * otherwise from the sign of the RR. A finished game Riot has no RR for yet is added with 0 RR.
+ */
+function formOf(games, played, notGames) {
+  const list = (games || []).filter((g) => !(notGames && notGames.has(g.id))).map((g) => Object.assign({}, g));
+  const known = new Map(list.map((g) => [g.id, g]));
+  const newest = list.length ? list[list.length - 1].at : 0;
+  for (const m of played || []) {
+    const res = m.won ? 'w' : m.draw ? 'd' : 'l';
+    if (known.has(m.id)) known.get(m.id).res = res;
+    else if (newest && m.at > newest) list.push({ id: m.id, at: m.at, rr: 0, res });
+  }
+  list.sort((a, b) => a.at - b.at); // a stable sort: games without a time keep their order
+  const last = list.slice(-FORM_GAMES);
+  return { form: last.map((g) => g.rr), formRes: last.map((g) => g.res || (g.rr > 0 ? 'w' : g.rr < 0 ? 'l' : 'd')) };
 }
 
 /**
@@ -248,21 +303,20 @@ function parsePenalties(raw, now = Date.now()) {
 }
 
 /**
- * The short matchmaking waits you see on the queue button, from the two places
- * Riot reports them: your party's RestrictedSeconds (GET parties/v1/parties/{id})
- * and timed queue effects in restrictions/v3/penalties. Returns
+ * Your own short matchmaking waits: the timed queue effects in
+ * restrictions/v3/penalties, which carry a real end time. The party's
+ * RestrictedSeconds isn't used: it's a fixed number that doesn't count down and
+ * is there when you have no penalty at all. Returns
  * [{ queue: 'all'|'competitive', endsAt, text }], one row per queue at most,
  * only waits still running and no longer than a day (longer ones are bans, not
  * queue delays). Pure.
  */
-function parseQueueDelays(party, penalties, now = Date.now()) {
+function parseQueueDelays(penalties, now = Date.now()) {
   const best = new Map();
   const add = (queue, endsAt) => {
     if (!Number.isFinite(endsAt) || endsAt <= now || endsAt - now > MAX_QUEUE_DELAY_MS) return;
     if (!best.has(queue) || best.get(queue) < endsAt) best.set(queue, endsAt);
   };
-  const secs = party && typeof party === 'object' ? Number(party.RestrictedSeconds) : NaN;
-  if (Number.isFinite(secs) && secs > 0) add('all', now + Math.round(secs) * 1000);
   const rows = penalties && typeof penalties === 'object' && Array.isArray(penalties.Penalties) ? penalties.Penalties : [];
   for (const p of rows) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
@@ -329,6 +383,7 @@ class Service extends EventEmitter {
     this.friendInfo = new Map(); // account ID -> { at, rank, form }
     this.endConfirmMs = endConfirmMs;
     this.stats = new StatsLoader({ client, assets, delayMs: statsDelayMs, onChange: () => this.soon() });
+    if (matchBrowser && matchBrowser.rawCache) this.stats.known = (id) => matchBrowser.rawCache.get(id) || null;
     this.client = client;
     this.assets = assets;
     this.delays = Object.assign({}, DELAYS, delays || {});
@@ -343,6 +398,7 @@ class Service extends EventEmitter {
   clearAll() {
     if (this.stats) this.stats.reset();
     this.errors = {};
+    this.retry = {}; // per read: { n, at } after a failure
     this.hiddenIds = new Set();
     this.selfId = null;
     this.seasonId = null;
@@ -363,7 +419,52 @@ class Service extends EventEmitter {
     this.penaltyCache = null;
     this.queueDelayCache = null;
     this.friendInfo = new Map();
+    this.presence = null; // what your own presence last said: { loop, sig, at }
+    this.presenceOff = false; // it turned out wrong: ask Riot every time instead
+    this.presenceLagAt = 0;
+    this.riotAt = 0; // when Riot was last asked which match you are in
+    this.lastLive = null;
+    this.behindAt = 0; // since when the presence and Riot disagree
     this.clearMatch();
+  }
+
+  /**
+   * Your own VALORANT presence, from the Riot Client on this PC: { loop: 'menus'|'pregame'|'ingame',
+   * sig } (sig changes whenever your party does), or null when it can't be read. Asks Riot nothing.
+   */
+  async readPresence() {
+    if (!this.selfId) return null;
+    let list;
+    try {
+      const r = await this.client.local('/chat/v4/presences');
+      list = (r && r.presences) || [];
+    } catch {
+      return null;
+    }
+    this.presenceList = { at: Date.now(), list: Array.isArray(list) ? list : [] }; // loadParties uses the same read
+    const mine = Array.isArray(list) ? list.find((x) => x && x.puuid === this.selfId && x.product === 'valorant' && x.private) : null;
+    const d = mine ? friendsLib.decodePrivate(mine.private) : null;
+    if (!d || d.isValid === false) return null;
+    const f = friendsLib.fieldReader(d);
+    const loop = LOOPS[String(f('sessionLoopState') || '').toUpperCase()];
+    if (!loop) return null;
+    const sig = ['partyId', 'partyVersion', 'partyState', 'partySize', 'queueId'].map((k) => String(f(k) == null ? '' : f(k))).join('|');
+    return { loop, sig, at: Date.now() };
+  }
+
+  /**
+   * Between passes: a change in your presence starts a pass at once, so a match shows up right
+   * away. Runs only while the game is open, and reads nothing but this PC.
+   */
+  async watchPresence() {
+    const s = this.snapshot;
+    if (this.busy || this.presenceOff || s.status !== 'connected' || s.clientOnly) return false;
+    const seen = this.presence;
+    const now = await this.readPresence();
+    if (!now || this.busy || !seen || (now.loop === seen.loop && now.sig === seen.sig)) return false;
+    if (now.sig !== seen.sig) this.lobbyCache = null; // the party changed: read it again
+    await this.tick();
+    return true;
   }
 
   /** Emit without letting a listener's mistake stop the polling. */
@@ -383,7 +484,21 @@ class Service extends EventEmitter {
   /** Tell listeners agent select ended without a match. Never includes IDs. */
   agentSelectEnded(info, at, extra) {
     const payload = Object.assign(
-      { at, map: info.map, mode: info.mode, queue: info.queue, rrBefore: info.rrBefore, tierBefore: info.tierBefore },
+      {
+        at,
+        map: info.map,
+        mode: info.mode,
+        queue: info.queue,
+        rrBefore: info.rrBefore,
+        tierBefore: info.tierBefore,
+        team: info.team || [],
+        side: info.side || null,
+        left: info.lockEndsAt ? Math.max(0, Math.round((info.lockEndsAt - at) / 1000)) : null,
+        requeued: typeof info.requeued === 'boolean' ? info.requeued : null,
+        partySize: info.partySize || null,
+        closed: info.closed === true,
+        fp: info.fp || this.accountFp(), // whose agent select it was: a one-way hash, never the ID
+      },
       extra || {}
     );
     this.refreshAfter = Date.now() + 20 * 1000; // read your rating again once any RR penalty has landed
@@ -395,8 +510,15 @@ class Service extends EventEmitter {
    * menus is a dodge (yours or someone else's) once no match has shown up for
    * endConfirmMs, or straight away if the game closed.
    */
-  watchAgentSelect(phase, gameClosed) {
+  watchAgentSelect(phase, gameClosed, lobby = null) {
     const now = Date.now();
+    const back = (q) => {
+      // When someone else dodges, Riot puts you straight back in the queue; when you or
+      // someone in your party did, it doesn't.
+      if (q && lobby && q.info.requeued !== true) q.info.requeued = lobby.queueing === true;
+      if (q && lobby && Array.isArray(lobby.members) && lobby.members.length) q.info.partySize = lobby.members.length;
+      if (q && gameClosed) q.info.closed = true;
+    };
     const p = this.endPending;
     if (phase === 'pregame' || phase === 'ingame') {
       // The same match carrying on means agent select did not end after all.
@@ -410,19 +532,47 @@ class Service extends EventEmitter {
     }
     this.pregameInfo = null;
     const q = this.endPending;
+    back(q);
     if (q && (gameClosed || now - q.at >= this.endConfirmMs)) {
       this.endPending = null;
       this.agentSelectEnded(q.info, q.at);
     }
   }
 
-  /** The game or the Riot Client went away: an agent select in progress ended. */
+  /**
+   * The game or the Riot Client can't be read any more. During agent select that is either the
+   * game closing (a dodge) or one failed read, so it only counts once it stays gone for
+   * LOST_CONFIRM_MS, or the game comes back somewhere else (see settleLost).
+   */
   lostGame() {
     const info = (this.endPending && this.endPending.info) || (this.lastPhase === 'pregame' ? this.pregameInfo : null);
-    const at = this.endPending ? this.endPending.at : Date.now();
+    if (info) this.lostSelect = { info, at: this.endPending ? this.endPending.at : Date.now(), self: this.selfId, backAt: 0 };
     this.endPending = null;
     this.pregameInfo = null;
-    if (info) this.agentSelectEnded(info, at);
+    const l = this.lostSelect;
+    if (l && Date.now() - l.at >= LOST_CONFIRM_MS) {
+      this.lostSelect = null;
+      l.info.closed = true;
+      this.agentSelectEnded(l.info, l.at);
+    }
+  }
+
+  /** The game can be read again after lostGame(): the same match carrying on was never a dodge. */
+  settleLost(phase, gameClosed) {
+    const l = this.lostSelect;
+    if (!l) return;
+    const now = Date.now();
+    if (phase === 'pregame' || phase === 'ingame') {
+      this.lostSelect = null;
+      if (l.self !== this.selfId || l.info.matchId !== this.matchId) this.agentSelectEnded(l.info, l.at);
+      return;
+    }
+    if (!l.backAt) l.backAt = now;
+    if (gameClosed || now - l.backAt >= this.endConfirmMs) {
+      this.lostSelect = null;
+      l.info.closed = true;
+      this.agentSelectEnded(l.info, l.at);
+    }
   }
 
   clearMatch() {
@@ -431,6 +581,8 @@ class Service extends EventEmitter {
     this.names = new Map(); // puuid -> { name, tag }
     this.ranks = new Map(); // puuid -> rank
     this.forms = new Map(); // puuid -> rating change of recent ranked games, oldest first
+    this.formsEarly = new Set(); // whose form was read in agent select
+    this.formsOld = new Map(); // … and what it was, in case the second read fails
     this.rankTries = new Map();
     this.partyOf = new Map(); // puuid -> party id, for players in this match
     this.matchQueue = null; // queue of the current match, once known
@@ -443,6 +595,7 @@ class Service extends EventEmitter {
 
   /** Redraw shortly after background stats arrive, without waiting for the next poll. */
   soon() {
+    this.lastLive = null; // the next pass builds the players again
     if (!this.running || this.soonTimer) return;
     this.soonTimer = setTimeout(() => {
       this.soonTimer = null;
@@ -457,7 +610,8 @@ class Service extends EventEmitter {
     const rl = typeof this.client.rateLimit === 'function' ? this.client.rateLimit() : null;
     if (rl) return Math.min(Math.max(base, rl.until - Date.now() + 500), 10 * MIN);
     // Something keeps failing: no faster than the "nothing to read" pace.
-    if (this.errors && Object.keys(this.errors).length) return Math.max(base, this.delays.noClient);
+    // (Career and Store have their own retry times, so they never slow Live match down.)
+    if (this.errors && this.errors.live) return Math.max(base, this.delays.noClient);
     return base;
   }
 
@@ -466,6 +620,8 @@ class Service extends EventEmitter {
     const d = this.delays;
     if (s.status !== 'connected') return d.noClient;
     if (s.clientOnly) return d.clientOnly;
+    // your presence is ahead of Riot's answer (a match is just starting or ending): look again soon
+    if (this.behindAt && Date.now() - this.behindAt < 10 * 1000) return Math.min(d.menus, d.watch || d.menus);
     const phase = s.live && s.live.phase;
     if (phase === 'ingame') return this.matchLoaded ? d.matchLoaded : d.match;
     if (phase === 'pregame') return this.matchLoaded ? d.pregameLoaded : d.pregame;
@@ -478,9 +634,19 @@ class Service extends EventEmitter {
     const loop = async () => {
       if (!this.running) return;
       await this.tick();
-      if (this.running) this.timer = setTimeout(loop, this.nextDelay());
+      if (!this.running) return;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(loop, this.nextDelay());
+    };
+    const watch = async () => {
+      if (!this.running) return;
+      await this.watchPresence().catch(() => false);
+      if (!this.running) return;
+      const phase = this.snapshot.live && this.snapshot.live.phase;
+      this.watchTimer = setTimeout(watch, phase === 'ingame' ? this.delays.watchMatch : this.delays.watch);
     };
     loop();
+    if (this.delays.watch) this.watchTimer = setTimeout(watch, this.delays.watch);
   }
 
   stop() {
@@ -489,10 +655,13 @@ class Service extends EventEmitter {
     this.soonTimer = null;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.watchTimer) clearTimeout(this.watchTimer);
+    this.watchTimer = null;
   }
 
   /** Ask for fresh data on the next pass. what: 'store' | 'matches' | 'all' */
   async refresh(what = 'all') {
+    this.retry = {}; // you asked: don't wait
     if (what === 'store' || what === 'all') this.storeAt = 0;
     if (what === 'matches' || what === 'all') {
       this.matchesAt = 0;
@@ -547,21 +716,27 @@ class Service extends EventEmitter {
         try {
           await fn();
           if (!failed.has(area)) delete this.errors[area];
+          delete this.retry[label];
         } catch (e) {
           if (e instanceof RiotError && (e.code === 'NO_CLIENT' || e.code === 'NO_GAME')) throw e;
           message = `${label}: ${e.message}`;
           failed.add(area);
           this.noteError(area, label, e);
+          if (area !== 'live' && e.code !== 'RATE_LIMITED') {
+            const n = ((this.retry[label] && this.retry[label].n) || 0) + 1;
+            this.retry[label] = { n, at: Date.now() + Math.min(10 * MIN, AREA_RETRY_MS * 2 ** (n - 1)) };
+          }
         }
       };
+      const due = (label) => !this.retry[label] || Date.now() >= this.retry[label].at;
       // Riot is limiting requests: skip this pass's reads instead of adding to the pile.
       const limited = typeof this.client.rateLimit === 'function' ? this.client.rateLimit() : null;
 
       // Game mode: while you are in a match, only Live match is read (the rest waits until it ends).
       const held = this.gameModeHolds() || !!limited;
-      if (!limited && (!this.account || (!held && now - this.accountAt > 5 * MIN))) await soft('Account', 'career', () => this.loadAccount());
-      if (!held && (!this.matches || now - this.matchesAt > 5 * MIN)) await soft('Matches', 'career', () => this.loadMatches());
-      if (!held && (!this.store || now - this.storeAt > 10 * MIN || now > this.store.dailyEndsAt)) {
+      if (!limited && due('Account') && (!this.account || (!held && now - this.accountAt > 5 * MIN))) await soft('Account', 'career', () => this.loadAccount());
+      if (!held && due('Matches') && (!this.matches || now - this.matchesAt > 5 * MIN)) await soft('Matches', 'career', () => this.loadMatches());
+      if (!held && due('Store') && (!this.store || now - this.storeAt > 10 * MIN || now > this.store.dailyEndsAt)) {
         await soft('Store', 'store', () => this.loadStore());
       }
 
@@ -582,7 +757,8 @@ class Service extends EventEmitter {
       if (this.lastPhase === 'ingame' && live.phase === 'menus') {
         this.refreshAfter = Date.now() + 20 * 1000; // give the rank update a moment to land
       }
-      this.watchAgentSelect(live.phase, clientOnly);
+      this.settleLost(live.phase, clientOnly);
+      this.watchAgentSelect(live.phase, clientOnly, live.lobby);
       this.lastPhase = live.phase;
 
       const rl = typeof this.client.rateLimit === 'function' ? this.client.rateLimit() : null;
@@ -646,6 +822,7 @@ class Service extends EventEmitter {
    * forget the old errors and run a pass now. Returns the new snapshot.
    */
   async reconnect() {
+    this.retry = {}; // you asked: read every page again now
     try {
       if (typeof this.client.reconnect === 'function') await this.client.reconnect();
     } catch {
@@ -825,7 +1002,10 @@ class Service extends EventEmitter {
     const hasTiers = Object.keys(tiers).length > 0;
     let prices = new Map();
     try {
-      prices = offerPrices(await c.remote('pd', 'store/v1/offers/'));
+      // Riot has taken this list away (404) for now: asked once, then not again until Entry restarts
+      const offers = this.noOffers ? null : await c.remote('pd', 'store/v1/offers/');
+      if (offers) prices = offerPrices(offers);
+      else this.noOffers = true;
     } catch {
       prices = new Map();
     }
@@ -858,7 +1038,7 @@ class Service extends EventEmitter {
   async lobby() {
     const self = this.selfId;
     const now = Date.now();
-    if (this.lobbyCache && this.lobbyCache.for === self && now - this.lobbyCache.at < LOBBY_MS) return this.lobbyCache.value;
+    if (this.lobbyCache && this.lobbyCache.for === self && now - this.lobbyCache.at < (this.presence && !this.presenceOff ? LOBBY_QUIET_MS : LOBBY_MS)) return this.lobbyCache.value;
     const c = this.client;
     let party = null;
     try {
@@ -879,11 +1059,77 @@ class Service extends EventEmitter {
       }
       return this.lobbyNames;
     });
+    this.noteQueue(value, party);
     this.lobbyCache = { for: self, at: now, value };
     return value;
   }
 
+  /**
+   * Queue timer backup: if Riot's queue start time can't be read, count from when Entry first saw
+   * the queue. Also logs the party state when it changes (state name and time format only).
+   */
+  noteQueue(v, party) {
+    if (!v) return;
+    const st = party && typeof party.State === 'string' ? party.State.slice(0, 40) : 'NONE';
+    if (st !== this.lastPartyState) {
+      this.lastPartyState = st;
+      const qt = party && typeof party.QueueEntryTime === 'string' ? party.QueueEntryTime.replace(/[0-9]/g, '9').slice(0, 40) : null;
+      this.safeEmit('partyState', { state: st, queueTimeFormat: qt, queueSince: !!v.queueSince });
+    }
+    if (v.queueing) {
+      if (!this.queueSeenAt) this.queueSeenAt = Date.now();
+      if (!v.queueSince) v.queueSince = this.queueSeenAt;
+    } else this.queueSeenAt = null;
+  }
+
+  /**
+   * Where you are right now. Your presence (on this PC) says whether you are in the menus, agent
+   * select or a match; Riot is asked when that changes, when the two disagree, when it can't be
+   * read, and every 30 s to be sure.
+   */
   async loadLive() {
+    const now = Date.now();
+    const before = this.presence;
+    const pres = this.presenceOff ? null : await this.readPresence();
+    if (pres && before && pres.sig !== before.sig) this.lobbyCache = null;
+    this.presence = pres;
+    const same = !!pres && pres.loop === this.lastPhase && now - this.riotAt < RIOT_CHECK_MS;
+    let live = null;
+    if (same && pres.loop === 'ingame' && this.matchId && this.matchLoaded && this.lastLive && this.lastLive.phase === 'ingame') return this.lastLive;
+    if (same && pres.loop === 'pregame' && this.matchId) live = await this.pregame(this.matchId); // picks change; the match doesn't
+    if (!live && !(same && pres.loop === 'menus')) {
+      this.riotAt = now;
+      live = await this.liveFromRiot();
+    }
+    if (pres) {
+      // Riot has a match but the presence keeps saying "menus": stop trusting it
+      if (live && pres.loop === 'menus') {
+        if (!this.presenceLagAt) this.presenceLagAt = now;
+        else if (now - this.presenceLagAt > PRESENCE_LAG_MS) {
+          this.presenceOff = true;
+          this.safeEmit('detect', { by: 'riot', note: 'presence stayed behind', phase: live.phase });
+        }
+      } else this.presenceLagAt = 0;
+    }
+    this.behindAt = pres && pres.loop !== (live ? live.phase : 'menus') ? this.behindAt || now : 0;
+    if (live) {
+      if (live.phase !== this.lastPhase) this.safeEmit('detect', { by: pres && pres.loop === live.phase ? 'presence' : 'riot', phase: live.phase });
+      this.lastLive = live;
+      return live;
+    }
+    this.lastLive = null;
+    if (this.matchId) this.clearMatch();
+    let lobby = null;
+    try {
+      lobby = await this.lobby();
+    } catch {
+      lobby = null;
+    }
+    return lobby ? { phase: 'menus', lobby, queueing: lobby.queueing === true } : { phase: 'menus' };
+  }
+
+  /** The match Riot has you in, or null in the menus. */
+  async liveFromRiot() {
     const c = this.client;
     const self = this.selfId;
     const pre = await c.remote('glz', `pregame/v1/players/${self}`);
@@ -896,14 +1142,7 @@ class Service extends EventEmitter {
       const live = await this.ingame(core.MatchID);
       if (live) return live;
     }
-    if (this.matchId) this.clearMatch();
-    let lobby = null;
-    try {
-      lobby = await this.lobby();
-    } catch {
-      lobby = null;
-    }
-    return lobby ? { phase: 'menus', lobby, queueing: lobby.queueing === true } : { phase: 'menus' };
+    return null;
   }
 
   async enterMatch(matchId) {
@@ -944,7 +1183,17 @@ class Service extends EventEmitter {
     while (this.hiddenIds.size > 500) this.hiddenIds.delete(this.hiddenIds.values().next().value);
     const ids = list.map((p) => p.Subject);
     const statsQ = statsMode(this.matchQueue).queue; // stats from games of this match's mode
-    this.stats.want(ids, statsQ);
+    this.stats.want(ids, statsQ, this.matchId);
+    // Last 10 read in agent select can miss a game that had only just ended: read it once more in the match.
+    if (!pregame && this.formsEarly.size) {
+      for (const id of this.formsEarly) {
+        if (!ids.includes(id)) continue;
+        this.formsOld.set(id, this.forms.get(id));
+        this.forms.delete(id);
+        this.rankTries.set(id, 0);
+      }
+      this.formsEarly.clear();
+    }
     const needNames = list.filter((p) => !this.isHidden(p) && !this.names.has(p.Subject)).map((p) => p.Subject);
     if (needNames.length) {
       try {
@@ -970,13 +1219,25 @@ class Service extends EventEmitter {
       if (!this.forms.has(id)) {
         try {
           const r = await c.remote('pd', `mmr/v1/players/${id}/competitiveupdates?startIndex=0&endIndex=${FORM_GAMES}&queue=competitive`);
-          const recent = ((r && r.Matches) || []).slice(0, FORM_GAMES).map((m) => m.RankedRatingEarned || 0);
-          this.forms.set(id, recent.reverse());
-        } catch {
-          /* leave blank */
+          this.forms.set(id, formGames(r));
+          if (pregame) this.formsEarly.add(id);
+        } catch (e) {
+          if (this.formsOld.has(id)) this.forms.set(id, this.formsOld.get(id));
+          // while Riot limits requests nothing was asked, so it doesn't count as a try
+          else if (e && e.code === 'RATE_LIMITED') this.rankTries.set(id, this.rankTries.get(id) - 1);
         }
       }
     });
+    // a game in the rating list that the match list doesn't have yet: get it, so both show the same games
+    if (statsQ === 'competitive') {
+      for (const id of ids) {
+        const played = this.stats.matchesFor(id);
+        if (!played.length) continue;
+        const have = new Set(played.map((m) => m.id));
+        const no = this.stats.notGames(id);
+        this.stats.alsoPlayed(id, (this.forms.get(id) || []).filter((g) => g.at > played[0].at && !have.has(g.id) && !no.has(g.id)).map((g) => g.id).reverse());
+      }
+    }
     this.matchLoaded = this.allLoaded(ids, statsQ);
     await this.loadParties(ids);
 
@@ -1014,7 +1275,7 @@ class Service extends EventEmitter {
         state: pregame ? p.CharacterSelectionState || '' : 'locked',
         level: ident.HideAccountLevel && !isSelf ? null : ident.AccountLevel != null ? ident.AccountLevel : null,
         rank: this.ranks.get(p.Subject) || null,
-        form: this.forms.get(p.Subject) || [],
+        ...formOf(this.forms.get(p.Subject), this.stats.matchesFor(p.Subject), this.stats.notGames(p.Subject)),
         group: groupOf(p.Subject),
         stats: this.stats.get(p.Subject, statsQ),
       };
@@ -1081,11 +1342,16 @@ class Service extends EventEmitter {
     this.partyTries++;
     const wanted = new Set(ids);
     let list;
-    try {
-      const r = await this.client.local('/chat/v4/presences');
-      list = (r && r.presences) || [];
-    } catch {
-      return; // grouping is a nicety
+    const got = this.presenceList; // read moments ago, in this pass
+    this.presenceList = null;
+    if (got && now - got.at < 3000) list = got.list;
+    else {
+      try {
+        const r = await this.client.local('/chat/v4/presences');
+        list = (r && r.presences) || [];
+      } catch {
+        return; // grouping is a nicety
+      }
     }
     for (const pr of list) {
       if (!pr || !wanted.has(pr.puuid) || !pr.private) continue;
@@ -1136,6 +1402,7 @@ class Service extends EventEmitter {
     const rank = this.account && this.account.rank;
     return {
       matchId, // compared, never emitted
+      fp: this.accountFp(), // you may be on another account by the time it ends
       map,
       mode,
       queue: this.matchQueue || null,
@@ -1171,8 +1438,8 @@ class Service extends EventEmitter {
 
   /**
    * Short queue delays right now (see parseQueueDelays), read at most every
-   * 15 s: your party (only while the game runs) and your penalties. Rejects
-   * when not signed in or when neither could be read.
+   * 15 s, from your own penalties. Rejects when not signed in or when they
+   * could not be read.
    */
   async queueDelays() {
     const self = this.selfId;
@@ -1180,35 +1447,19 @@ class Service extends EventEmitter {
     const copy = (list) => list.map((x) => Object.assign({}, x));
     if (c && c.for === self && Date.now() - c.at < QUEUE_DELAY_CACHE_MS) return copy(c.list);
     if (!self || this.snapshot.status !== 'connected') throw new RiotError('NO_GAME', 'Not signed in to VALORANT yet');
-    if (!this.queueDelayLoad) {
-      this.queueDelayLoad = (async () => {
+    if (!this.queueDelayLoad || this.queueDelayLoadFor !== self) {
+      this.queueDelayLoadFor = self; // never another account's answer
+      const load = (async () => {
         try {
-          let party = null;
-          let penalties = null;
-          let got = 0;
-          if (!this.client.clientOnly) {
-            try {
-              const p = await this.client.remote('glz', `parties/v1/players/${self}`);
-              party = p && p.CurrentPartyID ? await this.client.remote('glz', `parties/v1/parties/${p.CurrentPartyID}`) : null;
-              got++;
-            } catch {
-              party = null;
-            }
-          }
-          try {
-            penalties = await this.client.remote('pd', 'restrictions/v3/penalties');
-            got++;
-          } catch {
-            penalties = null;
-          }
-          if (!got) throw new RiotError('NETWORK', 'Queue delays could not be read');
-          const list = parseQueueDelays(party, penalties, Date.now());
+          const penalties = await this.client.remote('pd', 'restrictions/v3/penalties');
+          const list = parseQueueDelays(penalties, Date.now());
           if (this.selfId === self) this.queueDelayCache = { for: self, at: Date.now(), list };
           return list;
         } finally {
-          this.queueDelayLoad = null;
+          if (this.queueDelayLoad === load) this.queueDelayLoad = null;
         }
       })();
+      this.queueDelayLoad = load;
     }
     return copy(await this.queueDelayLoad);
   }
@@ -1271,7 +1522,7 @@ class Service extends EventEmitter {
       }
       try {
         const r = await c.remote('pd', `mmr/v1/players/${key}/competitiveupdates?startIndex=0&endIndex=${FORM_GAMES}&queue=competitive`);
-        info.form = ((r && r.Matches) || []).slice(0, FORM_GAMES).map((m) => m.RankedRatingEarned || 0).reverse();
+        info.form = formGames(r).map((g) => g.rr);
       } catch {
         info.form = [];
       }
@@ -1315,9 +1566,14 @@ class Service extends EventEmitter {
     let side = null;
     if (team.TeamID === 'Red') side = 'You attack first';
     else if (team.TeamID === 'Blue') side = 'You defend first';
-    this.pregameInfo = this.describeAgentSelect(matchId, map ? map.name : null, modeLabel(m.Mode, m.QueueID));
     this.lockEndsAt = lockEndsAt(m, Date.now(), this.lockEndsAt && this.lockEndsAt.match === matchId ? this.lockEndsAt.at : null);
     this.lockEndsAt = this.lockEndsAt ? { match: matchId, at: this.lockEndsAt } : null;
+    this.pregameInfo = Object.assign(this.describeAgentSelect(matchId, map ? map.name : null, modeLabel(m.Mode, m.QueueID)), {
+      side,
+      lockEndsAt: this.lockEndsAt ? this.lockEndsAt.at : null,
+      // the lineup, for the Dodge log: agents and ranks only, no names
+      team: players.map((p) => ({ agent: p.agent ? p.agent.name : null, tier: p.rank && p.rank.tier >= 3 ? p.rank.tier : null, locked: p.state === 'locked', self: p.isSelf, party: p.inParty })),
+    });
     return {
       phase: 'pregame',
       lockEndsAt: this.lockEndsAt ? this.lockEndsAt.at : null,
@@ -1363,4 +1619,4 @@ class Service extends EventEmitter {
   }
 }
 
-module.exports = { Service, rankFromMmr, peakFromMmr, modeLabel, describeLobby, lockEndsAt, queueName, parsePenalties, parseQueueDelays, fingerprint, DELAYS };
+module.exports = { Service, formGames, formOf, rankFromMmr, peakFromMmr, modeLabel, describeLobby, lockEndsAt, queueName, parsePenalties, parseQueueDelays, fingerprint, DELAYS };

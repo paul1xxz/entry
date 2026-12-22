@@ -121,6 +121,11 @@ const VERSION_RE = /^release-\d{2}\.\d{2}-shipping-[0-9a-z.-]+$/i;
 const UUID_RE = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g;
 
 // Rate limiting: wait at least Retry-After; without one, 30 s, doubling per repeat, at most 10 min.
+// Full matches (match-details) have a limit of their own, by the minute: a full lobby's recent games
+// used to go over it, and then nothing at all could be read for 60 s. Background reads stay under this.
+const DETAILS_PER_MIN = 65;
+const MINUTE = 60 * 1000;
+const REPEAT_LOG_MS = 30 * MINUTE; // the same connection failure is written to the log at most this often
 const COOL_BASE_MS = 30 * 1000;
 const COOL_MAX_MS = 10 * 60 * 1000;
 // Tokens last about an hour; read them again well before that.
@@ -298,6 +303,9 @@ class RiotClient {
     this.reportedRegion = null; // last region handed to onRegion, so it is told once per change
     this.cool = {}; // kind -> { until, strikes }: Riot said "too many requests"
     this.lastFailure = null; // { step, code, message, at }: why the last connect() failed
+    this.saidFailure = null; // the last failure written to the log
+    this.detailsAt = []; // when the full matches of the last minute were asked for
+    this.detailsMax = DETAILS_PER_MIN;
     this.reset();
   }
 
@@ -333,7 +341,12 @@ class RiotClient {
     const e = new RiotError(code, message);
     e.step = step;
     this.lastFailure = { step, code, message, at: this.now() };
-    this.logEvent({ area: 'connect', step, code, message });
+    // with the game closed this happens every 10 s: once in the log is enough
+    const said = this.saidFailure;
+    if (!said || said.text !== step + code + message || this.now() - said.at > REPEAT_LOG_MS) {
+      this.saidFailure = { text: step + code + message, at: this.now() };
+      this.logEvent({ area: 'connect', step, code, message });
+    }
     throw e;
   }
 
@@ -341,6 +354,14 @@ class RiotClient {
   cooldownLeft(kind) {
     const c = this.cool[kind];
     return c ? Math.max(0, c.until - this.now()) : 0;
+  }
+
+  /** ms until a background read of a full match keeps under Riot's limit for them, 0 if now. */
+  detailsWait() {
+    const t = this.now();
+    while (this.detailsAt.length && this.detailsAt[0] <= t - MINUTE) this.detailsAt.shift();
+    const over = this.detailsAt.length - this.detailsMax;
+    return over < 0 ? 0 : this.detailsAt[over] + MINUTE - t;
   }
 
   /** The longest rate-limit wait across services: { kind, until } or null. */
@@ -361,14 +382,21 @@ class RiotClient {
   }
 
   /** Riot answered 429: wait Retry-After, or back off 30 s, 60 s, 120 s … up to 10 min. */
-  noteRateLimit(kind, retryAfter) {
+  noteRateLimit(kind, retryAfter, details = false) {
     const c = this.cool[kind] || { until: 0, strikes: 0 };
     c.strikes = Math.min(c.strikes + 1, 8);
     const backoff = Math.min(COOL_BASE_MS * 2 ** (c.strikes - 1), COOL_MAX_MS);
     const told = parseRetryAfter(retryAfter, this.now());
     c.until = this.now() + Math.max(told != null ? told : backoff, told != null ? 1000 : 0);
     this.cool[kind] = c;
-    this.logEvent({ area: 'rate-limit', kind, waitMs: c.until - this.now(), strikes: c.strikes });
+    let sent;
+    if (details) {
+      // the limit is lower than thought: stay well under what was sent this time
+      this.detailsWait();
+      sent = this.detailsAt.length;
+      this.detailsMax = Math.max(20, Math.min(this.detailsMax, Math.floor(sent * 0.8)));
+    }
+    this.logEvent({ area: 'rate-limit', kind, waitMs: c.until - this.now(), strikes: c.strikes, matchesLastMinute: sent });
   }
 
   /** What the Troubleshooting section shows. No tokens, no IDs. */
@@ -591,6 +619,7 @@ class RiotClient {
 
     if (!this.clientVersion || this.now() - this.versionAt > VERSION_MAX_AGE_MS) await this.detectVersion(game);
     this.lastFailure = null;
+    this.saidFailure = null;
   }
 
   /** The game's log, read at most every 30 s. { version, region, shard }. Never throws. */
@@ -989,6 +1018,11 @@ class RiotClient {
       body = JSON.stringify(opts.body);
     }
 
+    const isDetails = kind === 'pd' && suffix.startsWith('match-details/');
+    if (isDetails) this.detailsAt.push(this.now());
+    // Riot's match servers answer in about 0.1 s. A read with no answer after 4 s is lost: it is asked
+    // again at once, so one dropped answer doesn't leave Live match behind or show a warning.
+    const quick = kind === 'glz' && method === 'GET' && !opts.lastTry;
     const started = this.now();
     const where = { area: 'request', kind, method, path: pathTemplate(suffix) };
     let res;
@@ -998,24 +1032,29 @@ class RiotClient {
         method,
         headers,
         body,
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(quick ? 4000 : 8000),
       });
     } catch (e) {
       const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
       this.logEvent(Object.assign({}, where, { status: 0, code: timeout ? 'TIMEOUT' : 'NETWORK', ms: this.now() - started }));
+      if (quick && timeout) return this.send(kind, suffix, Object.assign({}, opts, { lastTry: true }), retried);
       throw new RiotError('NETWORK', timeout ? 'Riot did not answer in time' : 'Network problem reaching Riot: ' + (e && e.message ? e.message : e));
     }
     const ms = this.now() - started;
 
     if (res.status === 404) {
-      this.logEvent(Object.assign({}, where, { status: 404, ms }));
+      // "not in a match" is the normal answer every few seconds: logging it pushed real events out of the log
+      const routine = method === 'GET' && /^(pregame|core-game)\/v1\/players\//.test(suffix);
+      if (!routine) this.logEvent(Object.assign({}, where, { status: 404, ms }));
       return null;
     }
     if (res.status === 400 || res.status === 401 || res.status === 403) {
       const text = await res.text().catch(() => '');
       const riotCode = riotErrorCode(text);
       this.logEvent(Object.assign({}, where, { status: res.status, code: riotCode, ms }));
-      if (!retried) {
+      // A clear "no" to a button press (such as QUEUE_RESTRICTED) isn't a sign-in problem: don't send it again.
+      const refused = method === 'POST' && riotCode && !/CLAIM|TOKEN|AUTH|ENTITLE|VERSION/i.test(riotCode);
+      if (!retried && !refused) {
         // Expired or refused tokens (401, 403, 400 BAD_CLAIMS) or a version Riot no
         // longer accepts: read everything again and try once more.
         await this.recover(res.status, riotCode);
@@ -1028,7 +1067,7 @@ class RiotClient {
     }
     if (res.status === 429) {
       const ra = res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : null;
-      this.noteRateLimit(kind, ra);
+      this.noteRateLimit(kind, ra, isDetails);
       this.logEvent(Object.assign({}, where, { status: 429, ms }));
       throw this.rateError(kind);
     }
@@ -1037,6 +1076,7 @@ class RiotClient {
       throw new RiotError('HTTP', `Riot answered ${res.status} for ${kind}`, res.status);
     }
     if (this.cool[kind]) this.cool[kind].strikes = 0;
+    if (method === 'POST' && kind === 'glz') this.logEvent(Object.assign({}, where, { status: res.status, ms })); // buttons that worked
     if (opts.empty) return true;
     try {
       return await res.json();

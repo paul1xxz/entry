@@ -551,6 +551,7 @@ class MatchBrowser {
       throw new RiotError('HTTP', 'Your match history is not available right now');
     }
     const ids = hist.History.map((h) => h && h.MatchID).filter((x) => typeof x === 'string' && x);
+    if (p === 0) ids.unshift(...(await this.newerRanked(selfId, hist.History, shard)));
     const items = [];
     for (const id of ids) {
       let raw = null;
@@ -566,6 +567,25 @@ class MatchBrowser {
     }
     const hasMore = typeof hist.Total === 'number' ? end < hist.Total : ids.length >= this.pageSize;
     return { items, hasMore };
+  }
+
+  /**
+   * Ranked games Riot already gave RR for, but hasn't put in the match list yet (it can lag
+   * behind after a game). Newest first. An RR change without a match is skipped by list().
+   */
+  async newerRanked(selfId, history, shard) {
+    try {
+      const newest = Math.max(0, ...history.map((h) => Number(h && h.GameStartTime) || 0));
+      if (history.length && !newest) return [];
+      const r = await this.call(`mmr/v1/players/${selfId}/competitiveupdates?startIndex=0&endIndex=5&queue=competitive`, shard);
+      const have = new Set(history.map((h) => h && h.MatchID));
+      return ((r && r.Matches) || [])
+        .filter((m) => m && typeof m.MatchID === 'string' && m.MatchID && !have.has(m.MatchID) && Number(m.MatchStartTime) > newest)
+        .sort((a, b) => b.MatchStartTime - a.MatchStartTime)
+        .map((m) => m.MatchID);
+    } catch {
+      return []; // the match list alone is still right, only a little behind
+    }
   }
 
   /**

@@ -126,23 +126,23 @@ test('fixture states for screenshots', () => {
 test('state → card text (English)', () => {
   const t = I.t;
   const dl = UN.noteText(UN.normalize({ kind: 'auto', phase: 'downloading', version: '1.3.1', percent: 42 }), t);
-  assert.equal(dl.text, 'Downloading update · v1.3.1 · 42%');
+  assert.equal(dl.text, 'Downloading update, v1.3.1, 42%');
   assert.equal(dl.action, null);
   assert.equal(dl.autoHide, false);
   const ready = UN.noteText(UN.normalize({ kind: 'auto', phase: 'ready', version: '1.3.1' }), t);
-  assert.equal(ready.text, 'Update ready · v1.3.1');
+  assert.equal(ready.text, 'Update ready, v1.3.1');
   assert.equal(ready.action, 'restart');
   assert.equal(ready.actionText, 'Restart');
   assert.equal(ready.autoHide, false);
   const note = UN.noteText(UN.normalize({ version: '1.3.1', url: 'https://github.com/Paul1xxz/entry/releases/tag/v1.3.1' }), t);
-  assert.equal(note.text, 'New update available · v1.3.1');
+  assert.equal(note.text, 'New update available, v1.3.1');
   assert.equal(note.action, 'download');
   assert.equal(note.actionText, 'Download');
   assert.equal(note.autoHide, true);
   // without a usable link the note has no button
   assert.equal(UN.noteText(UN.normalize({ version: '1.3.1', url: 'https://evil.example/x' }), t).action, null);
   // without i18n, the built-in English
-  assert.equal(UN.noteText(UN.normalize({ kind: 'auto', phase: 'downloading', version: '2.0.0', percent: 7 })).text, 'Downloading update · v2.0.0 · 7%');
+  assert.equal(UN.noteText(UN.normalize({ kind: 'auto', phase: 'downloading', version: '2.0.0', percent: 7 })).text, 'Downloading update, v2.0.0, 7%');
 });
 
 test('normalize rejects junk', () => {

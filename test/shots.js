@@ -90,40 +90,6 @@ app.whenReady().then(async () => {
     await shot('07b-scoreboard-replay-saved');
   }
 
-  // Accounts: login lines, then one account's match history and a scoreboard from it
-  await nav('accounts');
-  await wait(700);
-  await shot('19-accounts');
-  checks.accountsPromise = await text('.ac-promise');
-  checks.accountLines = await run(`[...document.querySelectorAll('.acl-lines')].map((el) => el.innerText.replace(/\\s+/g, ' ').trim())`);
-  await click('.ac-row .ac-id');
-  await wait(900);
-  await shot('20-account-history');
-  checks.accountHistoryRows = await run(`document.querySelectorAll('.gm-row[data-id]').length`);
-  await click('.gm-row[data-id]');
-  await wait(800);
-  await shot('21-account-scoreboard');
-  checks.accountScoreboard = await has('.gm-header');
-  await click('.gm-back');
-  await wait(300);
-  await click('.acl-back');
-  await wait(500);
-  await click('.ac-row .ac-id', 2);
-  await wait(900);
-  await shot('22-account-unknown');
-  checks.unknownAccount = await text('.empty p');
-  await nav('accounts'); // the sidebar item goes back to the list
-  await wait(400);
-  checks.backToList = await has('.ac-list');
-  // Edit form with the username and password fields
-  await click('.ac-row [data-fk$=":edit"]');
-  await wait(300);
-  await shot('23-account-edit');
-  checks.passwordField = await run(`(() => { const el = document.querySelector('.ac-form input[type="password"]'); return el ? { autocomplete: el.autocomplete, placeholder: el.placeholder } : null; })()`);
-  await clickText('.ac-form-edit button', 'Cancel');
-  await wait(200);
-  checks.editClosed = !(await has('.ac-form-edit'));
-
   // Settings sync
   await nav('sync');
   await wait(800);
@@ -286,12 +252,6 @@ app.whenReady().then(async () => {
     await nav('dodgelog');
     await wait(600);
     await shot('31-dark-dodge-log');
-    await nav('accounts');
-    await wait(600);
-    await shot('32-dark-accounts');
-    await click('.ac-row .ac-id');
-    await wait(900);
-    await shot('33-dark-account-history');
     if (await navHas('friends')) {
       await nav('friends');
       await wait(900);

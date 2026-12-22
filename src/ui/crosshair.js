@@ -560,7 +560,6 @@
   let zoom = state.zoom;
   let sceneId = state.scene;
   const mapFailed = new Set(); // map pictures that didn't load: left out from then on
-  const mapLoaded = new Set();
   let root = null;
   const $ = {};
   const syncs = [];
@@ -598,24 +597,22 @@
     return list.find((s) => s.id === sceneId) || list[0];
   }
 
-  // Ask once per map picture whether it loads; a failure re-draws the strip once.
-  function probeMaps() {
-    for (const s of SCENES) {
-      if (!s.img || mapFailed.has(s.id) || mapLoaded.has(s.id) || s.probing) continue;
-      s.probing = true;
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => {
-        s.probing = false;
-        mapLoaded.add(s.id);
-      };
-      img.onerror = () => {
-        s.probing = false;
-        mapFailed.add(s.id);
-        if (root && root.isConnected) drawScenes();
-      };
-      img.src = s.img;
-    }
+  // The strip's little pictures: the map's small banner (456 x 100), not the 1920 x 1080 picture.
+  // Five of those behind 86-pixel tiles were about 15 MB to download and 70 MB in memory. One that
+  // doesn't load takes its scene off the strip, once.
+  function tileScene(s) {
+    if (!s.img || mapFailed.has(s.id)) return sceneLayer(PLAIN);
+    const img = document.createElement('img');
+    img.className = 'xc-scene';
+    img.alt = '';
+    img.decoding = 'async';
+    img.src = s.img.replace(/splash\.png$/, 'listviewicon.png');
+    img.addEventListener('error', () => {
+      if (mapFailed.has(s.id)) return;
+      mapFailed.add(s.id);
+      if (root && root.isConnected) drawScenes();
+    });
+    return img;
   }
 
   // ---------- the crosshair ----------
@@ -1069,7 +1066,7 @@
       $.stageScene.dataset.scene = scene.id + ':' + (mapFailed.has(scene.id) ? 'x' : '');
     }
     $.stageXh.replaceChildren(crosshairSvg(xh, zoom, tr('xh.crosshairOver', { name: scene.name }, 'Crosshair over {name}')));
-    $.stageLabel.textContent = `${scene.name} · ${zoom === 1 ? tr('xh.realSize2', null, 'real size') : zoom + tr('xh.zoom2', null, '× zoom')}`;
+    $.stageLabel.textContent = `${scene.name}, ${zoom === 1 ? tr('xh.realSize2', null, 'real size') : zoom + tr('xh.zoom2', null, '× zoom')}`;
   }
 
   /** The strip of scenes: rebuilt only when the list of scenes changes. */
@@ -1094,7 +1091,7 @@
               drawStage();
             },
           },
-          h('span', { class: 'xc-tile-scene' }, sceneLayer(s)),
+          h('span', { class: 'xc-tile-scene' }, tileScene(s)),
           h('span', { class: 'xc-tile-xh' }),
           h('span', { class: 'xc-tile-name', text: s.name })
         );
@@ -1259,7 +1256,6 @@
       build();
       drawScenes();
       drawSaved();
-      probeMaps();
     }
     paintZoom();
     paintAll();

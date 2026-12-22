@@ -299,7 +299,7 @@
       'p',
       { class: 'ap-last', role: 'status' },
       h('span', { class: 'ap-label', text: tr('ap.lastMatch', null, 'Last match') }),
-      h('span', { title: new Date(l.at).toLocaleString(loc()), text: `${what.charAt(0).toUpperCase() + what.slice(1)} · ${ago(l.at)}` + (l.paused.length && l.resumed ? tr('ap.resumedAfterTheMatch', null, ' · resumed after the match') : '') })
+      h('span', { title: new Date(l.at).toLocaleString(loc()), text: `${what.charAt(0).toUpperCase() + what.slice(1)}, ${ago(l.at)}` + (l.paused.length && l.resumed ? tr('ap.resumedAfterTheMatch', null, ', resumed after the match') : '') })
     );
   }
 

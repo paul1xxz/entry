@@ -1,5 +1,5 @@
 'use strict';
-// Dodge log (0.7.0): your dodges, per account.
+// Dodge log (0.7.0): your own dodges, per account. Someone else dodging is not shown or kept.
 //
 // Two ways an entry starts:
 //   'button'             - you pressed Entry's Dodge button and Riot accepted it;
@@ -8,11 +8,15 @@
 // Your rating is read again afterwards: the first rating read within 10 minutes
 // fills in the RR change, which is the best hint there is about who dodged.
 //
-// Only dodges are stored: time, map, mode, how and RR change. Each entry carries a
-// salted hash of the account it happened on (never the account ID or name), and the
-// window only ever sees the signed-in account's entries. Entries older than 30 days
-// are deleted. Remakes are not stored: the main process reads them from your match
-// history each time (see remakesFrom).
+// Who dodged (see whoDodged) comes from what Riot does next: when someone else dodged you
+// are put straight back in the queue; when you or your party did, you are not.
+//
+// Until it's known who dodged an entry waits unseen; one that turns out not to be yours is
+// deleted. Stored: time, map, mode, how, RR change, the queue wait it cost, and the lineup of
+// that agent select (agents and ranks, no names). Each entry carries a salted hash of the
+// account it happened on (never the account ID or name), and the window only ever sees one
+// account's entries: the signed-in one, or the last one while VALORANT is closed. Entries
+// older than 30 days are deleted. Remakes aren't dodges, so they aren't here (Career shows them).
 //
 // Kept in dodge-log.json in the app's own folder, at most 200 entries.
 
@@ -24,9 +28,6 @@ const KEEP_MS = 30 * 24 * 60 * 60 * 1000; // entries older than this are deleted
 const SETTLE_MS = 10 * 60 * 1000; // a rating read later than this says nothing about the dodge
 const BUTTON_GAP_MS = 15 * 1000; // agent select ending right after a button dodge is that same dodge
 const HOWS = Object.freeze(['button', 'agent-select-ended']);
-const LAST_GAMES = 10;
-const WARN_AT = 2; // last-10 counts turn yellow at 2 …
-const BAD_AT = 3; // … and red at 3
 
 const text = (v, max) =>
   typeof v === 'string'
@@ -47,19 +48,42 @@ function accountTag(salt, accountId) {
 }
 
 /**
+ * Who dodged: 'you', 'party' (someone you queued with), 'other', or null when there is no telling.
+ *   - the Dodge button, a queue penalty of your own, or RR lost without a game: you;
+ *   - back in the queue straight away: someone else;
+ *   - not back in the queue: you or your party (you, when you were alone; the game closing is you);
+ *   - no RR lost in a ranked queue, and nothing else known: someone else.
+ */
+function whoDodged(e) {
+  if (!e || e.how === 'remake') return null;
+  if (e.how === 'button' || e.waitMs > 0) return 'you';
+  const ranked = !e.queue || e.queue === 'competitive';
+  if (ranked && Number.isInteger(e.rrChange) && e.rrChange < 0) return 'you';
+  if (e.requeued === true) return 'other';
+  if (e.closed === true) return 'you';
+  if (e.requeued === false) {
+    if (!e.partySize || e.partySize < 2) return e.partySize === 1 ? 'you' : ranked && e.rrChange === 0 ? 'other' : null;
+    return ranked && e.rrChange === 0 ? 'party' : null; // you or a friend: the RR says which
+  }
+  return ranked && e.rrChange === 0 ? 'other' : null;
+}
+
+/**
  * Was it probably you? true for the Dodge button or when your RR dropped
  * without a game; false when it didn't move (in a ranked queue); null when
  * there is no telling (no rating read, an unrated queue, or RR went up).
  */
 function likelyYou(entry) {
-  if (!entry) return null;
-  if (entry.how === 'remake') return null; // a remake is a vote: nobody "dodged"
-  if (entry.how === 'button') return true;
-  if (entry.queue && entry.queue !== 'competitive') return null; // no RR at stake: RR says nothing
-  if (!Number.isInteger(entry.rrChange)) return null;
-  if (entry.rrChange < 0) return true;
-  if (entry.rrChange === 0) return false;
-  return null;
+  const who = whoDodged(entry);
+  return who === 'you' ? true : who === 'other' || who === 'party' ? false : null;
+}
+
+/** The lineup of an agent select: [{ agent, tier, locked, self, party }], at most 5, no names. */
+function cleanTeam(v) {
+  return (Array.isArray(v) ? v : [])
+    .filter((p) => p && typeof p === 'object')
+    .slice(0, 5)
+    .map((p) => ({ agent: text(p.agent, 24) || null, tier: intOrNull(p.tier, 3, 40), locked: p.locked === true, self: p.self === true, party: p.party === true }));
 }
 
 /**
@@ -93,53 +117,46 @@ function cleanEntry(raw) {
     tierBefore: intOrNull(raw.tierBefore, 0, 40),
     rrChange: intOrNull(raw.rrChange, -9999, 9999),
     settled: raw.settled === true,
+    team: cleanTeam(raw.team),
+    side: text(raw.side, 30) || null,
+    left: intOrNull(raw.left, 0, 600), // seconds left to lock in
+    requeued: typeof raw.requeued === 'boolean' ? raw.requeued : null,
+    partySize: intOrNull(raw.partySize, 1, 5),
+    closed: raw.closed === true,
+    waitMs: intOrNull(raw.waitMs, 1, 31 * 24 * 3600 * 1000), // the queue penalty it cost you
   };
-}
-
-/** Remakes from your match list (newest first, items { id?, at, map, mode, remake }), as window items. Never stored. */
-function remakesFrom(matches) {
-  return (Array.isArray(matches) ? matches : [])
-    .filter((m) => m && typeof m === 'object' && m.remake === true && Number.isFinite(m.at) && m.at > 0)
-    .map((m) => ({ id: 'r' + crypto.createHash('sha256').update(String(m.id || m.at)).digest('hex').slice(0, 12), at: Math.round(m.at), how: 'remake', map: text(m.map, 40) || null, mode: text(m.mode, 40) || null, rrChange: null, likelyYou: null }));
-}
-
-/** 'ok', 'warn' (yellow, from 2) or 'bad' (red, from 3) for a last-10 count. */
-function countLevel(n) {
-  if (!Number.isInteger(n) || n < WARN_AT) return 'ok';
-  return n >= BAD_AT ? 'bad' : 'warn';
-}
-
-/**
- * "In your last 10 games": how many were remakes, and how many dodges happened since
- * the oldest of them started. `matches` newest first ([{ at, remake }]); `entries` the
- * account's dodges. → { games, dodges, remakes, dodgeLevel, remakeLevel }, or null. Pure.
- */
-function lastGames(matches, entries, n = LAST_GAMES) {
-  const games = (Array.isArray(matches) ? matches : [])
-    .filter((m) => m && typeof m === 'object' && Number.isFinite(m.at) && m.at > 0)
-    .sort((a, b) => b.at - a.at)
-    .slice(0, n);
-  if (!games.length) return null;
-  const since = games[games.length - 1].at;
-  const dodges = (Array.isArray(entries) ? entries : []).filter((e) => e && e.how !== 'remake' && Number.isFinite(e.at) && e.at >= since).length;
-  const remakes = games.filter((m) => m.remake === true).length;
-  return { games: games.length, dodges, remakes, dodgeLevel: countLevel(dodges), remakeLevel: countLevel(remakes) };
-}
-
-/**
- * "Last dodge RR loss: −X RR, N games ago": the newest dodge that cost RR, and how many
- * games from your match list started after it. → { rr (negative), at, gamesAgo|null }, or null. Pure.
- */
-function lastLoss(entries, matches) {
-  const loss = (Array.isArray(entries) ? entries : []).filter((e) => e && Number.isInteger(e.rrChange) && e.rrChange < 0).sort((a, b) => b.at - a.at)[0];
-  if (!loss) return null;
-  const list = Array.isArray(matches) ? matches.filter((m) => m && Number.isFinite(m.at)) : null;
-  return { rr: loss.rrChange, at: loss.at, gamesAgo: list ? list.filter((m) => m.at > loss.at).length : null };
 }
 
 /** What the window gets for one entry (no account tag). */
 function toItem(e) {
-  return { id: e.id, at: e.at, how: e.how, map: e.map, mode: e.mode, rrChange: e.rrChange, likelyYou: likelyYou(e) };
+  return { id: e.id, at: e.at, how: e.how, map: e.map, mode: e.mode, rrChange: e.rrChange, likelyYou: likelyYou(e), who: whoDodged(e), waitMs: e.waitMs, team: e.team, side: e.side, left: e.left };
+}
+
+/**
+ * The numbers at the top of the page, from one account's entries. Pure.
+ * { day, week, month } each { mine, rr (lost, 0 or more), waitMs };
+ * last: your newest dodge { at, rr|null, waitMs|null } or null.
+ */
+function summary(entries, now = Date.now()) {
+  const list = (Array.isArray(entries) ? entries : []).filter((e) => e && Number.isFinite(e.at) && whoDodged(e) === 'you');
+  const span = (ms) => {
+    const out = { mine: 0, rr: 0, waitMs: 0 };
+    for (const e of list) {
+      if (now - e.at > ms) continue;
+      out.mine++;
+      if (Number.isInteger(e.rrChange) && e.rrChange < 0) out.rr -= e.rrChange;
+      out.waitMs += e.waitMs || 0;
+    }
+    return out;
+  };
+  const mine = list.slice().sort((a, b) => b.at - a.at)[0];
+  const DAY = 24 * 60 * 60 * 1000;
+  return {
+    day: span(DAY),
+    week: span(7 * DAY),
+    month: span(30 * DAY),
+    last: mine ? { at: mine.at, rr: Number.isInteger(mine.rrChange) && mine.rrChange < 0 ? mine.rrChange : null, waitMs: mine.waitMs || null } : null,
+  };
 }
 
 class DodgeLog {
@@ -154,14 +171,20 @@ class DodgeLog {
     this.now = now;
     this.limit = limit;
     this.items = []; // oldest first, every account
-    this.account = null; // the signed-in account's tag (accountTag), or null
+    this.account = null; // the tag (accountTag) of the account shown and written to, or null
     this.read();
     if (this.prune()) this.write();
   }
 
-  /** The signed-in account's tag (from accountTag), or null when nobody is signed in. */
+  /**
+   * Whose log this is now: the signed-in account's tag (from accountTag). It is remembered, so
+   * with VALORANT closed the last account's dodges are still there after a restart.
+   */
   setAccount(tag) {
-    this.account = typeof tag === 'string' && ACCT_RE.test(tag) ? tag : null;
+    const next = typeof tag === 'string' && ACCT_RE.test(tag) ? tag : null;
+    if (next === this.account) return;
+    this.account = next;
+    if (next) this.write();
   }
 
   mine() {
@@ -175,11 +198,15 @@ class DodgeLog {
     }
   }
 
-  /** Delete entries older than 30 days. → whether any went. */
+  /** Delete entries older than 30 days, and the ones that turned out not to be yours. → whether any went. */
   prune() {
-    const cut = this.now() - KEEP_MS;
+    const now = this.now();
     const before = this.items.length;
-    this.items = this.items.filter((e) => e.at >= cut);
+    this.items = this.items.filter((e) => {
+      if (e.at < now - KEEP_MS) return false;
+      const who = whoDodged(e);
+      return !(who === 'other' || who === 'party') || (!e.settled && now - e.at <= SETTLE_MS);
+    });
     return this.items.length !== before;
   }
 
@@ -191,6 +218,7 @@ class DodgeLog {
     } catch {
       return;
     }
+    if (data && typeof data.last === 'string' && ACCT_RE.test(data.last)) this.account = data.last;
     const list = data && Array.isArray(data.items) ? data.items : [];
     const ids = new Set();
     let dropped = false;
@@ -213,7 +241,7 @@ class DodgeLog {
     if (!this.file) return true;
     const tmp = this.file + '.tmp';
     try {
-      fs.writeFileSync(tmp, JSON.stringify({ v: 2, items: this.items }));
+      fs.writeFileSync(tmp, JSON.stringify({ v: 2, last: this.account, items: this.items }));
       fs.renameSync(tmp, this.file);
       return true;
     } catch {
@@ -227,17 +255,18 @@ class DodgeLog {
   }
 
   /**
-   * Add a dodge for the signed-in account. A button dodge and an 'agent-select-ended'
+   * Add a dodge for `acct` (the account whose agent select it was; the current one when left
+   * out). Someone else's dodge is not added. A button dodge and an 'agent-select-ended'
    * within 15 s of each other are the same dodge: it is logged once, as the button.
    * @param {{ how: 'button'|'agent-select-ended', at?: number, map?, mode?, queue?,
    *           rrBefore?: number|null, tierBefore?: number|null }} ev
    * @returns {object|null} the entry as the window sees it, or null when nothing was added
    */
-  record(ev) {
-    if (!this.account) return null;
-    const e = cleanEntry(Object.assign({}, ev, { acct: this.account, at: timeOrNull(ev && ev.at) || this.now(), rrChange: null, settled: false, id: null }));
-    if (!e) return null;
-    const mine = this.mine();
+  record(ev, acct = this.account) {
+    if (!acct) return null;
+    const e = cleanEntry(Object.assign({}, ev, { acct, at: timeOrNull(ev && ev.at) || this.now(), rrChange: null, settled: false, id: null }));
+    if (!e || whoDodged(e) === 'other') return null;
+    const mine = this.items.filter((x) => x.acct === acct);
     const near = (x) => Math.abs(e.at - x.at) <= BUTTON_GAP_MS;
     // One dodge can be reported more than once; within 15 s it is the same one.
     if (mine.some((x) => x.how === 'button' && near(x))) return null;
@@ -245,7 +274,8 @@ class DodgeLog {
       const same = mine.filter((x) => x.how === 'agent-select-ended' && near(x)).pop();
       if (same) {
         same.how = 'button';
-        for (const k of ['map', 'mode', 'queue']) if (!same[k] && e[k]) same[k] = e[k];
+        for (const k of ['map', 'mode', 'queue', 'side', 'left', 'partySize']) if (same[k] == null && e[k] != null) same[k] = e[k];
+        if (!same.team.length) same.team = e.team;
         this.write();
         return toItem(same);
       }
@@ -305,23 +335,41 @@ class DodgeLog {
     return filled;
   }
 
-  /** The signed-in account's dodges, newest first, as the window sees them. */
+  /**
+   * Your queue penalty was read: the newest dodge of the last 10 minutes gets the wait it cost.
+   * `endsAt` is when you can queue again. A penalty that was already running doesn't count.
+   * @returns {boolean} whether an entry changed
+   */
+  penalty(endsAt, at) {
+    const when = timeOrNull(at) || this.now();
+    const e = this.mine().pop();
+    if (!e || !Number.isFinite(endsAt) || when - e.at > SETTLE_MS || e.at > when || e.requeued === true) return false;
+    const waitMs = Math.round((endsAt - e.at) / 1000) * 1000;
+    if (waitMs < 30 * 1000 || e.waitMs || this.mine().some((x) => x !== e && x.waitMs && Math.abs(x.at + x.waitMs - endsAt) < 5000)) return false;
+    e.waitMs = waitMs;
+    this.write();
+    return true;
+  }
+
+  /** Is the newest dodge still missing the queue wait it cost? (Yours, or not known yet.) */
+  needsWait() {
+    const e = this.mine().pop();
+    const age = e ? this.now() - e.at : Infinity;
+    return age >= 0 && age <= SETTLE_MS && !e.waitMs && [null, 'you'].includes(whoDodged(e));
+  }
+
+  /** The numbers at the top of the page (see summary). */
+  summary() {
+    return summary(this.mine(), this.now());
+  }
+
+  /** This account's own dodges, newest first, as the window sees them. */
   list() {
     if (this.prune()) this.write();
-    return this.mine().slice().reverse().map(toItem);
+    return this.mine().filter((e) => whoDodged(e) === 'you').reverse().map(toItem);
   }
 
-  /** Dodges and remakes in your last 10 games (see lastGames). */
-  lastGames(matches, n = LAST_GAMES) {
-    return lastGames(matches, this.mine(), n);
-  }
-
-  /** The last dodge that cost RR (see lastLoss). */
-  lastLoss(matches) {
-    return lastLoss(this.mine(), matches);
-  }
-
-  /** Clear the signed-in account's entries (others stay). */
+  /** Clear this account's entries (other accounts' stay). */
   clear() {
     const before = this.items;
     this.items = this.account ? this.items.filter((e) => e.acct !== this.account) : this.items;
@@ -333,4 +381,4 @@ class DodgeLog {
   }
 }
 
-module.exports = { DodgeLog, accountTag, likelyYou, rrDelta, cleanEntry, lastGames, lastLoss, remakesFrom, countLevel, LIMIT, KEEP_MS, SETTLE_MS, BUTTON_GAP_MS, LAST_GAMES, WARN_AT, BAD_AT };
+module.exports = { DodgeLog, accountTag, likelyYou, whoDodged, summary, rrDelta, cleanEntry, LIMIT, KEEP_MS, SETTLE_MS, BUTTON_GAP_MS };

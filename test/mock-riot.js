@@ -200,10 +200,11 @@ async function start() {
     if (req.url === '/chat/v4/presences' && state.presences) return json(res, 200, { presences: state.presences });
     if (req.url === '/chat/v4/presences') {
       const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
+      const me = () => enc(Object.assign({ isValid: true, partyPresenceData: { partyId: PARTY, partySize: 1, partyState: state.partyState || 'DEFAULT', partyVersion: state.partyVersion || 1 } }, state.loop ? { matchPresenceData: { sessionLoopState: state.loop } } : {}));
       const nested = (partyId) => enc({ isValid: true, partyPresenceData: { partyId, partySize: 1 }, playerPresenceData: { accountLevel: 1 } });
       const flat = (partyId) => enc({ isValid: true, partyId, partySize: 1 });
       return json(res, 200, { presences: [
-        { puuid: P[0], product: 'valorant', private: nested(PARTY) },
+        { puuid: P[0], product: 'valorant', private: me() },
         { puuid: P[1], product: 'valorant', private: nested(PARTY) },
         { puuid: P[2], product: 'valorant', private: nested(uuid(510)) },
         { puuid: P[3], product: 'valorant', private: 'not base64 json' },
@@ -305,8 +306,8 @@ async function start() {
       }
       if (/^mmr\/v1\/players\/[^/]+\/competitiveupdates$/.test(p)) {
         return json(res, 200, { Matches: [
-          { MatchID: uuid(700), MapID: MAP_URL, SeasonID: SEASON, MatchStartTime: Date.now() - 3600e3, TierAfterUpdate: 14, TierBeforeUpdate: 14, RankedRatingAfterUpdate: 47, RankedRatingBeforeUpdate: 29, RankedRatingEarned: 18, AFKPenalty: 0 },
-          { MatchID: uuid(701), MapID: '/Game/Maps/Unknown/Mystery', SeasonID: SEASON, MatchStartTime: Date.now() - 7200e3, TierAfterUpdate: 14, TierBeforeUpdate: 14, RankedRatingAfterUpdate: 29, RankedRatingBeforeUpdate: 43, RankedRatingEarned: -14, AFKPenalty: 0 },
+          { MatchID: compMatch(0), MapID: MAP_URL, SeasonID: SEASON, MatchStartTime: Date.now() - 1000, TierAfterUpdate: 14, TierBeforeUpdate: 14, RankedRatingAfterUpdate: 47, RankedRatingBeforeUpdate: 29, RankedRatingEarned: 18, AFKPenalty: 0 },
+          { MatchID: compMatch(1), MapID: '/Game/Maps/Unknown/Mystery', SeasonID: SEASON, MatchStartTime: Date.now() - 7200e3, TierAfterUpdate: 14, TierBeforeUpdate: 14, RankedRatingAfterUpdate: 29, RankedRatingBeforeUpdate: 43, RankedRatingEarned: -14, AFKPenalty: 0 },
         ] });
       }
       // Recent competitive games: the same 6 matches for everyone, except P[9] (none) and P[8] (one unreadable).
@@ -380,7 +381,7 @@ async function start() {
         });
       }
       if (/^parties\/v1\/players\//.test(p)) return json(res, 200, { Subject: P[0], CurrentPartyID: PARTY });
-      if (p === `parties/v1/parties/${PARTY}`) return json(res, 200, { ID: PARTY, Members: [{ Subject: P[0] }, { Subject: P[1] }], RestrictedSeconds: state.restrictedSeconds, EligibleQueues: ['competitive', 'unrated'], QueueIneligibilities: [] });
+      if (p === `parties/v1/parties/${PARTY}`) return json(res, 200, { ID: PARTY, State: state.partyState || undefined, Members: [{ Subject: P[0] }, { Subject: P[1] }], RestrictedSeconds: state.restrictedSeconds, EligibleQueues: ['competitive', 'unrated'], QueueIneligibilities: [] });
     }
     json(res, 404, { errorCode: 'RESOURCE_NOT_FOUND' });
   });

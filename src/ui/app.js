@@ -56,7 +56,7 @@
     ':where(.id-icon .ico){width:12px;height:12px}',
     ':where(.id-icon-done){opacity:1;color:var(--good-ink)}',
     ':where(.id-icon-failed){opacity:1;color:var(--bad-ink)}',
-    // leaderboard position of an Immortal+ player ("#312 · 187 RR")
+    // leaderboard position of an Immortal+ player ("#312, 187 RR")
     ':where(.lb-pos){color:var(--text);font-weight:600}',
     // Settings → Tabs: two columns of small switches
     ':where(.set-tabs){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px}',
@@ -219,7 +219,6 @@
   const TABS = () => ([
     ['games', tr('nav.games', null, 'Career'), tr('app.yourMatchHistoryWith', null, 'Your match history with scoreboards, like the game’s Career page.')],
     ['dodgelog', tr('nav.dodgelog', null, 'Dodge log'), tr('app.dodgesAndQueueDelays', null, 'Dodges and queue delays.')],
-    ['accounts', tr('nav.accounts', null, 'Accounts'), tr('app.yourSavedAccountsAnd', null, 'Your saved accounts and their match history.')],
     ['friends', tr('nav.friends', null, 'Friends'), tr('app.whosOnlineAndWhat', null, 'Who’s online and what they’re doing. Reads only while the page is open.')],
     ['store', tr('nav.store', null, 'Store'), tr('app.dailyOffersAndThe', null, 'Daily offers and the Night Market.')],
     ['reaction', tr('nav.reaction', null, 'Reaction test'), tr('app.reactionAndAimTests', null, 'Reaction and aim tests.')],
@@ -253,11 +252,10 @@
   }
 
   // Files each page needs, in load order. matches.js also draws the match history inside
-  // Accounts and Friends, so those load it too (it does nothing by itself until asked).
+  // Friends, so that loads it too (it does nothing by itself until asked).
   const PAGE_FILES = {
     games: { js: ['matches.js'], css: [] },
     friends: { js: ['matches.js', 'friends.js'], css: ['friends.css'] },
-    accounts: { js: ['matches.js', 'accounts.js'], css: ['accounts.css'] },
     sync: { js: ['syncpage.js'], css: ['syncpage.css'] },
     dodgelog: { js: ['dodgelog.js'], css: ['dodgelog.css'] },
     reaction: { js: ['rush.js', 'reaction.js'], css: ['reaction.css'] },
@@ -452,11 +450,20 @@
     return tile;
   }
 
+  /** The map's big picture for the match header, or null for a map Entry has no picture of. */
+  function mapSplash(name) {
+    const id = MAP_IDS[typeof name === 'string' ? name.trim() : ''];
+    if (!id) return null;
+    const img = h('img', { class: 'mh-art', src: `https://media.valorant-api.com/maps/${id}/splash.png`, alt: '', decoding: 'async' });
+    img.addEventListener('error', () => img.remove());
+    return img;
+  }
+
   // Shared with the other window scripts (matches.js, search.js). go and render are
   // function declarations further down, so they already exist here.
   // statsCard(player) is the expanded player card from Live match (Friends reuses it);
   // idIcons(player) is the copy + tracker pair that goes right of a visible name (null for a
-  // hidden one); rrText(rank) is "187 RR", or "#312 · 187 RR" for a ranked Immortal+ player;
+  // hidden one); rrText(rank) is "187 RR", or "#312, 187 RR" for a ranked Immortal+ player;
   // tabOn(key) says whether a tab is on in Settings → Tabs;
   // view() is the page on screen now, and a 'scout:view' event on window says when it changes
   // ('scout:tabs' when a tab is turned on or off).
@@ -469,7 +476,7 @@
     });
   }
 
-  window.ScoutUI = { h, icon, rankPill, tierIcon, agentChip, mapThumb, tierInfo, ago, fmtDate, num, countdown, go, render, statsCard, formPips, idIcons, rrText, leaderboardPos, tabOn, openSettings: (section) => openSettings(section), snap: () => snap, view: () => view };
+  window.ScoutUI = { h, icon, rankPill, tierIcon, agentChip, mapThumb, tierInfo, ago, fmtDate, num, countdown, go, render, statsCard, formPips, idIcons, rrText, leaderboardPos, tabOn, savedNote, closed: () => (snap && snap.status !== 'connected' ? notConnected() : null), openSettings: (section) => openSettings(section), snap: () => snap, view: () => view };
   // A new language: the sidebar is re-labelled by i18n.js; the top bar and page are drawn again.
   // Pages built by their own scripts drop their old elements on the same event, so draw a tick later.
   window.addEventListener('scout:lang', () => {
@@ -515,27 +522,49 @@
     });
   };
 
-  const GROUP_COLORS = ['#12a150', '#3b82f6', '#e83e8c', '#d97706', '#8b5cf6', '#ea580c'];
+  // a party's colour: the line down the left of its rows, and its words
+  const GROUP_COLORS = ['#3da394', '#6489d8', '#c08a3a', '#9d78c6', '#c4695c', '#7d9550'];
+  const groupColor = (g) => GROUP_COLORS[g.n % GROUP_COLORS.length];
 
+  /** "Your party" or "Party of 3", in the party's colour. */
   function groupBadge(g) {
     if (!g) return null;
     const others = g.size - 1;
-    const label = g.mine ? tr('app.yourParty', null, 'Your party') : tr('app.groupN', { n: String.fromCharCode(64 + g.n) }, 'Group {n}');
+    const label = g.mine ? tr('app.yourParty', null, 'Your party') : tr('app.partyOf', { length: g.size }, 'Party of {length}');
     const title = g.mine ? tr('app.queuedTogetherWithYou', { size: g.size }, 'Queued together with you ({size} in the party)') : others === 1 ? tr('app.queuedWithOne', null, 'Queued together with 1 other player in this match') : tr('app.queuedWithOthers', { n: others }, 'Queued together with {n} other players in this match');
-    return h('span', { class: 'badge badge-group', title, vars: { '--group': GROUP_COLORS[g.n % GROUP_COLORS.length] } }, h('span', { class: 'group-dot' }), `${label} · ${g.size}`);
+    return h('span', { class: 'party-word', title, text: label });
+  }
+  /** Party members next to each other, so one line can run down their rows; everyone else keeps their place. */
+  function byParty(players) {
+    const seen = new Set();
+    const out = [];
+    players.forEach((p, i) => {
+      if (seen.has(i)) return;
+      const n = p.group ? p.group.n : null;
+      players.forEach((q, k) => {
+        if (k !== i && (n === null || k < i || seen.has(k) || !q.group || q.group.n !== n)) return;
+        seen.add(k);
+        out.push([q, k]);
+      });
+    });
+    return out;
   }
 
   const FORM_GAMES = 10;
   // Last 10 ranked games as W / L boxes, NEWEST ON THE LEFT (like Tracker), then the RR they
   // added up to. The data comes oldest first. Hovering a box shows that game's RR.
-  function formPips(all) {
+  function formPips(all, results) {
     const form = (Array.isArray(all) ? all.slice(-FORM_GAMES) : []).filter((v) => Number.isFinite(v));
+    // the match's own result when Entry has it, else whether RR went up or down
+    const own = Array.isArray(results) && results.length === (Array.isArray(all) ? all.length : -1) ? results.slice(-FORM_GAMES) : null;
+    const res = form.map((v, i) => (own && own[i]) || (v > 0 ? 'w' : v < 0 ? 'l' : 'd'));
+    const shownRes = res.slice().reverse();
     if (!form.length) return h('span', { class: 'muted', text: '–' });
     const shown = form.slice().reverse(); // newest first
     const words = shown.map((v) => (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0')).join(', ');
     const net = form.reduce((a, b) => a + b, 0);
-    const wins = form.filter((v) => v > 0).length;
-    const losses = form.filter((v) => v < 0).length;
+    const wins = res.filter((x) => x === 'w').length;
+    const losses = res.filter((x) => x === 'l').length;
     const W = tr('app.winLetter', null, 'W');
     const L = tr('app.lossLetter', null, 'L');
     const rr = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + ' RR';
@@ -552,9 +581,9 @@
         { class: 'form-games' },
         shown.map((v, i) =>
           h('span', {
-            class: 'fgame ' + (v > 0 ? 'fgame-win' : v < 0 ? 'fgame-loss' : 'fgame-flat') + (i === 0 ? ' fgame-newest' : ''),
+            class: 'fgame ' + (shownRes[i] === 'w' ? 'fgame-win' : shownRes[i] === 'l' ? 'fgame-loss' : 'fgame-flat'),
             title: (i === 0 ? tr('app.newestGame', null, 'Newest game') + ': ' : '') + rr(v),
-            text: v > 0 ? W : v < 0 ? L : '–',
+            text: shownRes[i] === 'w' ? W : shownRes[i] === 'l' ? L : '–',
           })
         )
       ),
@@ -672,18 +701,18 @@
     }
     return null;
   }
-  /** "187 RR", or "#312 · 187 RR" for an Immortal+ player whose leaderboard place is known. */
+  /** "187 RR", or "#312, 187 RR" for an Immortal+ player whose leaderboard place is known. */
   function rrText(rank) {
     if (!rank || !(rank.tier >= 3)) return '';
     const pos = leaderboardPos(rank);
-    return (pos ? `#${num(pos)} · ` : '') + tr('ac.rr', { rr: rank.rr }, '{rr} RR');
+    return (pos ? `#${num(pos)}, ` : '') + tr('ac.rr', { rr: rank.rr }, '{rr} RR');
   }
   /** The rating beside a rank picture in a table: the number, with the leaderboard place when known. */
   function rrCell(rank) {
     if (!rank || !(rank.tier >= 3)) return null;
     const pos = leaderboardPos(rank);
     if (!pos) return h('span', { class: 'rr muted', text: `${rank.rr}` });
-    return h('span', { class: 'rr-lb muted', title: tr('app.numberOnTheLeaderboard', { pos: num(pos), rr: rank.rr }, 'Number {pos} on the leaderboard, {rr} RR') }, h('span', { class: 'lb-pos', text: `#${num(pos)}` }), tr('app.rr', { rr: rank.rr }, ' · {rr} RR'));
+    return h('span', { class: 'rr-lb muted', title: tr('app.numberOnTheLeaderboard', { pos: num(pos), rr: rank.rr }, 'Number {pos} on the leaderboard, {rr} RR') }, h('span', { class: 'lb-pos', text: `#${num(pos)}` }), tr('app.rr', { rr: rank.rr }, ', {rr} RR'));
   }
 
   // ---------- live match ----------
@@ -710,6 +739,16 @@
     return out;
   }
 
+  /** Two more columns when the window is wide: headshot % and games won. Nothing on narrower windows. */
+  function wideColumns(mode) {
+    const of = tr('app.lastGames', { v: mode.games || 10, label: mode.label }, 'last {v} {label} games');
+    const shown = statColumns(mode).map((c) => c[0]);
+    return [
+      hasField('hs', mode) && !shown.includes('HS%') ? ['HS%', tr('app.headshot', { of: of }, 'Headshot %, {of}'), (st) => h('span', { text: pct(st.hs) })] : ['', '', () => null],
+      hasField('win', mode) ? [tr('app.won', null, 'Won'), tr('app.won', null, 'Won'), (st) => h('span', { text: st.games ? Math.round((st.wins / st.games) * 100) + '%' : '–' })] : ['', '', () => null],
+    ];
+  }
+
   function statCell(p, pick) {
     const st = p.stats;
     if (!st || st.status === 'queued' || st.status === 'loading') return h('span', { class: 'muted loading-dots', title: tr('app.loadingRecentGames', null, 'Loading recent games'), text: '···' });
@@ -732,7 +771,7 @@
       h(
         'div',
         { class: 'pcard-head' },
-        h('span', { class: 'muted', text: st.games === 1 ? tr('app.modeLastOne', { mode: mode.label }, '{mode} · last 1 game') : tr('app.modeLastN', { mode: mode.label, n: st.games }, '{mode} · last {n} games') })
+        h('span', { class: 'muted', text: st.games === 1 ? tr('app.modeLastOne', { mode: mode.label }, '{mode}, last 1 game') : tr('app.modeLastN', { mode: mode.label, n: st.games }, '{mode}, last {n} games') })
       ),
       h(
         'div',
@@ -742,7 +781,7 @@
         hasField('adr', mode) ? tile('ADR', Math.round(st.adr)) : null,
         hasField('kpg', mode) ? tile(tr('app.killsPerGame2', null, 'Kills per game'), st.kpg == null ? '–' : Math.round(st.kpg)) : null,
         hasField('hs', mode) ? tile(tr('app.headshot2', null, 'Headshot %'), pct(st.hs)) : null,
-        hasField('win', mode) ? tile(tr('app.won', null, 'Won'), tr('app.of', { wins: st.wins, games: st.games }, '{wins} of {games}'), r && r.games ? tr('app.rankedThisActGames', { v: Math.round((r.wins / r.games) * 100), games: r.games }, '{v}% ranked this act · {games} games') : null) : null
+        hasField('win', mode) ? tile(tr('app.won', null, 'Won'), tr('app.of', { wins: st.wins, games: st.games }, '{wins} of {games}'), r && r.games ? tr('app.rankedThisActGames', { v: Math.round((r.wins / r.games) * 100), games: r.games }, '{v}% ranked this act, {games} games') : null) : null
       ),
       h(
         'div',
@@ -792,17 +831,17 @@
 
   function playerRow(p, showState, rowKey) {
     const badges = [];
-    if (p.isSelf) badges.push(h('span', { class: 'badge badge-you', text: tr('app.you', null, 'You') }));
     if (p.hidden) badges.push(h('span', { class: 'badge badge-hidden', title: tr('app.thisPlayerHidesTheir', null, 'This player hides their name, so it stays hidden here too'), text: tr('app.nameHidden', null, 'Name hidden') }));
     const stateText = p.state === 'locked' ? tr('app.lockedIn', null, 'Locked in') : p.state === 'selected' ? tr('app.picking', null, 'Picking') : tr('app.notPicked', null, 'Not picked');
     const agentName = !p.agent ? tr('app.noAgentYet', null, 'No agent yet') : p.agent.name !== p.name || showState ? p.agent.name : null;
     const sub = [];
     if (agentName) sub.push(h('span', { text: agentName }));
+    if (p.isSelf && !showState) sub.push(h('span', { class: 'you-word', text: tr('app.you', null, 'You') }));
     if (showState && p.agent) sub.push(h('span', { class: 'state state-' + (p.state || 'none'), text: stateText }));
     // Immortal and above: leaderboard place and rating, on the line under the name (the rank column is narrow)
     if (leaderboardPos(leaderRank(p))) sub.push(rrCell(leaderRank(p)));
     if (p.group) sub.push(groupBadge(p.group));
-    else if (p.inParty) sub.push(h('span', { class: 'badge', text: tr('app.yourParty', null, 'Your party') }));
+    else if (p.inParty) sub.push(h('span', { class: 'party-word', text: tr('app.yourParty', null, 'Your party') }));
     const ranked = p.rank && p.rank.tier >= 3;
     const open = expanded.has(rowKey);
     const toggle = () => {
@@ -813,7 +852,8 @@
     const row = h(
       'div',
       {
-        class: 'row row-click' + (p.isSelf ? ' row-self' : '') + (open ? ' row-open' : ''),
+        class: 'row row-click' + (p.isSelf ? ' row-self' : '') + (open ? ' row-open' : '') + (p.group ? ' row-party' : ''),
+        vars: p.group ? { '--group': groupColor(p.group) } : null,
         role: 'row',
         tabindex: '0',
         'aria-expanded': open ? 'true' : 'false',
@@ -830,16 +870,24 @@
       h(
         'div',
         { class: 'cell cell-name' },
-        h('div', { class: 'pline' }, playerName(p), p.tag ? h('span', { class: 'ptag', text: '#' + p.tag }) : null, idIcons(p), badges),
+        h('div', { class: 'pline' }, playerName(p), p.tag ? h('span', { class: 'ptag', text: '#' + p.tag }) : null, badges, idIcons(p)),
         sub.length ? h('div', { class: 'psub' }, sub) : null
       ),
       h('div', { class: 'cell cell-num', text: p.level == null ? '–' : p.level }),
-      h('div', { class: 'cell' }, rankPill(p.rank), ranked ? h('span', { class: 'rr muted', text: `${p.rank.rr}` }) : null),
+      h('div', { class: 'cell cell-rank' }, rankPill(p.rank), ranked ? h('span', { class: 'rr muted', text: `${p.rank.rr}` }) : null),
       h('div', { class: 'cell cell-peak' }, p.rank && p.rank.peak >= 3 ? rankPill({ tier: p.rank.peak }) : h('span', { class: 'muted', text: '–' })),
       statColumns(liveStatsMode).map(([, , pick]) => h('div', { class: 'cell cell-num' }, statCell(p, pick))),
-      h('div', { class: 'cell' }, formPips(p.form))
+      wideColumns(liveStatsMode).map(([label, , pick]) => h('div', { class: 'cell cell-num cell-wide' }, label ? statCell(p, pick) : null)),
+      h('div', { class: 'cell cell-form' }, formPips(p.form, p.formRes))
     );
     return open ? [row, statsCard(p)] : [row];
+  }
+
+  /** The team's average rank, from the players who have one. */
+  function avgRank(players) {
+    const t = players.map((p) => (p.rank && p.rank.tier) || 0).filter((x) => x >= 3);
+    if (!t.length) return null;
+    return h('span', { class: 'team-avg', text: tr('app.avgRank', { r: tierInfo(Math.round(t.reduce((a, b) => a + b, 0) / t.length)).name }, 'Avg {r}') });
   }
 
   function teamTable(team, showState) {
@@ -848,25 +896,19 @@
       { class: 'team team-' + team.key + (team.players.length > 10 ? ' team-dense' : '') },
       h(
         'div',
-        { class: 'team-head' },
-        h('h3', { text: kn(team.title) }),
-        h('span', { class: 'muted team-hint', text: tr('app.playersStatsLastClick', { length: team.players.length, label: liveStatsMode.label, v: liveStatsMode.games || 10 }, '{length} players · stats: {label} · last {v} · click a player for more') })
-      ),
-      h(
-        'div',
         { class: 'table', role: 'table' },
         h(
           'div',
           { class: 'row row-head', role: 'row' },
-          h('div', { class: 'cell' }),
-          h('div', { class: 'cell', text: tr('app.player', null, 'Player') }),
+          h('div', { class: 'cell cell-team' }, h('h3', { text: kn(team.title) }), avgRank(team.players)),
           h('div', { class: 'cell cell-num', title: tr('top.levelTitle', null, 'Account level'), text: tr('app.lvl', null, 'Lvl') }),
-          h('div', { class: 'cell', text: tr('app.rankRr', null, 'Rank · RR') }),
+          h('div', { class: 'cell cell-rank', text: tr('ac.rank', null, 'Rank') }),
           h('div', { class: 'cell', title: tr('app.highestRankReachedIn', null, 'Highest rank reached in any act'), text: tr('app.peak', null, 'Peak') }),
           statColumns(liveStatsMode).map(([label, title]) => h('div', { class: 'cell cell-num', title, text: label })),
-          h('div', { class: 'cell', title: tr('app.ratingGainedOrLostNewest', { FORM_GAMES: FORM_GAMES }, 'Rating gained or lost in the last {FORM_GAMES} ranked games, newest first'), text: liveStatsMode.queue === 'competitive' ? tr('app.last', { FORM_GAMES: FORM_GAMES }, 'Last {FORM_GAMES}') : tr('app.rankedLast', { FORM_GAMES: FORM_GAMES }, 'Ranked · last {FORM_GAMES}') })
+          wideColumns(liveStatsMode).map(([label, title]) => h('div', { class: 'cell cell-num cell-wide', title, text: label })),
+          h('div', { class: 'cell cell-form', title: tr('app.ratingGainedOrLostNewest', { FORM_GAMES: FORM_GAMES }, 'Rating gained or lost in the last {FORM_GAMES} ranked games, newest first'), text: liveStatsMode.queue === 'competitive' ? tr('app.last', { FORM_GAMES: FORM_GAMES }, 'Last {FORM_GAMES}') : tr('app.rankedLast', { FORM_GAMES: FORM_GAMES }, 'Ranked, last {FORM_GAMES}') })
         ),
-        team.players.map((p, i) => playerRow(p, showState, `${team.key}-${i}`))
+        byParty(team.players).map(([p, i]) => playerRow(p, showState, `${team.key}-${i}`))
       )
     );
   }
@@ -912,12 +954,13 @@
     if (err.code === 'NETWORK') return tr('conn.network', null, 'Entry couldn’t reach Riot’s servers. Check your internet connection; Entry keeps trying.');
     if (st >= 500) return tr('conn.server', null, 'Riot’s servers had a problem. Entry tries again by itself.');
     if (st === 400) return tr('conn.badRequest', null, 'Riot turned the request down. Press Reconnect to read the game’s version and your sign-in again.');
+    if ((err.code === 'NO_GAME' || err.code === 'NO_CLIENT') && snap && snap.status !== 'connected') return tr('app.valorantIsNotRunning', null, 'VALORANT is not running');
     if (err.code === 'NO_GAME' || err.code === 'NO_CLIENT') return tr('conn.lost', null, 'Entry lost the connection to the game. Press Reconnect.');
     return kn(err.message) || tr('conn.unknown', null, 'Something went wrong while reading from Riot.');
   }
 
-  /** "AUTH · 403 · BAD_CLAIMS": the technical part, for bug reports. */
-  const errorCodeLine = (err) => [err.code, err.status, err.riotCode].filter(Boolean).join(' · ');
+  /** "AUTH, 403, BAD_CLAIMS": the technical part, for bug reports. */
+  const errorCodeLine = (err) => [err.code, err.status, err.riotCode].filter(Boolean).join(', ');
 
   /** The Reconnect button: reads the lockfile, sign-in, region and version again. */
   function reconnectButton(after) {
@@ -1096,7 +1139,7 @@
 
   // ---------- Game mode: the switch that is always on the Live match page ----------
   const gameModeOn = () => !settings || settings.gameMode !== false;
-  function gameModeBar() {
+  function gameModeBar(mini) {
     const live = snap && snap.live;
     const playing = snap && snap.status === 'connected' && live && (live.phase === 'pregame' || live.phase === 'ingame');
     const on = gameModeOn();
@@ -1112,11 +1155,18 @@
       render();
     });
     const sub = !on ? tr('app.offEntryKeepsEvery', null, 'Off: Entry keeps every tab updating in the background while you play.') : tr('app.entryGoesQuietWhile', null, 'Entry goes quiet while you play, so nothing slows your game down. Live match keeps updating; everything else catches up after the match.');
+    if (mini) return h('label', { class: 'gmode-mini' + (on && playing ? ' on' : ''), title: sub }, h('span', { text: tr('top.gameMode', null, 'Game mode') }), input);
     return h('label', { class: 'gmode' + (on && playing ? ' gmode-active' : '') }, h('span', { class: 'gmode-text' }, h('strong', { text: tr('top.gameMode', null, 'Game mode') }), h('span', { class: 'muted', text: sub })), input);
   }
 
   // ---------- Agent select: time left to lock in ----------
   let lockTimer = null;
+  /** Time that has passed, as m:ss or h:mm:ss. */
+  function clock(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const p = (n) => String(n).padStart(2, '0');
+    return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`;
+  }
   function lockLeftText(at) {
     const left = Math.max(0, Math.round((at - Date.now()) / 1000));
     return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
@@ -1151,216 +1201,197 @@
   // ---------- Lobby (menus): your queue and party ----------
   function lobbyView(lobby) {
     const members = (lobby && Array.isArray(lobby.members) ? lobby.members : []).slice(0, 5);
+    const queueing = !!(lobby && lobby.queueing);
+    const since = queueing && Number.isFinite(lobby.queueSince) ? lobby.queueSince : null;
+    const servers = queueing && Array.isArray(lobby.servers) ? lobby.servers : [];
     const head = h(
       'div',
-      { class: 'match-head' },
-      h('span', { class: 'phase phase-menus', text: lobby && lobby.queueing ? tr('page.inQueue', null, 'In queue') : tr('page.inLobby', null, 'In the lobby') }),
-      h('h2', { text: kn(lobby && lobby.queue) || tr('page.noQueue', null, 'No queue picked') }),
-      h('span', { class: 'match-meta', text: members.length > 1 ? tr('app.partyOf', { length: members.length }, 'Party of {length}') : tr('app.solo', null, 'Solo') })
-    );
-    const rows = members.map((m) =>
+      { class: 'match-head mh-lobby' + (queueing ? ' mh-queue' : '') },
       h(
-        'li',
-        { class: 'lobby-member' },
-        h('span', { class: 'lobby-name' }, h('span', { class: 'pname', text: (m.tag ? m.name : kn(m.name)) || tr('app.partyMember', null, 'Party member') }), m.tag ? h('span', { class: 'ptag', text: '#' + m.tag }) : null, m.isSelf ? h('span', { class: 'badge badge-you', text: tr('app.you', null, 'You') }) : null, m.owner ? h('span', { class: 'badge', title: tr('app.partyLeader', null, 'Party leader'), text: tr('app.leader', null, 'Leader') }) : null),
-        h('span', { class: 'lobby-level muted', text: m.level != null ? tr('app.lvl2', { level: m.level }, 'Lvl {level}') : '' }),
-        h('span', { class: 'lobby-rank' }, m.rank ? rankPill(m.rank) : h('span', { class: 'muted', text: tr('app.unrated', null, 'Unrated') }))
-      )
+        'div',
+        { class: 'mh-main' },
+        h('h2', { text: kn(lobby && lobby.queue) || tr('page.noQueue', null, 'No queue picked') }),
+        h('div', { class: 'match-meta', title: servers.join(', ') }, h('span', { class: 'phase phase-menus', text: queueing ? tr('page.inQueue', null, 'In queue') : tr('page.inLobby', null, 'In the lobby') }), h('span', { text: members.length > 1 ? tr('app.partyOf', { length: members.length }, 'Party of {length}') : tr('app.solo', null, 'Solo') }), servers.length ? h('span', { text: servers.slice(0, 3).join(', ') }) : null)
+      ),
+      since ? h('div', { class: 'mh-act' }, h('span', { class: 'qtimer', 'data-since': String(since), role: 'timer', text: clock(Date.now() - since) })) : null
     );
-    return [head, rows.length ? h('ul', { class: 'lobby-list', 'aria-label': tr('app.yourParty', null, 'Your party') }, rows) : null, h('p', { class: 'note', text: tr('app.queueUpYourTeam', null, 'Queue up. Your team shows here during agent select, and both teams once the match loads.') })];
+    const rows = members.map((m) => {
+      const art = h('span', { class: 'lb-art', 'aria-hidden': 'true' }, h('span', { class: 'agent-initials', text: initials(m.name) }));
+      if (m.card) {
+        const img = h('img', { src: m.card, alt: '', decoding: 'async' });
+        img.addEventListener('error', () => img.remove());
+        art.append(img);
+      }
+      return h(
+        'li',
+        { class: 'lb-card' + (m.isSelf ? ' lb-self' : '') },
+        art,
+        h(
+          'div',
+          { class: 'lb-who' },
+          h('span', { class: 'lb-name' }, h('span', { class: 'pname', text: (m.tag ? m.name : kn(m.name)) || tr('app.partyMember', null, 'Party member') }), m.tag ? h('span', { class: 'ptag', text: '#' + m.tag }) : null),
+          h('span', { class: 'lb-sub muted' }, m.rank ? rankPill(m.rank) : h('span', { text: tr('app.unrated', null, 'Unrated') }), m.level != null ? h('span', { text: tr('app.lvl2', { level: m.level }, 'Lvl {level}') }) : null)
+        ),
+        m.owner ? h('span', { class: 'badge', title: tr('app.partyLeader', null, 'Party leader'), text: tr('app.leader', null, 'Leader') }) : null
+      );
+    });
+    return [head, rows.length ? h('ul', { class: 'lb-list', 'aria-label': tr('app.yourParty', null, 'Your party') }, rows) : null, h('p', { class: 'note', text: tr('app.queueUpYourTeam', null, 'Queue up. Your team shows here during agent select, and both teams once the match loads.') })];
   }
 
-  // ---------- Live match games (src/ui/rushlive.js has the rules) ----------
-  // A row of game buttons while you're in the menus or the queue: Neon Rush and the
-  // single-player games (minigames.js). A game opens only when pressed (or, opt-in, the last
-  // one when a queue starts). The panel closes when agent select starts (or, with "Keep
-  // games open in agent select", it stays). With "Play games during a match" (on by default)
-  // an open game stays open when the match loads and the buttons are there in the match;
-  // off, it closes when the match loads and can't be opened in a match.
-  const RL = () => window.ScoutRushLive;
-  let rushLive = { open: false, queueing: false, dismissed: false };
+  // ---------- Games on Live match (src/ui/livegames.js has the rules) ----------
+  // In the lobby and the queue the picked game is on the page, ready to click. In agent select
+  // and in a match it is one line you can open; so it is after "Hide". A game that is running
+  // when the match is found pauses.
+  const RL = () => window.ScoutLiveGames;
+  let lgState = { phase: null, opened: false };
   let lgPanel = null; // the panel element, kept between renders
+  let lgNow = null; // the game that is open, or null for the icons
   const lgGames = {}; // id → { root, api } once made
   let lgLoading = false;
   const lgFailed = new Set(); // games whose files didn't load (not tried again until Entry restarts)
   const LG_NAMES = {
-    rush: ['lg.rush', 'Neon Rush'],
+    flight: ['lg.flight', 'Drone dash'],
+    tower: ['lg.tower', 'Tower'],
     snake: ['lg.snake', 'Snake'],
     breaker: ['lg.breaker', 'Block breaker'],
     blockfall: ['lg.blockfall', 'Blockfall'],
-    dodge: ['lg.dodge', 'Bullet dodge'],
-    drift: ['lg.drift', 'Drifter'],
-    runner: ['lg.runner', 'Runner'],
-    lanes: ['lg.lanes', 'Lanes'],
-    orbit: ['lg.orbit', 'Orbit'],
   };
+  const LG_OWN = ['snake', 'breaker', 'blockfall']; // drawn by minigames.js itself; the rest by mobilegames.js
   const lgName = (id) => tr(LG_NAMES[id][0], null, LG_NAMES[id][1]);
-  // Small original glyphs for the picker (24px grid).
-  const LG_ICONS = {
-    rush: () => [svg('path', { d: 'M12 3l3 6 6 1-4.5 4.2L18 21l-6-3.3L6 21l1.5-6.8L3 10l6-1z', fill: '#ff4d9d' })],
-    snake: () => [svg('path', { d: 'M4 17h6a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h9', fill: 'none', stroke: '#9b7bff', 'stroke-width': '3', 'stroke-linecap': 'round' }), svg('circle', { cx: '19.5', cy: '5', r: '2', fill: '#ffd166' })],
-    breaker: () => [svg('rect', { x: '3', y: '3', width: '5', height: '3', rx: '1', fill: '#2fd9ff' }), svg('rect', { x: '9.5', y: '3', width: '5', height: '3', rx: '1', fill: '#9b7bff' }), svg('rect', { x: '16', y: '3', width: '5', height: '3', rx: '1', fill: '#ff4d9d' }), svg('rect', { x: '6', y: '7.5', width: '5', height: '3', rx: '1', fill: '#9b7bff' }), svg('circle', { cx: '13', cy: '14', r: '2', fill: '#ffffff' }), svg('rect', { x: '7', y: '19', width: '10', height: '2.5', rx: '1.25', fill: '#ff4d9d' })],
-    blockfall: () => [svg('path', { d: 'M3 15h6v6H3zM9 15h6v6H9z', fill: '#2fd9ff' }), svg('path', { d: 'M15 9h6v12h-6z', fill: '#ff4d9d' }), svg('path', { d: 'M6 3h6v6H6zM12 3h6v6h-6zM9 9h6v6H9z', fill: '#9b7bff' })],
-    dodge: () => [svg('circle', { cx: '12', cy: '13', r: '3', fill: '#ffffff', stroke: '#2fd9ff', 'stroke-width': '2' }), svg('circle', { cx: '4', cy: '5', r: '1.8', fill: '#ff4d9d' }), svg('circle', { cx: '20', cy: '7', r: '1.8', fill: '#ff4d9d' }), svg('circle', { cx: '18', cy: '19', r: '1.8', fill: '#ff4d9d' }), svg('circle', { cx: '5', cy: '19', r: '1.8', fill: '#ff4d9d' }), svg('circle', { cx: '12', cy: '3', r: '1.8', fill: '#ff4d9d' })],
-    drift: () => [svg('path', { d: 'M12 3l5 14-5-3-5 3z', fill: 'none', stroke: '#ffffff', 'stroke-width': '1.8', 'stroke-linejoin': 'round' }), svg('path', { d: 'M17 17l4 2-1 3-4-1z', fill: '#9b7bff' }), svg('circle', { cx: '12', cy: '21', r: '1.5', fill: '#ff8f6b' })],
-    runner: () => [svg('rect', { x: '5', y: '6', width: '5', height: '9', rx: '2', fill: '#ff4d9d' }), svg('path', { d: 'M2 19h20', stroke: '#ff4d9d', 'stroke-width': '2' }), svg('rect', { x: '15', y: '13', width: '4', height: '6', rx: '1', fill: '#2fd9ff' })],
-    lanes: () => [svg('path', { d: 'M8 2v20M16 2v20', stroke: '#ffffff', 'stroke-width': '1.5', 'stroke-dasharray': '3 3', opacity: '0.6' }), svg('rect', { x: '9.5', y: '14', width: '5', height: '7', rx: '1.5', fill: '#ff4d9d' }), svg('rect', { x: '17.5', y: '3', width: '5', height: '7', rx: '1.5', fill: '#9b7bff' }), svg('rect', { x: '1.5', y: '6', width: '5', height: '7', rx: '1.5', fill: '#2fd9ff' })],
-    orbit: () => [svg('circle', { cx: '12', cy: '12', r: '3', fill: '#ffd166' }), svg('circle', { cx: '12', cy: '12', r: '8.5', fill: 'none', stroke: '#9b7bff', 'stroke-width': '1.5' }), svg('circle', { cx: '20.5', cy: '12', r: '2.2', fill: '#2fd9ff' }), svg('circle', { cx: '6', cy: '6', r: '1.8', fill: '#ff4d9d' })],
-  };
-  const lgIcon = (id) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...LG_ICONS[id]());
+  /** 'away' (no game open) | 'menus' | 'pregame' | 'ingame' */
   function livePhase() {
-    if (!snap || snap.status !== 'connected' || snap.clientOnly) return { phase: 'away', queueing: false };
-    const live = snap.live || { phase: 'menus' };
-    return { phase: live.phase || 'menus', queueing: !!(live.lobby && live.lobby.queueing) };
+    if (!snap || snap.status !== 'connected' || snap.clientOnly) return 'away';
+    return (snap.live && snap.live.phase) || 'menus';
   }
-  function lgStopAll() {
-    for (const g of Object.values(lgGames)) if (g && g.api) g.api.stop();
+  const lgRunning = () => Object.values(lgGames).some((g) => g && g.api.running());
+  function lgStopAll(why) {
+    for (const g of Object.values(lgGames)) if (g) g.api.stop(why);
   }
-  function rushStep(user) {
-    if (!RL()) return;
-    const next = RL().step(rushLive, livePhase(), RL().load(), user);
-    if (next.closed) lgStopAll();
-    rushLive = { open: next.open, queueing: next.queueing, dismissed: next.dismissed };
+  /** What the panel should be now; `user` is 'show' or 'hide' after a press. */
+  function lgStep(user) {
+    const next = RL().step(lgState, { phase: livePhase(), running: lgRunning() }, RL().load(), user);
+    lgState = { phase: next.phase, opened: next.opened };
+    if (user) RL().save(next.prefs);
+    if (next.paused) {
+      lgStopAll(tr('set.matchFound', null, 'Match found'));
+      if (view === 'live') $view.scrollTop = 0; // agent select is above the game
+    } else if (!next.open) lgStopAll();
+    return next;
   }
-  /** Loads and makes game `id` once (Neon Rush lives in the Reaction test's files). */
+  /** Loads and makes game `id` once. */
   function lgEnsure(id) {
     if (lgGames[id]) return Promise.resolve(lgGames[id]);
-    const files = id === 'rush' ? ['reaction.css', 'rush.js', 'reaction.js'] : ['minigames.css', 'minigames-core.js', 'minigames.js'];
+    const files = ['gamekit.js', 'minigames-core.js', 'minigames.js'].concat(LG_OWN.includes(id) ? [] : ['mobile-core.js', 'mobilegames.js']);
     return Promise.all(files.map(loadFile)).then(() => {
-      if (id === 'rush') {
-        const R = window.ScoutReaction;
-        const made = R && typeof R.makeRush === 'function' ? R.makeRush({ compact: true }) : null;
-        if (made && made.api) {
-          made.arena.classList.add('live-rush-arena');
-          lgGames.rush = { root: made.arena, api: made.api };
-        }
-      } else if (window.ScoutMiniGames) {
-        const g = window.ScoutMiniGames.make(id, h);
-        if (g) lgGames[id] = { root: g.root, api: g };
-      }
+      const g = window.ScoutMiniGames ? window.ScoutMiniGames.make(id, h) : null;
+      if (g) lgGames[id] = { root: g.root, api: g };
       return lgGames[id] || null;
     });
   }
-  // A new language: the single-player games are made again (in the new language) the next
-  // time they're shown; Neon Rush translates itself.
+  // A new language: the games are made again, in it, the next time they're shown.
   window.addEventListener('scout:lang', () => {
     for (const id of Object.keys(lgGames)) {
-      if (id === 'rush') continue;
-      if (lgGames[id] && lgGames[id].api) lgGames[id].api.stop();
+      if (lgGames[id]) lgGames[id].api.stop();
       delete lgGames[id];
     }
-    if (rushLive.open && view === 'live') openGames();
   });
-  // Screenshots (test fixtures only): put game `id` in a mid-game state.
-  if (typeof api.fixturePhase === 'function') window.__lgDemo = (id, end) => lgGames[id] && lgGames[id].api._demo && (end && lgGames[id].api._demoEnd ? lgGames[id].api._demoEnd() : lgGames[id].api._demo());
-  /** Opens the panel on game `id` (or the last one played). */
-  function openGames(id) {
-    if (RL() && id) RL().save(RL().pick(RL().load(), id));
-    const game = RL() ? RL().load().game : 'snake';
-    // switching games stops the one that was running
-    for (const [k, g] of Object.entries(lgGames)) if (k !== game && g && g.api) g.api.stop();
-    rushStep('open');
+  // The still picture follows the window's size (a running game draws itself anyway).
+  window.addEventListener('resize', () => {
+    const g = lgPanel && lgPanel.isConnected && lgNow ? lgGames[lgNow] : null;
+    if (g && !g.api.running()) g.api.paint();
+  });
+  // Screenshots and tests (fixtures only).
+  if (typeof api.fixturePhase === 'function') window.__lgGames = lgGames;
+  /** Opens game `id` and starts it (the first time ever it says how to play first). null: back to the icons. */
+  function openGame(id) {
+    for (const [k, g] of Object.entries(lgGames)) if (k !== id && g) g.api.stop();
+    if (!id && lgNow && lgGames[lgNow]) lgGames[lgNow].api.stop();
+    lgNow = id;
     render(); // liveGamesBlock loads the game if it isn't made yet
-    if (lgPanel && lgPanel.isConnected) lgPanel.scrollIntoView({ block: 'nearest' });
+    if (!id) return;
+    lgEnsure(id).then((g) => {
+      if (g && lgNow === id && view === 'live' && g.root.isConnected && lgBest(id)) requestAnimationFrame(() => g.api.play());
+    });
   }
-  function closeGames() {
-    rushStep('close');
+  /** Your best in a game, or 0. */
+  function lgBest(id) {
+    try {
+      const n = JSON.parse(localStorage.getItem('scoutboard.liveGames.best') || '{}')[id];
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    } catch {
+      return 0;
+    }
+  }
+  function foldGames(user) {
+    lgStep(user);
     render();
+    if (user === 'show' && lgPanel && lgPanel.isConnected) lgPanel.scrollIntoView({ block: 'nearest' });
   }
-  function lgPicker(current, compact) {
-    const bests = window.ScoutMiniGames ? window.ScoutMiniGames.loadBests() : {};
-    return h(
-      'div',
-      { class: compact ? 'lg-cta-games' : 'lg-pick', role: 'group', 'aria-label': tr('lg.pick', null, 'Choose a game') },
-      RL().GAMES.map((id) =>
-        h(
-          'button',
-          { class: 'lg-chip', type: 'button', 'data-game': id, 'aria-pressed': !compact && id === current ? 'true' : 'false', onclick: () => openGames(id) },
-          lgIcon(id),
-          lgName(id),
-          !compact && bests[id] ? h('span', { class: 'lg-best', text: window.ScoutMiniGames.fmtBest ? window.ScoutMiniGames.fmtBest(id, bests[id]) : String(bests[id]) }) : null
-        )
-      )
-    );
-  }
-  /** The line beside the game buttons: what happens to a game you open now. */
-  function lgCtaText(prefs) {
-    const ph = livePhase().phase;
-    if (ph === 'ingame') return tr('lg.waitMatch', null, 'Something to play during the match. Pauses when you tab back into the game.');
-    if (prefs.inMatch && (prefs.keepInAgentSelect || ph === 'pregame')) return tr('lg.waitShort', null, 'Something to play while you wait.');
-    return tr('lg.wait', null, 'Something to play while you wait. It closes when the match loads.');
-  }
-  /** The note in the open panel's head: when it will close (or that it won't). */
-  function lgNote(prefs) {
-    const ph = livePhase().phase;
-    if (ph === 'ingame') return tr('lg.inMatch', null, 'Open during the match. Pauses when you tab back into the game.');
-    if (ph === 'pregame') return prefs.inMatch ? tr('lg.stays', null, 'Stays open into the match.') : tr('lg.pregame', null, 'Stays open in agent select; closes when the match loads.');
-    if (!prefs.keepInAgentSelect) return tr('lg.untilSelect', null, 'Closes when agent select starts.');
-    return prefs.inMatch ? tr('lg.stays', null, 'Stays open into the match.') : tr('lg.untilMatch', null, 'Closes when the match loads.');
-  }
-  /** The game buttons or the open panel for Live match, or null when they aren't allowed now. */
+  /** The games for Live match: the panel, its one-line form, or null when they're turned off. */
   function liveGamesBlock() {
     if (!RL()) return null;
-    rushStep();
-    const prefs = RL().load();
-    if (!RL().allowed(livePhase().phase, prefs)) return null;
-    if (!rushLive.open) {
-      return h(
-        'div',
-        { class: 'live-rush-cta lg-cta' },
-        h('span', { class: 'live-rush-text' }, h('strong', { text: tr('lg.title', null, 'Games') }), h('span', { class: 'muted', text: lgCtaText(prefs) })),
-        lgPicker(prefs.game, true)
-      );
-    }
-    // the open panel
-    const game = prefs.game;
+    const now = lgStep();
+    if (!now.prefs.show) return null;
+    const title = tr('lg.title', null, 'Games');
+    if (!now.open) return h('div', { class: 'lg-line' }, h('span', { class: 'muted', text: title }), h('button', { class: 'btn btn-quiet', type: 'button', text: tr('lg.show', null, 'Show'), onclick: () => foldGames('show') }));
+    const game = lgNow;
     // Built once and updated in place: the open game's element is never taken out of the page
-    // while it's shown, so a run (and Neon Rush's captured mouse) isn't interrupted.
-    if (!lgPanel) {
-      lgPanel = h(
-        'section',
-        { class: 'live-rush live-games', 'aria-label': tr('lg.title', null, 'Games') },
-        h('div', { class: 'live-rush-head' }, h('strong', { class: 'lg-head-title' }), h('span', { class: 'muted live-rush-note' }), h('button', { class: 'btn btn-quiet live-rush-close', type: 'button', onclick: closeGames })),
-        h('div', { class: 'lg-pick-slot' }),
-        h('div', { class: 'lg-body' })
+    // while it's shown, so a round (and its captured mouse) isn't interrupted.
+    if (!lgPanel) lgPanel = h('section', { class: 'live-games' }, h('div', { class: 'lg-head' }), h('div', { class: 'lg-body' }));
+    const [headEl, bodyEl] = lgPanel.children;
+    const g = lgGames[game];
+    if (!g || !g.api.running()) {
+      lgPanel.setAttribute('aria-label', title);
+      headEl.replaceChildren(
+        game ? h('button', { class: 'btn btn-quiet lg-back', type: 'button', text: tr('lg.all', null, 'All games'), onclick: () => openGame(null) }) : h('h3', { text: title }),
+        ...(game ? [h('h3', { text: lgName(game) })] : []),
+        h('button', { class: 'btn btn-quiet lg-hide', type: 'button', text: tr('lg.hide', null, 'Hide'), onclick: () => foldGames('hide') })
       );
     }
-    const note = lgNote(prefs);
-    lgPanel.querySelector('.lg-head-title').textContent = tr('lg.title', null, 'Games');
-    lgPanel.querySelector('.live-rush-note').textContent = note;
-    lgPanel.querySelector('.live-rush-close').textContent = tr('lg.close', null, 'Close');
-    const slot = lgPanel.querySelector('.lg-pick-slot');
-    const running = Object.values(lgGames).some((x) => x && x.api && x.api.running());
-    if (!running || slot.dataset.game !== game || slot.dataset.lang !== (window.ScoutI18n ? window.ScoutI18n.lang() : 'en')) {
-      slot.dataset.game = game;
-      slot.dataset.lang = window.ScoutI18n ? window.ScoutI18n.lang() : 'en';
-      slot.replaceChildren(lgPicker(game, false));
+    loadFile('minigames.css');
+    if (!game) {
+      // the icons: a picture, a name, your best
+      bodyEl.replaceChildren(
+        h('div', { class: 'lg-menu', role: 'group', 'aria-label': tr('lg.pick', null, 'Choose a game') }, RL().GAMES.map((id) => {
+          const best = lgBest(id);
+          return h('button', { class: 'lg-icon', type: 'button', 'data-game': id, onclick: () => openGame(id) }, h('img', { src: `games/icon_${id}.webp`, alt: '', draggable: 'false' }), h('span', { class: 'lg-name', text: lgName(id) }), h('span', { class: 'lg-best', text: best ? tr('lg.best', { n: best }, 'Best {n}') : '' }));
+        }))
+      );
+      return lgPanel;
     }
-    const g = lgGames[game];
     if (!g && !lgLoading && !lgFailed.has(game)) {
       // not made yet (or made again after a language change): load it, then draw again
       lgLoading = true;
       lgEnsure(game).then((made) => {
         lgLoading = false;
         if (!made) lgFailed.add(game);
-        render();
+        if (view === 'live') render();
       });
     }
-    const bodyEl = lgPanel.querySelector('.lg-body');
-    const want = g ? g.root : null;
-    if (want) {
-      if (bodyEl.firstChild !== want || bodyEl.childNodes.length !== 1) bodyEl.replaceChildren(want);
-    } else bodyEl.replaceChildren(h('div', { class: 'live-rush-cta' }, h('span', { class: 'muted', text: lgLoading ? tr('lg.loading', null, 'Loading…') : tr('lg.noLoad', null, 'This game could not load.') })));
-    if (g && g.api && !g.api.running()) g.api.paint();
+    if (g) {
+      if (bodyEl.firstChild !== g.root || bodyEl.childNodes.length !== 1) bodyEl.replaceChildren(g.root);
+      // drawn once it is on the page and has a size
+      if (!g.api.running()) requestAnimationFrame(() => g.root.isConnected && !g.api.running() && g.api.paint());
+    } else bodyEl.replaceChildren(h('p', { class: 'note lg-wait', text: lgFailed.has(game) ? tr('lg.noLoad', null, 'This game could not load.') : tr('lg.loading', null, 'Loading…') }));
     return lgPanel;
+  }
+
+  // The same picture element is kept while the map stays the same, so a redraw never reloads it.
+  let mapArt = { name: null, el: null };
+  function mapArtFor(name) {
+    if (mapArt.name !== name) mapArt = { name, el: mapSplash(name) };
+    return mapArt.el;
   }
 
   // ---------- views ----------
   function viewLive() {
-    const bar = gameModeBar();
     const body = viewLiveBody();
-    const rush = liveGamesBlock();
-    return [bar].concat(Array.isArray(body) ? body : [body], rush ? [rush] : []);
+    const games = liveGamesBlock();
+    // with a match or lobby header, the switch sits in it, so your team starts higher up
+    const list = (Array.isArray(body) ? body : [body]).flat(3).filter(Boolean);
+    const head = list.find((n) => n.classList && n.classList.contains('match-head'));
+    if (head) head.append(gameModeBar(true));
+    return (head ? [] : [gameModeBar()]).concat(list, games ? [games] : []);
   }
   function viewLiveBody() {
     if (snap.status !== 'connected') return notConnected();
@@ -1381,18 +1412,28 @@
     const matchKey = `${live.phase}|${live.map}|${(live.teams || []).map((t) => t.players.map((p) => p.agent && p.agent.name).join(',')).join('/')}`;
     if (expandedFor !== null && expandedFor.split('|')[0] !== live.phase) expanded.clear();
     expandedFor = matchKey;
+    const canDodge = pregame && typeof api.dodge === 'function';
     const head = h(
       'div',
-      { class: 'match-head' },
-      h('span', { class: 'phase phase-' + live.phase, text: pregame ? tr('set.agentSelect', null, 'Agent select') : tr('page.inMatch', null, 'In match') }),
-      h('h2', { text: live.map || tr('page.unknownMap', null, 'Unknown map') }),
-      h('span', { class: 'match-meta', text: [kn(live.mode), kn(live.side)].filter(Boolean).join(' · ') }),
-      live.server ? h('span', { class: 'match-server', title: tr('app.theGameServerThis', null, 'The game server this match is played on'), text: tr('app.server', { server: live.server }, 'Server · {server}') }) : null,
-      pregame ? lockCountdown(live.lockEndsAt) : null,
-      pregame && dodgeOn() && typeof api.dodge === 'function' ? dodgeControl() : null,
-      // Switched off: a quiet pointer to where it is turned back on.
-      pregame && !dodgeOn() && typeof api.dodge === 'function'
-        ? h('button', { class: 'btn btn-quiet dodge-off', type: 'button', title: tr('app.settingsLiveMatchShow', null, 'Settings → Live match → Show the Dodge button in agent select'), text: tr('app.dodgeIsOffSettings', null, 'Dodge is off · Settings'), onclick: () => openSettings('live-match') })
+      { class: 'match-head mh-map' },
+      mapArtFor(live.map),
+      h(
+        'div',
+        { class: 'mh-main' },
+        h('h2', { text: live.map || tr('page.unknownMap', null, 'Unknown map') }),
+        h('div', { class: 'match-meta' }, h('span', { class: 'phase phase-' + live.phase, text: pregame ? tr('set.agentSelect', null, 'Agent select') : tr('page.inMatch', null, 'In match') }), [kn(live.mode), kn(live.side), live.server].filter(Boolean).map((x) => h('span', { text: x })))
+      ),
+      pregame
+        ? h(
+            'div',
+            { class: 'mh-act' },
+            lockCountdown(live.lockEndsAt),
+            canDodge && dodgeOn() ? dodgeControl() : null,
+            // Switched off: a quiet pointer to where it is turned back on.
+            canDodge && !dodgeOn()
+              ? h('button', { class: 'btn btn-quiet dodge-off', type: 'button', title: tr('app.settingsLiveMatchShow', null, 'Settings → Live match → Show the Dodge button in agent select'), text: tr('app.dodgeIsOffSettings', null, 'Dodge is off, Settings'), onclick: () => openSettings('live-match') })
+              : null
+          )
         : null
     );
     if (!pregame && dodgeEl) {
@@ -1411,20 +1452,21 @@
     const since = Date.now() - SESSION_MS;
     let wins = 0;
     let losses = 0;
+    let rr = 0;
     for (const m of items) {
       if (!m || !m.at || m.at < since) continue;
+      rr += Number(m.rrEarned) || 0;
       // the game's own result when the list carries it, else whether rating went up or down
       const won = typeof m.won === 'boolean' ? m.won : m.result === 'win' ? true : m.result === 'loss' ? false : null;
       if (won === true || (won === null && m.rrEarned > 0)) wins++;
       else if (won === false || (won === null && m.rrEarned < 0)) losses++;
     }
-    return { wins, losses };
+    return { wins, losses, rr };
   }
 
   // Pages drawn by their own script: [the script's global(s), then the title and text shown if it didn't load].
   const OWN_PAGES = () => ({
     games: ['ScoutMatches', tr('app.careerIsNotAvailable', null, 'Career is not available'), tr('app.theMatchBrowserDid', null, 'The match browser did not load. Restart Entry to try again.')],
-    accounts: ['ScoutAccounts', tr('app.accountsAreNotAvailable', null, 'Accounts are not available'), tr('ac.theAccountListDid', null, 'The account list did not load. Restart Entry to try again.')],
     sync: ['ScoutSync', tr('app.settingsSyncIsNot2', null, 'Settings sync is not available'), tr('app.settingsSyncDidNot', null, 'Settings sync did not load. Restart Entry to try again.')],
     dodgelog: ['ScoutDodgeLog', tr('app.theDodgeLogIs', null, 'The dodge log is not available'), tr('app.theDodgeLogDid', null, 'The dodge log did not load. Restart Entry to try again.')],
     reaction: ['ScoutReaction', tr('app.theReactionTestIs', null, 'The reaction test is not available'), tr('app.theReactionTestDid', null, 'The reaction test did not load. Restart Entry to try again.')],
@@ -1527,7 +1569,7 @@
           { class: 'nm-titles' },
           h('span', { class: 'nm-kicker' }, icon('moon'), tr('app.openNow', null, 'Open now')),
           h('h2', { class: 'nm-title', text: tr('page.nightMarket', null, 'Night Market') }),
-          h('p', { class: 'nm-sub', text: bestOff ? tr('app.yourPersonalOffersBest', { length: offers.length, bestOff: bestOff }, 'Your {length} personal offers, best deal first · up to {bestOff}% off') : tr('app.yourPersonalOffers', { length: offers.length }, 'Your {length} personal offers') })
+          h('p', { class: 'nm-sub', text: bestOff ? tr('app.yourPersonalOffersBest', { length: offers.length, bestOff: bestOff }, 'Your {length} personal offers, best deal first, up to {bestOff}% off') : tr('app.yourPersonalOffers', { length: offers.length }, 'Your {length} personal offers') })
         ),
         s.nightEndsAt
           ? h('div', { class: 'nm-timer' }, h('span', { class: 'nm-timer-label', text: tr('app.endsIn', null, 'Ends in') }), h('span', { class: 'countdown nm-countdown', 'data-ends': s.nightEndsAt, text: countdown(s.nightEndsAt - Date.now()) }))
@@ -1641,28 +1683,36 @@
     );
   }
 
+  /** While the game is closed: this page is what Entry last saw. */
+  function savedNote(at, more) {
+    return h('p', { class: 'saved-note', role: 'status' }, h('span', { class: 'saved-dot', 'aria-hidden': 'true' }), h('span', { text: tr('app.savedFrom', { ago: ago(at) }, 'VALORANT isn’t open. This is what Entry last saw, {ago}.') + (more ? ' ' + more : '') }));
+  }
+
   function viewStore() {
-    if (snap.status !== 'connected') return notConnected();
-    const s = snap.store;
+    const saved = snap.status !== 'connected' && snap.saved && snap.saved.store ? snap.saved : null;
+    if (snap.status !== 'connected' && !saved) return notConnected();
+    const s = saved ? saved.store : snap.store;
+    const old = !!saved && !(s.dailyEndsAt > Date.now()); // the shop has changed since
     if (!s) return pageError('store') || emptyState(tr('app.storeNotLoadedYet', null, 'Store not loaded yet'), kn(snap.message) || tr('app.yourDailyOffersWill', null, 'Your daily offers will show here in a moment.'));
     const out = [];
     const warn = errorBanner('store');
     if (warn) out.push(warn);
-    const top = [walletRow(s.wallet), accountWorthBlock()].filter(Boolean);
-    if (top.length) out.push(h('div', { class: 'store-top' }, top));
-    if (nightActive(s)) out.push(nightShowcase(s));
+    if (saved) out.push(savedNote(saved.at, old ? tr('app.shopChanged', null, 'Your shop has reset since then.') : null));
     out.push(
       h(
         'div',
         { class: 'section-head' },
         h('h2', { text: tr('page.dailyOffers', null, 'Daily offers') }),
-        h('span', { class: 'muted' }, tr('app.newOffersIn', null, 'New offers in '), h('span', { class: 'countdown', 'data-ends': s.dailyEndsAt, text: countdown(s.dailyEndsAt - Date.now()) })),
-        h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.refresh', null, 'Refresh'), onclick: () => api.refresh('store').then(apply) })
+        old ? null : h('span', { class: 'muted' }, tr('app.newOffersIn', null, 'New offers in '), h('span', { class: 'countdown', 'data-ends': s.dailyEndsAt, text: countdown(s.dailyEndsAt - Date.now()) })),
+        saved ? null : h('button', { class: 'btn btn-quiet', type: 'button', text: tr('ac.refresh', null, 'Refresh'), onclick: () => api.refresh('store').then(apply) })
       ),
-      h('div', { class: 'skins' }, (s.daily || []).map(skinCard))
+      h('div', { class: 'skins' + (old ? ' skins-old' : '') }, (s.daily || []).map(skinCard))
     );
-    const acc = accessoryStore(s.accessories);
+    if (nightActive(s)) out.push(nightShowcase(s));
+    const acc = saved && s.accessories && !(s.accessories.endsAt > Date.now()) ? null : accessoryStore(s.accessories);
     if (acc) out.push(acc);
+    const extra = [walletRow(s.wallet), saved ? null : accountWorthBlock()].filter(Boolean);
+    if (extra.length) out.push(h('div', { class: 'store-top store-end' }, extra));
     return out;
   }
 
@@ -1967,7 +2017,7 @@
     appIdInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') saveAppId();
     });
-    const showRank = switchRow(tr('set.showRank', null, 'Show my rank'), tr('app.forExampleGoldRr', null, 'For example “Gold 3 · 47 RR” with the rank picture.'), canDiscord && discord.showRank !== false, (on, input) => {
+    const showRank = switchRow(tr('set.showRank', null, 'Show my rank'), tr('app.forExampleGoldRr', null, 'For example “Gold 3, 47 RR” with the rank picture.'), canDiscord && discord.showRank !== false, (on, input) => {
       input.disabled = true;
       setDiscord({ showRank: on }, 'discordRank');
     }, !canDiscord);
@@ -2065,20 +2115,19 @@
       !canUpdates || !repo
     );
 
-    // Live match games: shown as buttons by default, never forced open
-    const rl = RL() ? RL().load() : { show: true, keepInAgentSelect: true, openInQueue: false, inMatch: true };
-    const setRush = (patch, key) => {
-      if (RL()) RL().save(patch);
-      rushStep();
-      if (view === 'live') render();
-      drawBody(body, key);
-    };
-    const rushShow = switchRow(tr('set.lgShow', null, 'Show games in Live match'), tr('set.lgShowDesc', null, 'Snake, Block breaker, Blockfall, Neon Rush and more while you’re in the menus or in the queue. Nothing opens unless you press it.'), rl.show, (on) => setRush({ show: on }, 'rushShow'), !RL());
-    const rushKeep = switchRow(tr('set.lgKeep', null, 'Keep games open in agent select'), tr('set.lgKeepDesc', null, 'On: they stay open through agent select and into the match. Off: they close when agent select starts, and you can open them again in the match.'), rl.keepInAgentSelect, (on) => setRush({ keepInAgentSelect: on }, 'rushKeep'), !RL() || !rl.show);
-    const rushQueue = switchRow(tr('set.lgQueue', null, 'Open your last game when you start queueing'), tr('set.lgQueueDesc', null, 'Opens it for you once per queue. Close it and it stays closed until the next queue.'), rl.openInQueue, (on) => setRush({ openInQueue: on }, 'rushQueue'), !RL() || !rl.show);
-    rushShow.input.dataset.focus = 'rushShow';
-    rushKeep.input.dataset.focus = 'rushKeep';
-    rushQueue.input.dataset.focus = 'rushQueue';
+    // Games on Live match
+    const gamesOn = switchRow(
+      tr('set.lgShow', null, 'Show games in Live match'),
+      tr('set.lgShowDesc', null, 'Two aim warm-ups, Snake, Block breaker and Blockfall, for the lobby and the queue. In a match they fold into one line.'),
+      !!RL() && RL().load().show,
+      (on) => {
+        RL().save({ show: on });
+        if (view === 'live') render();
+        drawBody(body, 'gamesOn');
+      },
+      !RL()
+    );
+    gamesOn.input.dataset.focus = 'gamesOn';
 
     tabIn.input.dataset.focus = 'tabIn';
     trayRow.input.dataset.focus = 'closeToTray';
@@ -2099,8 +2148,8 @@
         [tr('set.liveMatch', null, 'Live match'), 'Live match'],
         dodgeSwitch.el,
         h('p', { class: 'set-desc muted', text: canDodge ? tr('set.dodgeNote', null, 'On by default. Shown in agent select of every mode that has one (Deathmatch and some event modes have none). Dodging uses an unofficial part of the Riot Client that Riot has not approved for apps; any risk is to your account.') : tr('app.thisSettingIsNot', null, 'This setting is not available in this version.') }),
-        rushShow.el, rushKeep.el, rushQueue.el, h('p', { class: 'set-desc muted', text: tr('set.lgNote', null, 'Neon Rush is the game from Reaction test; the others are quick single-player games. Best scores stay on this PC. Opening a game when you start queueing is off by default.') })),
-      settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el, h('p', { class: 'set-desc muted', text: canTabIn ? tr('set.offDefault', null, 'Off by default.') : tr('app.offByDefaultThis', null, 'Off by default. This setting is not available in this version.') })),
+        gamesOn.el),
+      settingsSection([tr('set.matchFound', null, 'Match found'), 'Match found'], tabIn.el),
       settingsSection(
         [tr('set.discord', null, 'Discord status'), 'Discord status'],
         discordOn.el,
@@ -2123,7 +2172,7 @@
         ),
         fold)
       ),
-      settingsSection([tr('set.startup', null, 'Startup'), 'Startup'], trayRow.el, startWin.el, startMin ? startMin.el : null, h('p', { class: 'set-desc muted', text: !canStartup ? tr('app.offByDefaultThis', null, 'Off by default. This setting is not available in this version.') : startup.available === false ? tr('app.offByDefaultIt', null, 'Off by default. It takes effect in the installed app, not in this development copy.') : tr('set.offDefault', null, 'Off by default.') })),
+      settingsSection([tr('set.startup', null, 'Startup'), 'Startup'], trayRow.el, startWin.el, startMin ? startMin.el : null, canStartup && startup.available === false ? h('p', { class: 'set-desc muted', text: tr('app.offByDefaultIt', null, 'Off by default. It takes effect in the installed app, not in this development copy.') }) : null),
       settingsSection(
         [tr('set.updates', null, 'Updates'), 'Updates'],
         updates.el,
@@ -2175,7 +2224,7 @@
     const names = { live: tr('nav.live', null, 'Live match'), career: tr('nav.games', null, 'Career'), store: tr('nav.store', null, 'Store') };
     const errRow = (area) => {
       const e = d.errors && d.errors[area];
-      return row(tr('diag.lastError', { page: names[area] }, 'Last error · {page}'), e ? errorReason(e) : tr('diag.noErrors', null, 'None'), e ? errorCodeLine(e) : null);
+      return row(tr('diag.lastError', { page: names[area] }, 'Last error, {page}'), e ? errorReason(e) : tr('diag.noErrors', null, 'None'), e ? errorCodeLine(e) : null);
     };
     const rl = c.rateLimitedUntil && c.rateLimitedUntil > Date.now() ? tr('conn.rateIn', { s: secsTo(c.rateLimitedUntil) }, 'Riot is limiting requests. Retrying in {s}s.') : tr('diag.noErrors', null, 'None');
     const lf = c.lastFailure;
@@ -2188,7 +2237,7 @@
       row(tr('diag.region', null, 'Region / shard'), c.region ? `${String(c.region).toUpperCase()} / ${String(c.shard || '').toUpperCase()}` : null, diagSource('r', c.regionSource)),
       row(tr('diag.version', null, 'Game version'), c.clientVersion, diagSource('v', c.versionSource)),
       row(tr('diag.rateLimit', null, 'Rate limit'), rl),
-      lf ? row(tr('diag.lastProblem', null, 'Last connection problem'), kn(lf.message) || lf.code, [lf.step, lf.code].filter(Boolean).join(' · ')) : null,
+      lf ? row(tr('diag.lastProblem', null, 'Last connection problem'), kn(lf.message) || lf.code, [lf.step, lf.code].filter(Boolean).join(', ')) : null,
       errRow('live'),
       errRow('career'),
       errRow('store')
@@ -2246,7 +2295,9 @@
   }
 
   function drawBody(body, focusKey) {
+    const top = body.scrollTop;
     body.replaceChildren(...buildSheetBody(body).flat(3).filter(Boolean));
+    body.scrollTop = top;
     if (focusKey) {
       const el = body.querySelector(`[data-focus="${focusKey}"]`);
       if (el && !el.disabled) el.focus();
@@ -2400,10 +2451,8 @@
       gap: '12px',
       flexWrap: 'wrap',
       padding: '8px 24px',
-      background: 'var(--accent-tint)',
-      borderBottom: '1px solid var(--accent-line)',
+      background: 'var(--surface-2)',
       color: 'var(--text)',
-      fontSize: '13px',
     });
   }
 
@@ -2412,7 +2461,6 @@
   function offerButton(text, onclick, quiet, disabled) {
     const b = h('button', { class: 'btn' + (quiet ? ' btn-quiet' : ''), type: 'button', text, onclick, disabled: !!disabled });
     b.style.padding = '5px 14px';
-    b.style.fontSize = '12.5px';
     return b;
   }
 
@@ -2462,11 +2510,15 @@
 
   function renderOffer() {
     if (!$offer) return;
-    const live = snap && snap.status === 'connected' && snap.syncOffer && snap.syncOffer.profileId ? snap.syncOffer : null;
+    const here = view === 'sync';
+    const live = here && snap && snap.status === 'connected' && snap.syncOffer && snap.syncOffer.profileId ? snap.syncOffer : null;
     // A finished copy keeps its message until closed; anything else follows the snapshot.
     let st = offerState;
-    if (st && st.phase !== 'done' && st.phase !== 'undone' && (!live || offerKey(live) !== st.key)) st = offerState = null;
-    const o = st ? st.offer : live && !offerDone.has(offerKey(live)) ? live : null;
+    if (here && st && st.phase !== 'done' && st.phase !== 'undone' && (!live || offerKey(live) !== st.key)) st = offerState = null;
+    // not during agent select or a match: a copy only counts from the next game start anyway
+    const phase = snap && snap.live && snap.live.phase;
+    const busyPlaying = phase === 'pregame' || phase === 'ingame';
+    const o = !here ? null : st ? st.offer : live && !busyPlaying && !offerDone.has(offerKey(live)) ? live : null;
     if (!o) {
       if (!$offer.hidden) {
         $offer.hidden = true;
@@ -2512,7 +2564,7 @@
 
   // ---------- update card (top right) ----------
   // Portable copy: "New update available" with Download (the release page), once per app open,
-  // gone after a minute. Installed copy: "Downloading update · 42%", then "Update ready" with
+  // gone after a minute. Installed copy: "Downloading update, 42%", then "Update ready" with
   // Restart; both stay until closed (the update installs when Entry quits anyway).
   const UPDATE_SHOW_MS = 60 * 1000;
   const UPDATE_SEEN_KEY = 'scoutboard.updateShown'; // per window session: a reload doesn't show it again
@@ -2617,8 +2669,10 @@
   }
   function renderTop() {
     const kids = [];
-    const a = snap.account;
-    if (snap.status === 'connected' && a) {
+    const off = snap.status !== 'connected' && !!snap.saved; // closed: your last known rank and store
+    const src = off ? snap.saved : snap;
+    const a = src.account;
+    if ((snap.status === 'connected' || off) && a) {
       const t = a.rank ? tierInfo(a.rank.tier) : null;
       const data = a.rank ? tierData(a.rank.tier) : null;
       // Your rank opens your career: Matches on the Competitive tab. Off in Settings → not a button.
@@ -2628,26 +2682,27 @@
           careerOn ? 'button' : 'div',
           careerOn ? { class: 'me me-career', type: 'button', 'aria-label': tr('top.career', null, 'Open your career'), title: tr('top.career', null, 'Open your career'), onclick: openCareer } : { class: 'me' },
           rankPill(a.rank),
-          a.level != null ? h('span', { class: 'chip me-level', title: tr('top.levelTitle', null, 'Account level'), text: tr('top.level', { n: a.level }, `Level ${a.level}`) }) : null,
           a.rank && a.rank.tier >= 3 && a.rank.tier < 24
-            ? h('div', { class: 'meter', title: tr('top.rrOf', { rr: a.rank.rr }, `${a.rank.rr} of 100 rating`), vars: { '--rank': (data && data.color) || t.color, '--fill': Math.max(0, Math.min(100, a.rank.rr)) + '%' } }, h('span', { class: 'meter-fill' }), h('span', { class: 'meter-text', text: tr('app.rr2', { rr: a.rank.rr }, '{rr} / 100 RR') }))
+            ? h('div', { class: 'meter', title: tr('top.rrOf', { rr: a.rank.rr }, `${a.rank.rr} of 100 rating`), vars: { '--rank': (data && data.color) || t.color, '--fill': Math.max(0, Math.min(100, a.rank.rr)) + '%' } }, h('span', { class: 'meter-text', text: tr('ac.rr', { rr: a.rank.rr }, '{rr} RR') }), h('span', { class: 'meter-bar' }, h('span', { class: 'meter-fill' })))
             : a.rank && a.rank.tier >= 24
-              ? h('span', { class: 'chip me-rr', title: leaderboardPos(a.rank) ? tr('app.yourPlaceOnThe', null, 'Your place on the leaderboard, and your rating') : tr('app.yourRating', null, 'Your rating'), text: rrText(a.rank) })
-              : null
+              ? h('span', { class: 'me-rr', title: leaderboardPos(a.rank) ? tr('app.yourPlaceOnThe', null, 'Your place on the leaderboard, and your rating') : tr('app.yourRating', null, 'Your rating'), text: rrText(a.rank) })
+              : null,
+          a.level != null ? h('span', { class: 'me-level', title: tr('top.levelTitle', null, 'Account level'), text: tr('top.level', { n: a.level }, `Level ${a.level}`) }) : null
         )
       );
       // A2: the rest of the bar, compact: session W–L, wallet VP, store reset, Game mode.
       const info = [];
-      const ranked = (snap.matches && snap.matches.items) || [];
-      if (ranked.length) {
+      const ranked = (src.matches && src.matches.items) || [];
+      if (off) info.push(h('span', { class: 'top-chip', title: tr('app.savedFrom', { ago: ago(src.at) }, 'VALORANT isn’t open. This is what Entry last saw, {ago}.'), text: tr('conn.off', null, 'VALORANT not running') }));
+      if (ranked.length && !off) {
         const ses = sessionRecord(ranked);
-        if (ses.wins || ses.losses) info.push(h('span', { class: 'chip top-chip top-wl', title: tr('top.sessionTitle', null, 'Ranked wins and losses in the last 6 hours') }, h('span', { class: 'top-k', text: tr('top.session', null, 'Session') }), h('span', { class: 'session-wl' }, h('span', { text: String(ses.wins) }), h('span', { class: 'session-wl-sep', text: '–' }), h('span', { text: String(ses.losses) }))));
+        if (ses.wins || ses.losses) info.push(h('span', { class: 'top-chip top-wl', title: tr('top.sessionTitle', null, 'Ranked wins and losses in the last 6 hours') }, h('span', { class: 'top-k', text: tr('top.session', null, 'Session') }), h('span', { class: 'session-wl' }, h('span', { text: String(ses.wins) }), h('span', { class: 'session-wl-sep', text: '–' }), h('span', { text: String(ses.losses) })), h('span', { class: 'session-rr ' + (ses.rr > 0 ? 'up' : ses.rr < 0 ? 'down' : ''), text: (ses.rr > 0 ? '+' : ses.rr < 0 ? '−' : '') + Math.abs(ses.rr) + ' RR' })));
       }
-      const st = snap.store;
-      if (st && st.wallet && Number.isFinite(st.wallet.vp)) info.push(h('span', { class: 'chip top-chip', title: tr('top.vpTitle', null, 'VALORANT Points in your wallet') }, h('span', { class: 'top-k', text: 'VP' }), h('strong', { text: num(st.wallet.vp) })));
-      if (st && st.dailyEndsAt > Date.now()) info.push(h('span', { class: 'chip top-chip', title: tr('top.storeResetsTitle', null, 'Time until the daily store resets') }, h('span', { class: 'top-k', text: tr('top.storeResets', null, 'Store resets') }), h('span', { class: 'countdown', 'data-ends': st.dailyEndsAt, text: countdown(st.dailyEndsAt - Date.now()) })));
+      const st = src.store;
+      if (st && st.wallet && Number.isFinite(st.wallet.vp)) info.push(h('span', { class: 'top-chip', title: tr('top.vpTitle', null, 'VALORANT Points in your wallet') }, h('span', { class: 'top-k', text: 'VP' }), h('strong', { text: num(st.wallet.vp) })));
+      if (st && st.dailyEndsAt > Date.now()) info.push(h('span', { class: 'top-chip', title: tr('top.storeResetsTitle', null, 'Time until the daily store resets') }, h('span', { class: 'top-k', text: tr('top.storeResets', null, 'Store resets') }), h('span', { class: 'countdown', 'data-ends': st.dailyEndsAt, text: countdown(st.dailyEndsAt - Date.now()) })));
       const live = snap.live;
-      if (gameModeOn() && live && (live.phase === 'pregame' || live.phase === 'ingame')) info.push(h('span', { class: 'chip top-chip top-game', title: tr('top.gameModeTitle', null, 'Game mode: background work is paused until the match ends') }, tr('top.gameMode', null, 'Game mode')));
+      if (view !== 'live' && gameModeOn() && live && (live.phase === 'pregame' || live.phase === 'ingame')) info.push(h('span', { class: 'top-chip top-game', title: tr('top.gameModeTitle', null, 'Game mode: background work is paused until the match ends') }, tr('top.gameMode', null, 'Game mode')));
       if (info.length) kids.push(h('div', { class: 'top-info' }, info));
     } else {
       kids.push(h('div', { class: 'me' }, h('span', { class: 'muted me-off', text: tr('top.notConnected', null, 'Not connected') })));
@@ -2674,7 +2729,7 @@
     let text = tr('conn.off', null, 'VALORANT not running');
     if (snap.status === 'connected') {
       cls = snap.message ? 'warn' : 'on';
-      text = snap.clientOnly ? tr('conn.clientOnly', null, 'Riot Client only') : tr('conn.connected', null, 'Connected') + (snap.account && snap.account.region ? ' · ' + snap.account.region.toUpperCase() : '');
+      text = snap.clientOnly ? tr('conn.clientOnly', null, 'Riot Client only') : tr('conn.connected', null, 'Connected') + (snap.account && snap.account.region ? ', ' + snap.account.region.toUpperCase() : '');
     } else if (snap.status === 'no-game' && (snap.reason === 'no-tokens' || snap.reason === 'no-region')) {
       // VALORANT is there, but Entry can't use it yet: not the same as waiting for it.
       cls = 'warn';
@@ -2696,14 +2751,14 @@
   }
 
   // These pages draw themselves and keep their own state.
-  const SELF_DRAWN = new Set(['friends', 'accounts', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause', 'pastnames']);
+  const SELF_DRAWN = new Set(['friends', 'sync', 'dodgelog', 'reaction', 'crosshair', 'aimroutines', 'board', 'replays', 'autopause', 'pastnames']);
   // Pages that show something about the signed-in account: drawn again when it changes.
-  const ACCOUNT_PAGES = new Set(['accounts', 'sync', 'dodgelog', 'friends']);
+  const ACCOUNT_PAGES = new Set(['sync', 'dodgelog', 'friends']);
   let mounted = null; // the view that is in the page right now
 
   /**
-   * Redraw the window. A snapshot arriving while a self-drawn page (Friends, Lineups,
-   * Accounts) is open only updates the top bar and sidebar, so typing and whatever
+   * Redraw the window. A snapshot arriving while a self-drawn page (Friends,
+   * Dodge log) is open only updates the top bar and sidebar, so typing and whatever
    * is open there aren't disturbed; those pages call ScoutUI.render() themselves when their
    * own content changes.
    */
@@ -2746,7 +2801,7 @@
     const kids = [body].flat(3).filter(Boolean);
     const keep = lgPanel && lgPanel.parentNode === $view && kids.includes(lgPanel) ? lgPanel : null;
     if (keep) {
-      // the games panel stays where it is, so a run (and Neon Rush's captured mouse) isn't interrupted
+      // the games panel stays where it is, so a run (and its captured mouse) isn't interrupted
       for (const c of [...$view.childNodes]) if (c !== keep) c.remove();
       const i = kids.indexOf(keep);
       keep.before(...kids.slice(0, i));
@@ -2778,7 +2833,7 @@
       const source = next.status === 'connected' && next.account ? `${next.account.name || ''}#${next.account.tag || ''}` : '';
       if (lastSource !== null && source !== lastSource) sourceChanged = true;
       lastSource = source;
-      rushStep(); // Neon Rush on Live match follows the game even while another tab is open
+      if (RL()) lgStep(); // a round pauses as soon as the match is found
     }
     render({ fromSnapshot: true });
   }
@@ -2802,8 +2857,8 @@
     }
     return true;
   }
-  // One listener on the sidebar: it runs after a page's own listener on its item (Accounts and
-  // Friends go back to their list there), whenever that page's script was loaded.
+  // One listener on the sidebar: it runs after a page's own listener on its item (Friends goes
+  // back to its list there), whenever that page's script was loaded.
   if ($nav) {
     $nav.addEventListener('click', (e) => {
       const b = e.target && e.target.closest ? e.target.closest('.nav-item[data-view]') : null;
@@ -2815,14 +2870,18 @@
   }
 
 
-  // The one clock in the window: countdowns on the page and the store timer in the sidebar.
+  // The one clock in the window: countdowns on the page and the time you've been in the queue.
   // It only runs while the window can be seen.
   function tick() {
     document.querySelectorAll('.countdown[data-ends]').forEach((el) => {
       const text = countdown(Number(el.dataset.ends) - Date.now());
       if (el.textContent !== text) el.textContent = text;
     });
-    // the Night Market pill and the store timer come and go by themselves
+    document.querySelectorAll('[data-since]').forEach((el) => {
+      const text = clock(Date.now() - Number(el.dataset.since));
+      if (el.textContent !== text) el.textContent = text;
+    });
+    // the Night Market pill comes and goes by itself
     if (snap) renderNavExtras();
   }
   let ticker = null;

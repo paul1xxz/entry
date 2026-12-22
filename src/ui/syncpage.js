@@ -147,7 +147,7 @@
     if (s.scopedSensitivity != null) parts.push(tr('sy.scoped', { scopedSensitivity: sens(s.scopedSensitivity) }, 'Scoped {scopedSensitivity}'));
     if (s.keybindCount != null) parts.push((s.keybindCount === 1 ? tr('sy.oneKeybind', null, '1 keybind') : tr('sy.keybindsN', { n: s.keybindCount }, '{n} keybinds')));
     if (s.settingCount != null) parts.push((s.settingCount === 1 ? tr('sy.oneSetting', null, '1 setting in all') : tr('sy.settingsN', { n: s.settingCount }, '{n} settings in all')));
-    return parts.length ? parts.join(' · ') : tr('sy.noSummaryForThese', null, 'No summary for these settings');
+    return parts.length ? parts.join(', ') : tr('sy.noSummaryForThese', null, 'No summary for these settings');
   }
 
   const when = (ts) => (ts ? UI().fmtDate(ts) : tr('sy.unknownDate', null, 'unknown date'));
@@ -448,7 +448,7 @@
         S.renameId === p.id ? renameForm(p) : h('div', { class: 'sy-line' }, h('span', { class: 'sy-name', text: p.name }), badges),
         h('div', { class: 'sy-meta', text: summaryLine(s) }),
         crosshairLine(s, p),
-        h('div', { class: 'sy-meta muted', title: p.createdAt ? ago(p.createdAt) : null, text: tr('sy.savedFrom', { v: p.fromAccount || tr('sy.anUnknownAccount', null, 'an unknown account'), createdAt: when(p.createdAt) }, 'Saved from {v} · {createdAt}') })
+        h('div', { class: 'sy-meta muted', title: p.createdAt ? ago(p.createdAt) : null, text: tr('sy.savedFrom', { v: p.fromAccount || tr('sy.anUnknownAccount', null, 'an unknown account'), createdAt: when(p.createdAt) }, 'Saved from {v}, {createdAt}') })
       ),
       h('div', { class: 'sy-actions' }, actions)
     );

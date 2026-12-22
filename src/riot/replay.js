@@ -7,7 +7,7 @@
 // every living player stood (and which way they looked) at that moment, plus
 // where and when the spike was planted and defused. That is enough to draw a
 // round on the minimap: positions are exact at those moments and estimated
-// (straight lines) in between.
+// in between (likely ways over the floor from paths.js, else straight lines).
 //
 // Two steps:
 //   fromMatchDetails(raw, { selfId, namesInMatch, assets }) -> "source": the match
@@ -46,6 +46,44 @@ const HOW = {
   Surrendered: 'Surrender',
 };
 const HOW_BY_CODE = { Elimination: 'Elimination', Detonate: 'Spike detonated', Defuse: 'Spike defused', Surrendered: 'Surrender' };
+
+// Riot's fixed IDs for the guns, so a replay can name them without asking anyone.
+const WEAPONS = Object.freeze({
+  '63e6c2b6-4a8e-869c-3d4c-e38355226584': 'Odin',
+  '55d8a0f4-4274-ca67-fe2c-06ab45efdf58': 'Ares',
+  '9c82e19d-4575-0200-1a81-3eacf00cf872': 'Vandal',
+  '8db0a1bf-4a50-832a-4566-faaaa6d250ca': 'Warden',
+  'ae3de142-4d85-2547-dd26-4e90bed35cf7': 'Bulldog',
+  'ee8e8d15-496b-07ac-e5f6-8fae5d4c7b1a': 'Phantom',
+  'ec845bf4-4f79-ddda-a3da-0db3774b2794': 'Judge',
+  '910be174-449b-c412-ab22-d0873436b21b': 'Bucky',
+  '44d4e95c-4157-0037-81b2-17841bf2e8e3': 'Frenzy',
+  '29a0cfab-485b-f5d5-779a-b59f85e204a8': 'Classic',
+  '410b2e0b-4ceb-1321-1727-20858f7f3477': 'Bandit',
+  '1baa85b4-4c70-1284-64bb-6481dfc3bb4e': 'Ghost',
+  'e336c6b8-418d-9340-d77f-7a9e4cfe0702': 'Sheriff',
+  '42da8ccc-40d5-affc-beec-15aa47b42eda': 'Shorty',
+  'a03b24d3-4319-996d-0f8c-94bbfba1dfc7': 'Operator',
+  '4ade7faa-4cf1-8376-95ef-39884480959b': 'Guardian',
+  '5f0aaf7a-4289-3998-d5ff-eb9a5cf7ef5c': 'Outlaw',
+  'c4883e50-4494-202c-3ec3-6b8a9284f00b': 'Marshal',
+  '462080d1-4035-2937-7c09-27aa2a5c27a7': 'Spectre',
+  'f7e1b454-4ad4-1063-ec0a-159e56b58941': 'Stinger',
+  '2f59173c-4bed-b6c3-2191-dea9b58be9c7': 'Melee',
+});
+/** What a kill was made with: { gun: { id, name, icon } }, { slot: 'C'|'Q'|'E'|'X' } or {} when the data doesn't say. */
+function killTool(k) {
+  const w = String((k && k.weapon) || '');
+  const id = w.toLowerCase();
+  if (WEAPONS[id]) return { gun: gunOf(id) };
+  if (/^melee$/i.test((k && k.kind) || '')) return { gun: gunOf('2f59173c-4bed-b6c3-2191-dea9b58be9c7') };
+  const slot = { grenadeability: 'C', ability1: 'Q', ability2: 'E', ultimate: 'X' }[id];
+  return slot ? { slot } : {};
+}
+function gunOf(id) {
+  const key = String(id || '').toLowerCase();
+  return WEAPONS[key] ? { id: key, name: WEAPONS[key], icon: `https://media.valorant-api.com/weapons/${key}/killstreamicon.png` } : null;
+}
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -137,6 +175,8 @@ function modeLabel(gameMode, queueID) {
     return '';
   }
 }
+
+const weaponId = (w) => (typeof w === 'string' && WEAPONS[w.toLowerCase()] ? w.toLowerCase() : null);
 
 function loc(l) {
   return l && isNum(l.x) && isNum(l.y) ? { x: Math.round(l.x), y: Math.round(l.y) } : null;
@@ -275,6 +315,7 @@ function fromMatchDetails(raw, opts = {}) {
             loadout: isNum(e.loadoutValue) ? e.loadoutValue : null,
             spent: isNum(e.spent) ? e.spent : null,
             remaining: isNum(e.remaining) ? e.remaining : null,
+            weapon: weaponId(e.weapon),
           };
         })
         .filter(Boolean);
@@ -402,7 +443,7 @@ function sanitizeSource(s) {
         .slice(0, MAX_PLAYERS)
         .map((e) =>
           e && cleanRef(e.ref)
-            ? { ref: e.ref, loadout: isNum(e.loadout) ? e.loadout : null, spent: isNum(e.spent) ? e.spent : null, remaining: isNum(e.remaining) ? e.remaining : null }
+            ? { ref: e.ref, loadout: isNum(e.loadout) ? e.loadout : null, spent: isNum(e.spent) ? e.spent : null, remaining: isNum(e.remaining) ? e.remaining : null, weapon: weaponId(e.weapon) }
             : null
         )
         .filter(Boolean),
@@ -589,8 +630,11 @@ function buildReplay(source, map) {
     if (plant && plant.by && teamOf.get(plant.by)) attackers = teamOf.get(plant.by);
     else if (defuse && defuse.by && teamOf.get(defuse.by)) attackers = teamOf.get(defuse.by) === 'Red' ? 'Blue' : 'Red';
     const winner = r.winningTeam ? side(r.winningTeam) : null;
+    const gear = {};
+    for (const e of r.economy) gear[e.ref] = { gun: gunOf(e.weapon), loadout: e.loadout, remaining: e.remaining };
     return {
       index,
+      gear,
       n: r.n + 1,
       winner,
       how: r.how,
@@ -657,10 +701,10 @@ function placeAt(round, ref, t) {
   if (!track.length) return null;
   if (t <= track[0].t) {
     const s = track[0];
-    return { u: s.u, v: s.v, dir: s.dir, alive: true, estimated: track[0].t - t > FRAME_EXACT_MS };
+    return { u: s.u, v: s.v, dir: s.dir, alive: true, estimated: !!s.est || s.t - t > FRAME_EXACT_MS };
   }
   const last = track[track.length - 1];
-  if (t >= last.t) return { u: last.u, v: last.v, dir: last.dir, alive: true, estimated: t - last.t > FRAME_EXACT_MS };
+  if (t >= last.t) return { u: last.u, v: last.v, dir: last.dir, alive: true, estimated: !!last.est || t - last.t > FRAME_EXACT_MS };
   let i = 0;
   while (i < track.length - 1 && track[i + 1].t < t) i++;
   const a = track[i];
@@ -669,8 +713,78 @@ function placeAt(round, ref, t) {
   let dir = null;
   if (a.dir !== null && a.dir !== undefined && b.dir !== null && b.dir !== undefined) dir = lerpAngle(a.dir, b.dir, f);
   else dir = a.dir !== null && a.dir !== undefined ? a.dir : b.dir !== undefined ? b.dir : null;
-  const near = Math.min(t - a.t, b.t - t) <= FRAME_EXACT_MS;
+  const near = (!a.est && t - a.t <= FRAME_EXACT_MS) || (!b.est && b.t - t <= FRAME_EXACT_MS);
   return { u: a.u + (b.u - a.u) * f, v: a.v + (b.v - a.v) * f, dir, alive: true, estimated: !near };
+}
+
+/**
+ * Dots that would cover each other, moved just far enough apart to tell them apart.
+ * spots: [{ ref, u, v, fixed }]; gap: how far apart two dots should be (map units); no dot
+ * moves further than one and a half times that. Returns { ref: { u, v } }. The same input always gives the same result.
+ */
+function spreadDots(spots, gap) {
+  const at = spots.map((s) => ({ ref: s.ref, u: s.u, v: s.v, u0: s.u, v0: s.v, fixed: !!s.fixed }));
+  // a hair's breadth in different directions, so a queue of players fans out instead of staying in line
+  at.forEach((p, i) => {
+    if (p.fixed) return;
+    p.u += Math.cos(i * 2.4) * gap * 0.03;
+    p.v += Math.sin(i * 2.4) * gap * 0.03;
+  });
+  for (let pass = 0; pass < 40; pass++) {
+    let moved = false;
+    for (let i = 0; i < at.length; i++) {
+      for (let j = i + 1; j < at.length; j++) {
+        const a = at[i];
+        const b = at[j];
+        let du = b.u - a.u;
+        let dv = b.v - a.v;
+        let d = Math.hypot(du, dv);
+        if (d >= gap * 0.995) continue;
+        if (d < 1e-5) {
+          const ang = ((i * 7 + j * 3) % 16) * (Math.PI / 8);
+          du = Math.cos(ang);
+          dv = Math.sin(ang);
+          d = 1;
+        }
+        const push = gap - (d === 1 ? 0 : d);
+        const share = a.fixed && b.fixed ? 0 : a.fixed || b.fixed ? 1 : 0.5;
+        if (!a.fixed) (a.u -= (du / d) * push * share), (a.v -= (dv / d) * push * share);
+        if (!b.fixed) (b.u += (du / d) * push * share), (b.v += (dv / d) * push * share);
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  const out = {};
+  for (const p of at) {
+    const d = Math.hypot(p.u - p.u0, p.v - p.v0);
+    const k = d < gap * 0.031 ? 0 : d > gap * 1.5 ? (gap * 1.5) / d : 1;
+    out[p.ref] = { u: p.u0 + (p.u - p.u0) * k, v: p.v0 + (p.v - p.v0) * k };
+  }
+  return out;
+}
+
+/** The match as it stood at time t of a round: { ref: { k, d, a } } and rounds won before it. */
+function standings(replay, index, t) {
+  const stats = {};
+  for (const p of replay.players) stats[p.ref] = { k: 0, d: 0, a: 0 };
+  const sideOf = new Map(replay.players.map((p) => [p.ref, p.side]));
+  let us = 0;
+  let them = 0;
+  replay.rounds.forEach((r, i) => {
+    if (i > index) return;
+    if (i < index) {
+      if (r.winner === 'ally') us++;
+      else if (r.winner === 'enemy') them++;
+    }
+    for (const k of r.kills) {
+      if (i === index && k.t > t) continue;
+      if (stats[k.victim]) stats[k.victim].d++;
+      if (k.killer && k.killer !== k.victim && stats[k.killer] && sideOf.get(k.killer) !== sideOf.get(k.victim)) stats[k.killer].k++;
+      for (const a of k.assists || []) if (stats[a]) stats[a].a++;
+    }
+  });
+  return { stats, us, them };
 }
 
 /** Everything drawn at time t of a round. */
@@ -759,6 +873,7 @@ function storyboard(notes, marks) {
   return [...cards.values()].sort((a, b) => a.round - b.round || a.t - b.t);
 }
 
+const BOARD_GAP = 0.042; // map units between two agents on the board
 /**
  * The paused frame as a new Strategy board: { mapId, side, agents: [{ agentId, team, u, v }], drawing }.
  * Living players only, at their moved place when you moved them. No names, no refs.
@@ -766,12 +881,23 @@ function storyboard(notes, marks) {
 function boardPayload(replay, round, frame, opts = {}) {
   const moved = opts.moved && typeof opts.moved === 'object' ? opts.moved : {};
   const agents = [];
+  // Markers on the board are a little bigger than in the replay: keep the living ones apart there too.
+  const apart = (players, hand) =>
+    spreadDots(
+      ((replay && replay.players) || [])
+        .filter((p) => players && players[p.ref] && players[p.ref].alive)
+        .map((p) => {
+          const m = hand[p.ref];
+          const own = !!(m && isNum(m.u) && isNum(m.v));
+          return { ref: p.ref, u: own ? m.u : players[p.ref].u, v: own ? m.v : players[p.ref].v, fixed: own };
+        }),
+      BOARD_GAP
+    );
+  const spots = apart(frame && frame.players, moved);
   for (const p of (replay && replay.players) || []) {
     const at = frame && frame.players ? frame.players[p.ref] : null;
     if (!at) continue;
-    const m = moved[p.ref];
-    const u = m && isNum(m.u) ? m.u : at.u;
-    const v = m && isNum(m.v) ? m.v : at.v;
+    const { u, v } = spots[p.ref] || at;
     const agent = { agentId: p.agentId || null, team: p.side === 'enemy' ? 'enemy' : 'ally', u: round3(clamp(u, 0, 1)), v: round3(clamp(v, 0, 1)) };
     if (!at.alive) agent.dead = true; // shown as an X on the board
     agents.push(agent);
@@ -785,9 +911,11 @@ function boardPayload(replay, round, frame, opts = {}) {
     for (const p of ps) tracks.push({ agentId: p.agentId, team: p.side === 'enemy' ? 'enemy' : 'ally', pts: [] });
     for (let t = 0; t <= round.duration; t += stepMs) {
       const f = opts.sample(t);
+      const now = apart(f && f.players, {});
       ps.forEach((p, i) => {
         const at = f && f.players ? f.players[p.ref] : null;
-        tracks[i].pts.push(at ? round3(clamp(at.u, 0, 1)) : -1, at ? round3(clamp(at.v, 0, 1)) : -1, at && at.alive ? 1 : 0);
+        const s = now[p.ref] || at;
+        tracks[i].pts.push(at ? round3(clamp(s.u, 0, 1)) : -1, at ? round3(clamp(s.v, 0, 1)) : -1, at && at.alive ? 1 : 0);
       });
     }
     timeline = { duration: round.duration, stepMs, t: isNum(opts.t) ? clamp(opts.t, 0, round.duration) : 0, tracks };
@@ -818,6 +946,11 @@ return {
   attackersFor,
   placeAt,
   frameAt,
+  spreadDots,
+  standings,
+  killTool,
+  gunOf,
+  WEAPONS,
   lerpAngle,
   NOTE_TOLERANCE_MS,
   NOTE_SHOW_MS,

@@ -54,12 +54,14 @@
   const uid = () => 'n' + Date.now().toString(36).slice(-6) + Math.floor(Math.random() * 46656).toString(36).padStart(3, '0');
 
   // ---------- preferences (this PC, all replays) ----------
-  const prefs = { showNotes: true, pauseAtNotes: false, speed: 1 };
+  const prefs = { showNotes: true, pauseAtNotes: false, speed: 1, names: true, onward: false };
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
     if (p && typeof p === 'object') {
       if (typeof p.showNotes === 'boolean') prefs.showNotes = p.showNotes;
       if (typeof p.pauseAtNotes === 'boolean') prefs.pauseAtNotes = p.pauseAtNotes;
+      if (typeof p.names === 'boolean') prefs.names = p.names;
+      if (typeof p.onward === 'boolean') prefs.onward = p.onward;
       if (SPEEDS.includes(p.speed)) prefs.speed = p.speed;
     }
   } catch {
@@ -208,7 +210,7 @@
       h(
         'button',
         { class: 'rp-row-main', type: 'button', title: tr('rp.openThisReplay', null, 'Open this replay'), onclick: () => openSaved(e.id) },
-        h('span', { class: 'rp-row-name' }, h('strong', { text: e.name }), h('span', { class: 'muted', text: [e.map, kn(e.mode)].filter(Boolean).join(' · ') })),
+        h('span', { class: 'rp-row-name' }, h('strong', { text: e.name }), h('span', { class: 'muted', text: [e.map, kn(e.mode)].filter(Boolean).join(', ') })),
         h('span', { class: 'rp-row-res' }, h('span', { class: 'rp-res', text: resultWord[e.result] || '' }), h('span', { class: 'rp-score', text: scoreText(e.score) })),
         h('span', { class: 'rp-row-notes' + (e.notes ? ' rp-has-notes' : ' muted'), text: notes }),
         h('span', { class: 'rp-row-when muted', text: e.at ? fmtDate(e.at) : '' })
@@ -264,7 +266,7 @@
   function drawHome() {
     if (!root || S.screen !== 'home') return;
     const kids = [
-      h('div', { class: 'section-head' }, h('h2', { text: tr('nav.replays', null, 'Replays') }), h('span', { class: 'muted rp-lead', text: '2D replays built from match data. Positions are exact at kills and estimated in between.' }), h('button', { class: 'btn btn-quiet', type: 'button', text: tr('rp.importFile', null, 'Import file'), title: tr('rp.openAScoutreplayFile', null, 'Open a .scoutreplay file a friend shared'), onclick: importReplayFile }), h('button', { class: 'btn btn-quiet', type: 'button', disabled: S.loadingHome, text: tr('ac.refresh', null, 'Refresh'), onclick: () => refreshHome(false) })),
+      h('div', { class: 'section-head' }, h('h2', { text: tr('nav.replays', null, 'Replays') }), h('span', { class: 'muted rp-lead', text: tr('rp.lead', null, 'Watch any of your matches again from above.') }), h('button', { class: 'btn btn-quiet', type: 'button', text: tr('rp.importFile', null, 'Import file'), title: tr('rp.openAScoutreplayFile', null, 'Open a .scoutreplay file a friend shared'), onclick: importReplayFile }), h('button', { class: 'btn btn-quiet', type: 'button', disabled: S.loadingHome, text: tr('ac.refresh', null, 'Refresh'), onclick: () => refreshHome(false) })),
     ];
     if (S.opening) kids.push(h('div', { class: 'rp-state', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { text: S.opening })));
     if (S.openError) kids.push(h('p', { class: 'rp-notice rp-notice-bad', role: 'alert', text: S.openError }));
@@ -315,10 +317,14 @@
       map,
       refs: replay.players.map((p) => p.ref),
       byRef: new Map(replay.players.map((p) => [p.ref, p])),
+      teamOf: new Map(replay.players.map((p) => [p.ref, p.team])),
+      floor: D().floorNow(map),
+      spawns: null,
       edits: { notes: Array.isArray(edits.notes) ? edits.notes : [], marks: Array.isArray(edits.marks) ? edits.marks : [] },
       cards: [],
       source: doc.source,
     };
+    if (S.cur.floor) S.cur.spawns = window.ScoutPaths.spawnsOf(map, S.cur.floor);
     S.cur.cards = R().storyboard(S.cur.edits.notes, S.cur.edits.marks);
     Object.assign(S, { screen: 'player', round: 0, t: 0, playing: false, scrubbing: false, popup: null, editing: null, saveState: '' });
     buildPlayer();
@@ -361,7 +367,7 @@
     stopLoop();
     S.playing = false;
     if (saveTimer) await flushSave();
-    if (P && P.layer) P.layer.destroy();
+    if (P && P.layer) (P.layer.destroy(), P.cam.destroy());
     if (P && P.ro) P.ro.disconnect();
     P = null;
     S.cur = null;
@@ -464,7 +470,7 @@
   }
   /** What a player is called: the name the scoreboard showed, else the agent. */
   const labelOf = (p) => p.label;
-  const fullLabel = (p) => (p.shownName && p.agent ? `${p.label} · ${p.agent.name}` : p.label) + (p.isSelf ? tr('rp.you', null, ' (you)') : '');
+  const fullLabel = (p) => (p.shownName && p.agent ? `${p.label}, ${p.agent.name}` : p.label) + (p.isSelf ? tr('rp.you', null, ' (you)') : '');
 
   /** One dot as SVG (used on the live map and in storyboard pictures). */
   function dotNode(p, clipId) {
@@ -472,7 +478,8 @@
     const name = (p.agent && p.agent.name) || (info && info.name) || '?';
     const ring = p.side === 'enemy' ? ENEMY : ALLY;
     const g = el('g', { class: 'rp-dot', 'data-ref': p.ref });
-    const tick = el('path', { d: `M${DOT_R + 5} -7L${DOT_R + 17} 0L${DOT_R + 5} 7Z`, fill: ring, class: 'rp-tick' });
+    // where they look: the pointer, and a faint wedge as on the game's own minimap
+    const tick = el('g', { class: 'rp-tick' }, el('path', { d: 'M0 0L92 -50A105 105 0 0 1 92 50Z', fill: ring, 'fill-opacity': 0.13 }), el('path', { d: `M${DOT_R + 5} -7L${DOT_R + 16} 0L${DOT_R + 5} 7Z`, fill: ring }));
     const body = el('g', { class: 'rp-dot-body' });
     if (p.isSelf) body.append(el('circle', { r: DOT_R + 7, fill: 'none', stroke: '#ffffff', 'stroke-width': 3 }));
     body.append(el('circle', { r: DOT_R + 1, fill: (info && info.color) || '#2a2630', stroke: ring, 'stroke-width': 5, class: 'rp-ring' }));
@@ -495,13 +502,14 @@
     return g;
   }
 
-  function placeDot(g, place, at) {
+  function placeDot(g, place, at, scale = 1) {
     if (!place) {
       g.setAttribute('visibility', 'hidden');
       return;
     }
     g.removeAttribute('visibility');
-    g.setAttribute('transform', `translate(${(at.u * SIZE).toFixed(1)} ${(at.v * SIZE).toFixed(1)})`);
+    const k = place.alive ? scale : scale * 0.72;
+    g.setAttribute('transform', `translate(${(at.u * SIZE).toFixed(1)} ${(at.v * SIZE).toFixed(1)})${k === 1 ? '' : ` scale(${k.toFixed(3)})`}`);
     g._body.setAttribute('opacity', place.alive ? 1 : 0.38);
     g._cross.setAttribute('visibility', place.alive ? 'hidden' : 'visible');
     if (place.alive && place.dir !== null && place.dir !== undefined) {
@@ -510,23 +518,37 @@
     } else g._tick.setAttribute('visibility', 'hidden');
   }
 
-  /** The map under everything: dark square, the minimap picture, or a grid with callouts. */
-  function mapBase(svg, map, opts = {}) {
-    svg.append(el('rect', { x: 0, y: 0, width: SIZE, height: SIZE, fill: MAP_BG }));
-    const grid = el('g', { class: 'rp-grid', stroke: '#2c2833', 'stroke-width': 2 });
-    for (let i = 1; i < 10; i++) grid.append(el('line', { x1: i * 100, y1: 0, x2: i * 100, y2: SIZE }), el('line', { x1: 0, y1: i * 100, x2: SIZE, y2: i * 100 }));
-    const names = el('g', { class: 'rp-callouts', fill: '#8d8696', 'font-size': 20, 'font-family': 'Inter, Segoe UI, system-ui, sans-serif', 'text-anchor': 'middle' });
-    if (opts.callouts !== false) {
-      for (const c of (map && map.callouts) || []) {
-        const t = el('text', { x: (c.u * SIZE).toFixed(0), y: (c.v * SIZE).toFixed(0) });
-        t.textContent = c.area && !/spawn/i.test(c.name) && !c.name.startsWith(c.area) ? `${c.area} ${c.name}` : c.name;
-        names.append(t);
-      }
+  /** Where each dot is drawn: moved ones where you put them, the others clear of each other. */
+  function spots(f, moved, scale = 1) {
+    const list = [];
+    for (const p of S.cur.replay.players) {
+      const place = f.players[p.ref];
+      if (!place || !place.alive) continue;
+      const m = moved[p.ref];
+      list.push({ ref: p.ref, u: m ? m.u : place.u, v: m ? m.v : place.v, fixed: !!m });
     }
-    svg.append(grid, names);
+    return R().spreadDots(list, (DOT_R * 1.7 * scale) / SIZE);
+  }
+
+  /** The likely ways for a round, worked out once (needs the map's floor; straight lines until then). */
+  function route(round) {
+    const c = S.cur;
+    if (!round || round.routed || !c || !c.floor || !window.ScoutPaths) return;
+    round.routed = true;
+    const t = c.map && c.map.transform;
+    const tracks = window.ScoutPaths.routeRound(round, c.floor, { mpu: t && t.xMultiplier ? Math.abs(t.xMultiplier) * 100 : 0, spawns: c.spawns, teamOf: c.teamOf });
+    if (tracks) round.tracks = tracks;
+  }
+
+  /** The map under everything: dark square and the minimap picture, or a grid when there is none. */
+  function mapBase(svg, map) {
+    svg.append(el('rect', { x: 0, y: 0, width: SIZE, height: SIZE, fill: MAP_BG }));
+    const grid = el('g', { class: 'rp-grid', 'data-noexport': map && map.image ? '' : null, stroke: '#2c2833', 'stroke-width': 2 });
+    for (let i = 1; i < 10; i++) grid.append(el('line', { x1: i * 100, y1: 0, x2: i * 100, y2: SIZE }), el('line', { x1: 0, y1: i * 100, x2: SIZE, y2: i * 100 }));
+    svg.append(grid);
     if (map && map.image) {
       const img = el('image', { href: map.image, x: 0, y: 0, width: SIZE, height: SIZE, preserveAspectRatio: 'xMidYMid meet' });
-      img.addEventListener('load', () => (grid.remove(), names.remove()), { once: true });
+      img.addEventListener('load', () => grid.remove(), { once: true });
       img.addEventListener('error', () => img.remove(), { once: true });
       svg.append(img);
     }
@@ -575,23 +597,44 @@
     return { svg, clipId: id };
   }
 
+  /** Places that must stay in view: what you drew and where you moved people to. */
+  function inView(only) {
+    const pts = [];
+    for (const m of S.cur.edits.marks) {
+      if (only && !(m.round === only.round && m.t === only.t)) continue;
+      for (const to of Object.values(m.moved || {})) pts.push([to.u, to.v]);
+      for (const it of m.drawing || []) {
+        if (Array.isArray(it.pts)) for (let i = 0; i + 1 < it.pts.length; i += 2) pts.push([it.pts[i], it.pts[i + 1]]);
+        for (const q of [it.a, it.b]) if (Array.isArray(q)) pts.push(q);
+        if (typeof it.u === 'number') pts.push([it.u - (it.r || 0), it.v - (it.r || 0)], [it.u + (it.r || 0), it.v + (it.r || 0)]);
+      }
+    }
+    return pts;
+  }
+
   /** A finished picture of one moment (storyboard cards and exports): map, dots, spike, your marks. */
   function frameSvg(card, cls) {
     const c = S.cur;
     const round = c.replay.rounds[card.round];
     const { svg, clipId } = newSvg(cls || 'rp-thumb-svg');
-    mapBase(svg, c.map, { callouts: false });
+    mapBase(svg, c.map);
+    const box = D().frame(c.floor, 0, inView(card));
+    svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.w}`);
     if (!round) return svg;
+    route(round);
     const f = R().frameAt(round, c.refs, card.t);
     const moved = (card.mark && card.mark.moved) || {};
     if (f.spike && f.spike.u !== null) svg.append(spikeNode(f.spike));
     for (const n of movedNodes(round, card, false)) svg.append(n);
-    for (const p of c.replay.players) {
-      const place = f.players[p.ref];
-      if (!place) continue;
-      const g = dotNode(p, clipId);
-      placeDot(g, place, place.alive && moved[p.ref] ? moved[p.ref] : place);
-      svg.append(g);
+    const at = spots(f, moved);
+    for (const alive of [false, true]) {
+      for (const p of c.replay.players) {
+        const place = f.players[p.ref];
+        if (!place || place.alive !== alive) continue;
+        const g = dotNode(p, clipId);
+        placeDot(g, place, at[p.ref] || place);
+        svg.append(g);
+      }
     }
     for (const it of (card.mark && card.mark.drawing) || []) {
       const n = D().drawItem(it, { flip: false, clipId, editable: false });
@@ -608,7 +651,8 @@
     const gFx = el('g', { class: 'rp-fx' });
     const gSpike = el('g');
     const gDots = el('g', { class: 'rp-dots' });
-    svg.append(gSpike, gMoved, gFx, gDots);
+    const gNames = el('g', { class: 'rp-callouts' });
+    svg.append(gNames, gSpike, gMoved, gFx, gDots);
     const dots = new Map();
     for (const p of c.replay.players) {
       const g = dotNode(p, clipId);
@@ -618,18 +662,24 @@
       gDots.append(g);
     }
     const mapWrap = h('div', { class: 'rp-map' }, svg);
-    const hud = h('div', { class: 'rp-hud' }, h('span', { class: 'rp-clock' }), h('span', { class: 'rp-exact' }));
-    mapWrap.append(hud);
     const margin = h('div', { class: 'rp-margin', 'aria-label': tr('rp.notesForThisMoment', null, 'Notes for this moment') });
     const leaders = el('svg', { class: 'rp-leaders', 'aria-hidden': 'true' });
-    const stage = h('div', { class: 'rp-stage' }, mapWrap, margin, leaders);
+    const feed = h('div', { class: 'rp-feed', role: 'list', 'aria-label': tr('rp.kills', null, 'Kills this round') });
+    const hint = h('span', { class: 'rp-hint muted', text: tr('rp.pausedClickAnAgent', null, 'Click an agent to add a note, drag to move them, or draw.') });
+    const roundLine = h('p', { class: 'rp-roundline' });
+    const score = h('div', { class: 'rp-scoreline' });
+    const roster = h('div', { class: 'rp-roster' });
+    const side = h('div', { class: 'rp-side' }, h('div', { class: 'rp-cols' }, h('div', { class: 'rp-teams' }, score, roster), h('div', { class: 'rp-low' }, h('div', { class: 'rp-feedbox' }, roundLine, feed), margin)));
+    const toolCol = h('div', { class: 'rp-toolcol' });
+    const stage = h('div', { class: 'rp-stage' }, toolCol, h('div', { class: 'rp-mapcell' }, mapWrap), side, leaders);
     // A click on the map while a popped-up note is frozen means "move on": it goes away first.
-    stage.addEventListener('pointerdown', (e) => S.popup && !S.playing && !margin.contains(e.target) && dropPopup(), true);
+    mapWrap.addEventListener('pointerdown', (e) => S.popup && !S.playing && dropPopup(), true);
 
     const layer = D().layer(svg, {
       items: [],
       tool: 'move',
       editable: false,
+      markerScale: () => (P ? P.cam.markerScale() : 1),
       onChange: (items) => {
         if (S.playing || S.popup) return;
         const m = markHere(true);
@@ -638,7 +688,24 @@
         syncTools();
       },
     });
-    const tools = D().toolbar(layer, { vertical: false, onChange: () => S.popup && !S.playing && dropPopup() });
+    const tools = D().toolbar(layer, { onChange: () => S.popup && !S.playing && dropPopup() });
+    toolCol.append(tools);
+    const cam = D().camera(svg, {
+      onChange: () => {
+        if (!P) return;
+        P.zoom.sync();
+        P.layer.render();
+        renderFrame();
+        renderNames();
+        layoutNotes();
+      },
+      canPan: () => !S.scrubbing && layer.get().tool === 'move',
+    });
+    cam.setBase(D().frame(c.floor, 0, inView()));
+    const zoom = D().zoomButtons(cam);
+    // guesses are marked as guesses, on the map itself
+    const exactEl = h('span', { class: 'rp-exact', title: c.replay.exact ? tr('rp.positionsAreExactAt', null, 'Riot records where everyone stood at each kill, the plant and the defuse. In between, Entry works out the likely way over the map.') : tr('rp.positionsAreExactAt2', null, 'Positions are exact at kills and estimated in between. This map’s picture isn’t available, so the layout is approximate.') });
+    mapWrap.append(zoom, exactEl);
 
     const scrub = h('div', { class: 'rp-scrub', role: 'slider', tabindex: '0', 'aria-label': tr('rp.timeInTheRound', null, 'Time in the round'), 'aria-valuemin': '0' }, h('div', { class: 'rp-track' }, h('div', { class: 'rp-fill' })), h('div', { class: 'rp-marks' }), h('div', { class: 'rp-knob' }));
     scrub.addEventListener('pointerdown', scrubDown);
@@ -666,20 +733,26 @@
         prefs[key] = input.checked;
         savePrefs();
         if (key === 'showNotes' && !prefs.showNotes && S.playing) dropPopup();
+        if (key === 'names') renderNames();
       });
       return h('label', { class: 'rp-opt', title }, input, h('span', { text: label }));
     };
     const controls = h(
       'div',
       { class: 'rp-controls' },
-      h('div', { class: 'rp-ctl-row' }, btn('rp-prev', tr('rp.previousKill', null, 'Previous kill'), 'M6 5h2.5v14H6zM19 5v14L9.5 12z', () => stepKill(-1)), playBtn, btn('rp-next', tr('rp.nextKill', null, 'Next kill'), 'M15.5 5H18v14h-2.5zM5 5v14l9.5-7z', () => stepKill(1)), h('span', { class: 'rp-time' }), scrub, speed),
-      h('div', { class: 'rp-ctl-row rp-ctl-sub' }, h('span', { class: 'rp-event muted' }), sw('showNotes', tr('rp.showNotesWhilePlaying', null, 'Show notes while playing'), tr('rp.yourNotesPopUp', null, 'Your notes pop up at their moment while you watch')), sw('pauseAtNotes', tr('rp.pauseAtMyNotes', null, 'Pause at my notes'), tr('rp.playbackStopsAtEach', null, 'Playback stops at each of your notes')))
+      h('div', { class: 'rp-ctl-row' }, btn('rp-prev', tr('rp.previousKill', null, 'Previous kill') + ' (,)', 'M6 5h2.5v14H6zM19 5v14L9.5 12z', () => stepKill(-1)), playBtn, btn('rp-next', tr('rp.nextKill', null, 'Next kill') + ' (.)', 'M15.5 5H18v14h-2.5zM5 5v14l9.5-7z', () => stepKill(1)), h('span', { class: 'rp-time' }), scrub, speed),
+      h(
+        'div',
+        { class: 'rp-ctl-row rp-ctl-sub' },
+        sw('names', tr('bd.calloutNames', null, 'Callout names'), tr('rp.namesOnTheMap', null, 'Show the names of places on the map')),
+        sw('onward', tr('rp.playOn', null, 'Keep playing'), tr('rp.playOnWhy', null, 'Go straight on to the next round')),
+        h('span', { class: 'rp-noteopts' }, sw('showNotes', tr('rp.showNotesWhilePlaying', null, 'Show notes while playing'), tr('rp.yourNotesPopUp', null, 'Your notes pop up at their moment while you watch')), sw('pauseAtNotes', tr('rp.pauseAtMyNotes', null, 'Pause at my notes'), tr('rp.playbackStopsAtEach', null, 'Playback stops at each of your notes')))
+      )
     );
 
     const addNote = h('button', { class: 'btn btn-quiet rp-addnote', type: 'button', text: tr('rp.addNote', null, 'Add note'), title: tr('rp.aNoteForThis', null, 'A note for this moment that isn’t about one agent'), onclick: () => openNote(null) });
     const clearMark = h('button', { class: 'btn btn-quiet rp-clearmark', type: 'button', text: tr('rp.clearDrawings', null, 'Clear drawings'), title: tr('rp.removeTheDrawingsAnd', null, 'Remove the drawings and moved agents of this moment'), onclick: clearMoment });
-    const editHint = h('span', { class: 'rp-edit-hint muted' });
-    const editBar = h('div', { class: 'rp-editbar' }, tools, addNote, clearMark, editHint);
+    controls.lastChild.append(hint, clearMark, addNote);
 
     P = {
       svg,
@@ -687,28 +760,37 @@
       gMoved,
       gFx,
       gSpike,
+      gDots,
+      gNames,
+      cam,
+      zoom,
       layer,
       tools,
       stage,
       mapWrap,
       margin,
       leaders,
-      hud,
+      feed,
+      hint,
+      roundLine,
+      score,
+      side,
+      exactEl,
       scrub,
       playBtn,
       speed,
       controls,
-      editBar,
+      toolCol,
       addNote,
       clearMark,
-      editHint,
       header: h('div', { class: 'rp-head' }),
       rounds: h('div', { class: 'rp-rounds', role: 'group', 'aria-label': tr('rp.rounds', null, 'Rounds') }),
-      roster: h('div', { class: 'rp-roster' }),
+      roster,
+      rows: new Map(),
       strip: h('div', { class: 'rp-strip-wrap' }),
       shown: {},
       hadFx: false,
-      deadKey: '',
+      events: [],
     };
     let roQueued = false;
     P.ro = new ResizeObserver(() => {
@@ -717,26 +799,41 @@
       roQueued = true;
       requestAnimationFrame(() => {
         roQueued = false;
+        renderNames();
         layoutNotes();
       });
     });
     P.ro.observe(stage);
 
     root.className = 'rp-root rp-player';
-    root.replaceChildren(
-      P.header,
-      P.rounds,
-      P.roster,
-      P.stage,
-      P.controls,
-      P.editBar,
-      h('p', { class: 'rp-foot muted', text: c.replay.exact ? tr('rp.positionsAreExactAt', null, 'Positions are exact at kills, the plant and the defuse, and estimated in between (straight lines).') : tr('rp.positionsAreExactAt2', null, 'Positions are exact at kills and estimated in between. This map’s picture isn’t available, so the layout is approximate.') }),
-      P.strip
-    );
+    root.replaceChildren(h('div', { class: 'rp-screen' }, P.header, P.rounds, P.stage, P.controls), P.strip);
     renderHeader();
     renderRoster();
     setRound(0, 0);
     renderStrip();
+    // The map's floor comes from its picture: a moment later the ways, the framing and the names follow it.
+    if (!c.floor) {
+      D()
+        .floor(c.map)
+        .then((floor) => {
+          if (S.cur !== c || !floor) return;
+          c.floor = floor;
+          c.spawns = window.ScoutPaths.spawnsOf(c.map, floor);
+          if (!P) return;
+          P.cam.setBase(D().frame(floor, 0, inView()));
+          route(curRound());
+          renderFrame();
+          renderStrip();
+        });
+    }
+  }
+
+  /** The names of places on the map (kept clear of each other, the same size however far you zoom). */
+  function renderNames() {
+    if (!P) return;
+    if (!prefs.names || !S.cur.map) return P.gNames.replaceChildren();
+    const px = P.svg.getBoundingClientRect().width;
+    if (px > 0) D().callouts(P.gNames, S.cur.map, { turns: 0, view: P.cam.view(), px });
   }
 
   function renderHeader() {
@@ -744,7 +841,7 @@
     const c = S.cur;
     const { fmtDate } = UI();
     const rp = c.replay;
-    const sub = [rp.map, kn(rp.mode), rp.at ? fmtDate(rp.at) : null, rp.result ? `${resultWord[rp.result]} ${scoreText(rp.score)}` : scoreText(rp.score)].filter(Boolean).join(' · ');
+    const sub = [rp.map, kn(rp.mode), rp.at ? fmtDate(rp.at) : null, rp.result ? `${resultWord[rp.result]} ${scoreText(rp.score)}` : scoreText(rp.score)].filter(Boolean).join(', ');
     const board = window.ScoutBoard && typeof window.ScoutBoard.openFrom === 'function';
     P.saveEl = h('span', { class: 'rp-savestate muted', role: 'status' });
     P.header.replaceChildren(
@@ -774,7 +871,7 @@
       ...rp.rounds.map((r, i) => {
         const w = r.winner === 'ally' ? 'w' : r.winner === 'enemy' ? 'l' : 'n';
         const swap = i > 0 && rp.rounds[i - 1].youAttack !== r.youAttack;
-        const title = tr('rp.round', { n: r.n, v: w === 'w' ? tr('app.won', null, 'Won') : w === 'l' ? tr('mt.lost', null, 'Lost') : tr('rp.noResult', null, 'No result'), v2: r.how ? ' · ' + kn(r.how) : '', v3: r.youAttack === null ? '' : r.youAttack ? tr('rp.youAttack', null, ' · you attack') : tr('rp.youDefend', null, ' · you defend'), v4: noted.has(i) ? tr('rp.hasNotes', null, ' · has notes') : '' }, 'Round {n} · {v}{v2}{v3}{v4}');
+        const title = roundTitle(r, noted.has(i));
         return h(
           'button',
           { class: `rp-round rp-round-${w}${i === S.round ? ' on' : ''}${swap ? ' rp-round-swap' : ''}${noted.has(i) ? ' rp-round-noted' : ''}`, type: 'button', title, 'aria-label': title, 'aria-pressed': String(i === S.round), onclick: () => setRound(i, 0) },
@@ -785,11 +882,11 @@
     );
   }
 
-  /** Whole-match utility casts ("C 4 · Q 9 · E 12 · X 2"): Riot's match data has no per-cast times. */
+  /** Whole-match utility casts ("C 4, Q 9, E 12, X 2"): Riot's match data has no per-cast times. */
   function castsText(p) {
     const c = p && p.casts;
     if (!c) return '';
-    return ['C', 'Q', 'E', 'X'].filter((k) => Number.isInteger(c[k])).map((k) => `${k} ${c[k]}`).join(' · ');
+    return ['C', 'Q', 'E', 'X'].filter((k) => Number.isInteger(c[k])).map((k) => `${k} ${c[k]}`).join(', ');
   }
 
   // ----- .scoutreplay files: the id-free replay data plus your notes and edits -----
@@ -837,19 +934,113 @@
     input.click();
   }
 
+  /** Ten rows: who, what they started the round with, and how they stand in the match at this moment. */
   function renderRoster() {
     const rp = S.cur.replay;
-    const team = (side, label) =>
-      h(
-        'div',
-        { class: 'rp-team rp-team-' + side },
-        h('span', { class: 'rp-team-label', text: label }),
-        rp.players
-          .filter((p) => p.side === side)
-          .map((p) => h('button', { class: 'rp-player-chip', type: 'button', 'data-ref': p.ref, title: tr('rp.pauseAndClickTo', { p: fullLabel(p) }, '{p}: pause and click to add a note') + (castsText(p) ? tr('rp.utilityUsedThisMatch', { p: castsText(p) }, '\nUtility used this match: {p}') : ''), onclick: () => (S.playing ? pause() : null, openNote(p.ref)) }, avatar(p), h('span', { class: 'rp-player-name', text: labelOf(p) }), castsText(p) ? h('span', { class: 'rp-casts muted', text: castsText(p) }) : null))
-      );
-    P.roster.replaceChildren(team('ally', tr('page.yourTeam', null, 'Your team')), team('enemy', tr('bd.enemy', null, 'Enemy')));
+    P.rows.clear();
+    const team = (side, label) => {
+      const head = h('div', { class: 'rp-team-head' }, h('span', { class: 'rp-team-label', text: label }), h('span', { class: 'rp-team-alive' }));
+      const rows = rp.players
+        .filter((p) => p.side === side)
+        .map((p) => {
+          const gun = h('span', { class: 'rp-gun' });
+          const kda = h('span', { class: 'rp-kda', title: tr('rp.kdaSoFar', null, 'Kills, deaths and assists so far') });
+          const b = h('button', { class: 'rp-p' + (p.isSelf ? ' rp-p-me' : ''), type: 'button', 'data-ref': p.ref, title: tr('rp.pauseAndClickTo', { p: fullLabel(p) }, '{p}: pause and click to add a note') + (castsText(p) ? tr('rp.utilityUsedThisMatch', { p: castsText(p) }, '\nUtility used this match: {p}') : ''), onclick: () => (S.playing ? pause() : null, openNote(p.ref)) }, avatar(p), h('span', { class: 'rp-player-name', text: labelOf(p) }), gun, kda);
+          b.addEventListener('pointerenter', () => P && P.dots.get(p.ref).classList.add('rp-lit'));
+          b.addEventListener('pointerleave', () => P && P.dots.get(p.ref).classList.remove('rp-lit'));
+          P.rows.set(p.ref, { b, gun, kda });
+          return b;
+        });
+      const box = h('div', { class: 'rp-team rp-team-' + side }, head, ...rows);
+      box._alive = head.lastChild;
+      return box;
+    };
+    P.teams = { ally: team('ally', tr('page.yourTeam', null, 'Your team')), enemy: team('enemy', tr('bd.enemy', null, 'Enemy')) };
+    P.roster.replaceChildren(P.teams.ally, P.teams.enemy);
+    P.score.replaceChildren(h('strong', { class: 'rp-us' }), h('span', { class: 'rp-clock' }), h('strong', { class: 'rp-them' }));
   }
+
+  const gunPic = (gun) => {
+    if (!gun) return null;
+    const img = h('img', { class: 'rp-gun-pic', src: gun.icon, alt: gun.name, title: gun.name, decoding: 'async' });
+    img.addEventListener('error', () => img.replaceWith(document.createTextNode(gun.name)), { once: true });
+    return img;
+  };
+
+  /** What changes only from round to round: guns, the score, the round's line and its kills. */
+  function renderRound() {
+    if (!P) return;
+    const round = curRound();
+    const c = S.cur;
+    for (const [ref, row] of P.rows) {
+      const g = round.gear[ref] || {};
+      row.gun.replaceChildren(...[gunPic(g.gun)].filter(Boolean));
+      row.gun.title = Number.isFinite(g.loadout) ? tr('rp.loadoutWorth', { n: g.loadout.toLocaleString() }, 'Loadout worth {n}') : '';
+    }
+    P.roundLine.textContent = roundTitle(round, false);
+    const who = (ref, cls) => {
+      const p = c.byRef.get(ref);
+      return p ? h('span', { class: 'rp-ev-who ' + cls }, avatar(p, 'rp-ava-sm'), h('span', { class: 'rp-ev-name', text: labelOf(p) })) : h('span', { class: 'rp-ev-who ' + cls }, h('span', { class: 'rp-ev-name', text: tr('rp.theSpike', null, 'The spike') }));
+    };
+    const events = [];
+    for (const k of round.kills) {
+      const tool = R().killTool(k);
+      const killer = k.killer ? c.byRef.get(k.killer) : null;
+      const info = killer ? agentInfo(killer.agentId) : null;
+      const ability = tool.slot && info ? (info.abilities || []).find((a) => a.key === tool.slot) : null;
+      let mid = null;
+      if (tool.gun) mid = gunPic(tool.gun);
+      else if (ability && ability.icon) mid = h('img', { class: 'rp-abil-pic', src: ability.icon, alt: ability.name, title: ability.name, decoding: 'async' });
+      const helped = (k.assists || []).map((ref) => c.byRef.get(ref)).filter(Boolean);
+      events.push({
+        t: k.t,
+        node: [who(k.killer, 'rp-ev-a'), h('span', { class: 'rp-ev-mid' }, mid || h('span', { class: 'rp-ev-x', text: '×' })), who(k.victim, 'rp-ev-b')],
+        title: tr('rp.killed', { t: clock(k.t), v: k.killer ? nameOf(k.killer) : tr('rp.theSpike', null, 'The spike'), victim: nameOf(k.victim) }, '{t}, {v} killed {victim}') + (tool.gun ? `, ${tool.gun.name}` : ability ? `, ${ability.name}` : '') + (helped.length ? ` (+ ${helped.map(labelOf).join(', ')})` : ''),
+        side: killer ? killer.side : 'none',
+      });
+    }
+    const spike = (t, by, text, cls) => events.push({ t, node: [by ? who(by, 'rp-ev-a') : null, h('span', { class: 'rp-ev-text', text })], title: `${clock(t)}, ${text}`, side: cls });
+    if (round.plant) spike(round.plant.t, round.plant.by, tr('rp.spikePlanted', null, 'Spike planted') + (round.plant.site ? ` ${round.plant.site}` : ''), 'spike');
+    if (round.defuse) spike(round.defuse.t, round.defuse.by, tr('rp.spikeDefused', null, 'Spike defused'), 'defuse');
+    else if (round.detonated && round.plant) spike(round.plant.t + R().SPIKE_MS, null, tr('rp.spikeDetonated', null, 'Spike detonated'), 'spike');
+    events.sort((a, b) => a.t - b.t);
+    P.events = events.map((e) => {
+      const b = h('button', { class: 'rp-ev rp-ev-' + e.side, type: 'button', title: e.title, onclick: () => seek(Math.min(e.t, round.duration)) }, h('span', { class: 'rp-ev-t', text: clock(e.t) }), ...e.node.filter(Boolean));
+      return { t: e.t, b };
+    });
+    P.feed.replaceChildren(...(events.length ? P.events.map((e) => h('div', { role: 'listitem' }, e.b)) : [h('p', { class: 'muted rp-ev-none', text: tr('rp.nobodyDied', null, 'Nobody died this round.') })]));
+    P.standKey = null;
+  }
+  const nameOf = (ref) => (S.cur.byRef.get(ref) ? labelOf(S.cur.byRef.get(ref)) : tr('rp.someone', null, 'Someone'));
+
+  /** "Round 5, Won, Spike defused, you attack" (and whether it has notes). */
+  function roundTitle(r, noted) {
+    const w = r.winner === 'ally' ? 'w' : r.winner === 'enemy' ? 'l' : 'n';
+    return tr('rp.round', { n: r.n, v: w === 'w' ? tr('app.won', null, 'Won') : w === 'l' ? tr('mt.lost', null, 'Lost') : tr('rp.noResult', null, 'No result'), v2: r.how ? ', ' + kn(r.how) : '', v3: r.youAttack === null ? '' : r.youAttack ? tr('rp.youAttack', null, ', you attack') : tr('rp.youDefend', null, ', you defend'), v4: noted ? tr('rp.hasNotes', null, ', has notes') : '' }, 'Round {n}, {v}{v2}{v3}{v4}');
+  }
+
+  /** What changes when somebody dies: who is left, the scores, which kills have happened. */
+  function renderStandings(f) {
+    const { stats, us, them } = R().standings(S.cur.replay, S.round, S.t);
+    const left = { ally: 0, enemy: 0 };
+    for (const p of S.cur.replay.players) {
+      const row = P.rows.get(p.ref);
+      const place = f.players[p.ref];
+      const out = !!place && !place.alive;
+      if (!out && left[p.side] !== undefined) left[p.side]++;
+      if (!row) continue;
+      row.b.classList.toggle('rp-out', out);
+      const st = stats[p.ref];
+      row.kda.textContent = `${st.k} / ${st.d} / ${st.a}`;
+    }
+    for (const side of ['ally', 'enemy']) P.teams[side]._alive.textContent = tr('rp.aliveN', { n: left[side] }, '{n} alive');
+    P.score.firstChild.textContent = String(us);
+    P.score.lastChild.textContent = String(them);
+    // the dead lie under the living, you on top
+    const order = [...S.cur.replay.players].sort((a, b) => rank(f, a) - rank(f, b));
+    P.gDots.append(...order.map((p) => P.dots.get(p.ref)));
+  }
+  const rank = (f, p) => (!f.players[p.ref] || !f.players[p.ref].alive ? 0 : p.isSelf ? 2 : 1);
 
   function renderMarkers() {
     if (!P) return;
@@ -865,11 +1056,11 @@
     const kids = [];
     for (const k of round.kills) {
       const side = k.killer && S.cur.byRef.get(k.killer) ? S.cur.byRef.get(k.killer).side : 'none';
-      kids.push(mk('rp-mk-kill rp-mk-' + side, k.t, tr('rp.killed', { t: clock(k.t), v: k.killer ? who(k.killer) : tr('rp.theSpike', null, 'The spike'), victim: who(k.victim) }, '{t} · {v} killed {victim}')));
+      kids.push(mk('rp-mk-kill rp-mk-' + side, k.t, tr('rp.killed', { t: clock(k.t), v: k.killer ? who(k.killer) : tr('rp.theSpike', null, 'The spike'), victim: who(k.victim) }, '{t}, {v} killed {victim}')));
     }
-    if (round.plant) kids.push(mk('rp-mk-spike', round.plant.t, (round.plant.site ? tr('rp.spikePlantedAt', { t: clock(round.plant.t), site: round.plant.site }, '{t} · Spike planted at {site}') : tr('rp.spikePlanted2', { t: clock(round.plant.t) }, '{t} · Spike planted'))));
-    if (round.defuse) kids.push(mk('rp-mk-defuse', round.defuse.t, tr('rp.spikeDefused2', { t: clock(round.defuse.t) }, '{t} · Spike defused')));
-    for (const c of S.cur.cards) if (c.round === S.round) kids.push(mk('rp-mk-note', c.t, `${clock(c.t)} · ${c.notes.length ? tr('rp.yourNote', null, 'Your note') : tr('rp.yourDrawing', null, 'Your drawing')}`));
+    if (round.plant) kids.push(mk('rp-mk-spike', round.plant.t, (round.plant.site ? tr('rp.spikePlantedAt', { t: clock(round.plant.t), site: round.plant.site }, '{t}, Spike planted at {site}') : tr('rp.spikePlanted2', { t: clock(round.plant.t) }, '{t}, Spike planted'))));
+    if (round.defuse) kids.push(mk('rp-mk-defuse', round.defuse.t, tr('rp.spikeDefused2', { t: clock(round.defuse.t) }, '{t}, Spike defused')));
+    for (const c of S.cur.cards) if (c.round === S.round) kids.push(mk('rp-mk-note', c.t, `${clock(c.t)}, ${c.notes.length ? tr('rp.yourNote', null, 'Your note') : tr('rp.yourDrawing', null, 'Your drawing')}`));
     marks.replaceChildren(...kids);
     P.scrub.setAttribute('aria-valuemax', String(Math.round(d / 1000)));
   }
@@ -883,20 +1074,29 @@
     const card = shownCard();
     const atMoment = !S.popup && card; // stopped at it: dots sit where you moved them
     const moved = atMoment && card.mark ? card.mark.moved || {} : {};
-    let deadKey = '';
+    const scale = P.cam.markerScale();
+    const at = spots(f, moved, scale);
+    let standKey = '';
     for (const p of c.replay.players) {
       const place = f.players[p.ref];
-      const at = place && place.alive && moved[p.ref] ? moved[p.ref] : place;
-      placeDot(P.dots.get(p.ref), place, at);
-      P.shown[p.ref] = place ? { u: at.u, v: at.v } : null;
-      if (!place || !place.alive) deadKey += p.ref;
+      const spot = at[p.ref] || place;
+      placeDot(P.dots.get(p.ref), place, spot, scale);
+      P.shown[p.ref] = place ? { u: spot.u, v: spot.v } : null;
+      if (!place || !place.alive) standKey += p.ref;
     }
-    if (deadKey !== P.deadKey) {
-      P.deadKey = deadKey;
-      for (const chip of P.roster.querySelectorAll('.rp-player-chip')) {
-        const pl = f.players[chip.dataset.ref];
-        chip.classList.toggle('rp-out', !pl || !pl.alive);
-      }
+    standKey += ':' + f.killsSoFar;
+    if (standKey !== P.standKey) {
+      P.standKey = standKey;
+      renderStandings(f);
+    }
+    const past = P.events.filter((e) => e.t <= S.t).length;
+    if (past !== P.past) {
+      P.past = past;
+      P.events.forEach((e, i) => {
+        e.b.classList.toggle('rp-ev-later', i >= past);
+        e.b.classList.toggle('rp-ev-now', i === past - 1);
+      });
+      if (past && S.playing) P.events[past - 1].b.scrollIntoView({ block: 'nearest' });
     }
     // kill lines
     if (f.flashes.length || P.hadFx) {
@@ -906,7 +1106,7 @@
         const killer = kill.killer ? c.byRef.get(kill.killer) : null;
         const color = killer && killer.side === 'enemy' ? ENEMY : ALLY;
         if (kill.from && kill.to) fx.push(el('line', { x1: (kill.from.u * SIZE).toFixed(1), y1: (kill.from.v * SIZE).toFixed(1), x2: (kill.to.u * SIZE).toFixed(1), y2: (kill.to.v * SIZE).toFixed(1), stroke: color, 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-opacity': o }));
-        if (kill.to) fx.push(el('circle', { cx: (kill.to.u * SIZE).toFixed(1), cy: (kill.to.v * SIZE).toFixed(1), r: (DOT_R + 6 + age * 26).toFixed(1), fill: 'none', stroke: '#ffffff', 'stroke-width': 4, 'stroke-opacity': o }));
+        if (kill.to) fx.push(el('circle', { cx: (kill.to.u * SIZE).toFixed(1), cy: (kill.to.v * SIZE).toFixed(1), r: ((DOT_R + 6 + age * 26) * scale).toFixed(1), fill: 'none', stroke: '#ffffff', 'stroke-width': 4, 'stroke-opacity': o }));
       }
       P.gFx.replaceChildren(...fx);
       P.hadFx = fx.length > 0;
@@ -928,10 +1128,12 @@
     const hudKey = `${f.clock.kind}${Math.ceil(f.clock.left / 1000)}${exact}`;
     if (hudKey !== P.hudKey) {
       P.hudKey = hudKey;
-      P.hud.firstChild.textContent = (f.clock.kind === 'spike' ? tr('rp.spike', null, 'Spike ') : '') + clock(Math.ceil(f.clock.left / 1000) * 1000);
-      P.hud.firstChild.classList.toggle('rp-clock-spike', f.clock.kind === 'spike');
-      P.hud.lastChild.textContent = exact ? tr('rp.exactPositions', null, 'Exact positions') : tr('rp.estimatedPositions', null, 'Estimated positions');
-      P.hud.lastChild.classList.toggle('rp-is-exact', !!exact);
+      const cl = P.score.children[1];
+      cl.textContent = clock(Math.ceil(f.clock.left / 1000) * 1000);
+      cl.title = f.clock.kind === 'spike' ? tr('rp.spikePlanted', null, 'Spike planted') : tr('rp.timeInTheRound', null, 'Time in the round');
+      cl.classList.toggle('rp-clock-spike', f.clock.kind === 'spike');
+      P.exactEl.textContent = exact ? tr('rp.exactPositions', null, 'Exact positions') : tr('rp.estimatedPositions', null, 'Estimated positions');
+      P.exactEl.classList.toggle('rp-is-exact', !!exact);
     }
     const pct = `${Math.min(100, (S.t / round.duration) * 100).toFixed(2)}%`;
     P.scrub.querySelector('.rp-fill').style.width = pct;
@@ -943,19 +1145,13 @@
       P.scrub.setAttribute('aria-valuenow', String(Math.round(S.t / 1000)));
       P.scrub.setAttribute('aria-valuetext', timeText);
     }
-    if (f.killsSoFar !== P.killsShown) {
-      P.killsShown = f.killsSoFar;
-      const k = f.killsSoFar ? round.kills[f.killsSoFar - 1] : null;
-      const who = (ref) => (c.byRef.get(ref) ? labelOf(c.byRef.get(ref)) : tr('rp.someone', null, 'Someone'));
-      P.controls.querySelector('.rp-event').textContent = k ? tr('rp.killed', { t: clock(k.t), v: k.killer ? who(k.killer) : tr('rp.theSpike', null, 'The spike'), victim: who(k.victim) }, '{t} · {v} killed {victim}') : tr('rp.noKillsYetThis', null, 'No kills yet this round');
-    }
     if (card) updateLeaders();
   }
 
   // ---------- notes in the margin ----------
   function noteBox(n, card, editing) {
     const p = n.ref ? S.cur.byRef.get(n.ref) : null;
-    const head = h('div', { class: 'rp-note-head' }, p ? avatar(p, 'rp-ava-sm') : h('span', { class: 'rp-note-pin', 'aria-hidden': 'true' }), h('strong', { text: p ? labelOf(p) : tr('ac.note', null, 'Note') }), h('span', { class: 'muted rp-note-when', text: `R${S.cur.replay.rounds[card.round].n} · ${clock(card.t)}` }));
+    const head = h('div', { class: 'rp-note-head' }, p ? avatar(p, 'rp-ava-sm') : h('span', { class: 'rp-note-pin', 'aria-hidden': 'true' }), h('strong', { text: p ? labelOf(p) : tr('ac.note', null, 'Note') }), h('span', { class: 'muted rp-note-when', text: `R${S.cur.replay.rounds[card.round].n}, ${clock(card.t)}` }));
     const box = h('div', { class: 'rp-note' + (editing ? ' rp-note-editing' : ''), 'data-note': n.id || 'new' }, head);
     box._ref = n.ref || null;
     if (editing) {
@@ -992,8 +1188,10 @@
     const boxes = [];
     if (card) for (const n of card.notes) boxes.push(S.editing && S.editing.id === n.id ? noteBox(n, card, true) : noteBox(n, card, false));
     if (S.editing && !S.editing.id && !S.playing) boxes.push(noteBox({ id: null, ref: S.editing.ref }, { round: S.round, t: S.t }, true));
-    if (!boxes.length && !S.playing && !S.scrubbing) boxes.push(h('p', { class: 'rp-margin-hint muted', text: tr('rp.pausedClickAnAgent', null, 'Paused. Click an agent to write a note about them here, drag an agent to show where they should have been, or draw on the map.') }));
     P.margin.replaceChildren(...boxes);
+    P.side.classList.toggle('rp-noting', boxes.length > 0);
+    P.hint.hidden = S.playing || S.cur.cards.length > 0;
+    P.controls.querySelector('.rp-noteopts').hidden = !S.cur.cards.length;
     P.margin.classList.toggle('rp-fading', !!(S.popup && S.popup.fading));
     layoutNotes();
     // the drawing layer follows the card on show
@@ -1010,12 +1208,11 @@
   function layoutNotes() {
     if (!P) return;
     const mRect = P.margin.getBoundingClientRect();
-    const sRect = P.svg.getBoundingClientRect();
     const items = [...P.margin.children]
       .filter((b) => b.classList.contains('rp-note'))
       .map((b) => {
         const at = b._ref ? P.shown[b._ref] : null;
-        return { b, hgt: b.offsetHeight, want: at ? sRect.top - mRect.top + at.v * sRect.height - 22 : 0 };
+        return { b, hgt: b.offsetHeight, want: at ? onScreen(at)[1] - mRect.top - 22 : 0 };
       })
       .sort((a, b) => a.want - b.want);
     let y = 0;
@@ -1038,6 +1235,13 @@
     updateLeaders();
   }
 
+  /** Where a place on the map is on the screen. */
+  function onScreen(at) {
+    const r = P.svg.getBoundingClientRect();
+    const v = P.cam.view();
+    return [r.left + ((at.u * SIZE - v.x) / v.w) * r.width, r.top + ((at.v * SIZE - v.y) / v.w) * r.height];
+  }
+
   /** Thin lines from each agent's note to their dot. */
   function updateLeaders() {
     if (!P) return;
@@ -1050,8 +1254,10 @@
       const r = b.getBoundingClientRect();
       const x0 = r.left - st.left;
       const y0 = r.top - st.top + 20;
-      const x1 = sRect.left - st.left + at.u * sRect.width;
-      const y1 = sRect.top - st.top + at.v * sRect.height;
+      const [sx, sy] = onScreen(at);
+      if (sx < sRect.left || sx > sRect.right || sy < sRect.top || sy > sRect.bottom) continue; // zoomed away from them
+      const x1 = sx - st.left;
+      const y1 = sy - st.top;
       const mid = Math.max(x1 + 14, sRect.right - st.left + 6);
       lines.push(el('path', { d: `M${x0.toFixed(1)} ${y0.toFixed(1)}L${mid.toFixed(1)} ${y0.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}`, class: 'rp-leader' }));
       lines.push(el('circle', { cx: x1.toFixed(1), cy: y1.toFixed(1), r: 3.5, class: 'rp-leader-end' }));
@@ -1064,11 +1270,10 @@
     if (!P) return;
     const paused = !S.playing && !S.scrubbing;
     P.tools.sync();
-    P.editBar.classList.toggle('rp-off', !paused);
     P.addNote.disabled = !paused;
     const m = paused && !S.popup ? markAt(S.round, S.t) : null;
-    P.clearMark.disabled = !m;
-    P.editHint.textContent = paused ? '' : tr('rp.pauseToDrawMove', null, 'Pause to draw, move agents or write notes.');
+    P.clearMark.hidden = !m;
+    P.toolCol.title = paused ? '' : tr('rp.pauseToDrawMove', null, 'Pause to draw, move agents or write notes.');
     P.stage.classList.toggle('rp-paused', paused);
     const board = P.header.querySelector('.rp-toboard');
     if (board && window.ScoutBoard) board.disabled = !paused;
@@ -1313,6 +1518,12 @@
     }
     S.t = t;
     renderFrame();
+    if (t >= round.duration && prefs.onward && S.round < S.cur.replay.rounds.length - 1) {
+      setRound(S.round + 1, 0, true);
+      crossFrom = -1;
+      raf = requestAnimationFrame(tick);
+      return;
+    }
     if (t >= round.duration) {
       S.playing = false;
       S.popup = null;
@@ -1349,7 +1560,9 @@
     S.round = Math.min(S.cur.replay.rounds.length - 1, Math.max(0, i));
     S.t = Math.min(curRound().duration, Math.max(0, t || 0));
     S.popup = null;
-    Object.assign(P, { deadKey: null, spKey: null, mvKey: null, hudKey: null, timeText: null, killsShown: null, hadFx: true });
+    Object.assign(P, { standKey: null, past: -1, spKey: null, mvKey: null, hudKey: null, timeText: null, hadFx: true });
+    route(curRound());
+    renderRound();
     renderRounds();
     renderMarkers();
     syncPlay();
@@ -1439,7 +1652,7 @@
         : null
     );
     if (!cards.length) {
-      P.strip.replaceChildren(head, h('p', { class: 'rp-empty muted', text: tr('rp.noNotesYetPause', null, 'No notes yet. Pause, then click an agent to write a note about them. Notes pop up at their moment when you watch the replay again.') }));
+      P.strip.replaceChildren(); // the line under the kills says how to start
       return;
     }
     const strip = h(
@@ -1457,7 +1670,7 @@
         return h(
           'div',
           { class: 'rp-card', role: 'listitem', 'data-key': card.key },
-          h('button', { class: 'rp-card-main', type: 'button', title: tr('rp.jumpToThisMoment', null, 'Jump to this moment'), onclick: () => go(false) }, h('span', { class: 'rp-thumb' }, frameSvg(card)), h('span', { class: 'rp-card-meta' }, h('strong', { text: `R${round ? round.n : card.round + 1} · ${clock(card.t)}` }), h('span', { class: 'rp-card-who' }, who.map((p) => avatar(p, 'rp-ava-sm')))), h('span', { class: 'rp-card-text', text: first })),
+          h('button', { class: 'rp-card-main', type: 'button', title: tr('rp.jumpToThisMoment', null, 'Jump to this moment'), onclick: () => go(false) }, h('span', { class: 'rp-thumb' }, frameSvg(card)), h('span', { class: 'rp-card-meta' }, h('strong', { text: `R${round ? round.n : card.round + 1}, ${clock(card.t)}` }), h('span', { class: 'rp-card-who' }, who.map((p) => avatar(p, 'rp-ava-sm')))), h('span', { class: 'rp-card-text', text: first })),
           h(
             'div',
             { class: 'rp-card-actions' },
@@ -1487,7 +1700,7 @@
     }
     return out;
   }
-  /** One card as a canvas: the frame, then "R7 · 0:42" and the notes. */
+  /** One card as a canvas: the frame, then "R7, 0:42" and the notes. */
   async function cardCanvas(card) {
     const c = S.cur;
     const png = await D().toPng(frameSvg(card), { size: EXPORT_W, background: MAP_BG });
@@ -1511,7 +1724,7 @@
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 26px ${FONT}`;
     const round = c.replay.rounds[card.round];
-    ctx.fillText(tr('rp.round2', { map: c.replay.map, v: round ? round.n : card.round + 1, t: clock(card.t) }, '{map} · Round {v} · {t}'), 32, EXPORT_W + 20);
+    ctx.fillText(tr('rp.round2', { map: c.replay.map, v: round ? round.n : card.round + 1, t: clock(card.t) }, '{map}, Round {v}, {t}'), 32, EXPORT_W + 20);
     let y = EXPORT_W + 64;
     for (const b of blocks) {
       ctx.fillStyle = b.color;
@@ -1594,6 +1807,7 @@
     if (!P || !SB || typeof SB.openFrom !== 'function' || S.playing) return;
     const c = S.cur;
     const round = curRound();
+    route(round);
     const frame = R().frameAt(round, c.refs, S.t);
     const m = markAt(S.round, S.t);
     const payload = R().boardPayload(c.replay, round, frame, { mapId: c.map ? c.map.id : null, moved: m ? m.moved : null, drawing: m && m.drawing && m.drawing.length ? JSON.parse(JSON.stringify(m.drawing)) : [], refs: c.refs, t: S.t, sample: (t) => R().frameAt(round, c.refs, t) });
@@ -1623,7 +1837,7 @@
     return root;
   }
 
-  /** Open a saved replay (from "Saved to Replays · Open" on a scoreboard, for example). */
+  /** Open a saved replay (from "Saved to Replays, Open" on a scoreboard, for example). */
   async function open(id) {
     if (!root) view();
     if (UI().view() !== 'replays') UI().go('replays');
@@ -1645,13 +1859,23 @@
   // The sidebar item goes back to the list.
   const navItem = document.querySelector('.nav-item[data-view="replays"]');
   if (navItem) navItem.addEventListener('click', () => UI().view() === 'replays' && S.screen === 'player' && backHome());
-  // Space plays and pauses (not while typing or on a button).
+  // Space plays and pauses; arrows move a second (Shift: five); , and . go from kill to kill; [ and ] change round.
   document.addEventListener('keydown', (e) => {
-    if (e.key !== ' ' || !P || S.screen !== 'player' || UI().view() !== 'replays') return;
+    if (!P || S.screen !== 'player' || UI().view() !== 'replays' || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'SELECT') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.querySelector('.sheet')) return;
+    if (e.key === ' ') {
+      if (tag === 'BUTTON') return;
+      toggle();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      if (P.scrub.contains(e.target)) return; // the slider has its own
+      seek(S.t + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 5000 : 1000));
+    } else if (e.key === ',') stepKill(-1);
+    else if (e.key === '.') stepKill(1);
+    else if (e.key === '[') setRound(S.round - 1, 0);
+    else if (e.key === ']') setRound(S.round + 1, 0);
+    else return;
     e.preventDefault();
-    toggle();
   });
 
   // A new language: the list is drawn again; an open replay is built again at the same moment.
@@ -1665,7 +1889,7 @@
     S.playing = false;
     S.popup = null;
     S.editing = null;
-    if (P.layer) P.layer.destroy();
+    if (P.layer) (P.layer.destroy(), P.cam.destroy());
     if (P.ro) P.ro.disconnect();
     P = null;
     buildPlayer();

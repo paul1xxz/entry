@@ -454,7 +454,8 @@ const fakeFetch = (overrides = {}) => async (url) => {
     // ---- tabs ----
     const f10 = path.join(dir, 'settings10.json');
     const tb = new Settings(f10);
-    assert.equal(TAB_IDS.length, 13); // 1.3.5: Past names
+    assert.equal(TAB_IDS.length, 12);
+    assert.ok(!TAB_IDS.includes('accounts'), 'Accounts was removed in 1.3.6');
     assert.ok(!TAB_IDS.includes('matches'), 'Ranked history was removed in 1.1.0');
     assert.ok(TAB_IDS.every((t) => tb.getTabs()[t] === true));
     tb.setTabs({ friends: 'no', nope: false, live: false });
@@ -464,7 +465,20 @@ const fakeFetch = (overrides = {}) => async (url) => {
     assert.equal(tb.tabOn('games'), true);
     assert.equal(tb.tabOn('live'), true);
     assert.equal(new Settings(f10).getTabs().store, false);
+    fs.writeFileSync(f10, JSON.stringify(Object.assign(JSON.parse(fs.readFileSync(f10, 'utf8')), { tabs: { accounts: false, store: false } })));
+    assert.equal('accounts' in new Settings(f10).getTabs(), false, 'a settings file from before Accounts was removed still loads');
+    assert.equal(new Settings(f10).getTabs().store, false);
     ok('tabs: all on by default, only known tabs and booleans, Live match can never be off');
+
+    // ---- a damaged settings file ----
+    const fbad = path.join(dir, 'settings-bad.json');
+    new Settings(fbad).setTabs({ store: false });
+    fs.writeFileSync(fbad, '{"tabs":{"sto');
+    assert.equal(new Settings(fbad).getTabs().store, false, 'the last good copy is used');
+    assert.equal(fs.readFileSync(fbad + '.bad', 'utf8'), '{"tabs":{"sto', 'the damaged file is kept');
+    fs.rmSync(fbad);
+    assert.equal(new Settings(fbad).getTabs().store, false, 'a missing file too');
+    ok('a damaged settings file falls back to the last good copy');
 
     // ---- Auto-pause settings ----
     assert.deepEqual(tb.getAutoPause(), { enabled: false, when: 'loads', resume: false, skip: [] });
