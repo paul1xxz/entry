@@ -3,69 +3,159 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Entry: a desktop companion for VALORANT</title>
+<title>Entry: free VALORANT companion for Windows</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
-<meta name="description" content="Free Windows companion for VALORANT: live match ranks, match history, replays, strategy board, store, settings sync and more.">
+<meta name="description" content="See everyone's rank, K/D and last 10 games while you play. Replays, a strategy board, your store and more. Free for Windows.">
+<meta name="theme-color" content="#17191d">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://paul1xxz.github.io/entry/">
+<meta property="og:title" content="Entry: free VALORANT companion for Windows">
+<meta property="og:description" content="See everyone's rank, K/D and last 10 games while you play. Replays, a strategy board, your store and more.">
+<meta property="og:image" content="https://paul1xxz.github.io/entry/img/card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@EntryAppli">
+<link rel="preload" href="fonts/sofia-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{--bg:#fff;--ink:#1d1b20;--muted:#625b66;--accent:#e83e8c;--deep:#c2185b;--soft:#fde7f1;--line:#eee}
-@media (prefers-color-scheme:dark){:root{--bg:#141216;--ink:#f3eef5;--muted:#b4abb8;--soft:#2a1620;--line:#2a262d}}
-*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
-main{max-width:980px;margin:0 auto;padding:48px 20px 64px}
-h1{font-size:44px;line-height:1.1;margin:0 0 12px}h1 span{color:var(--accent)}
-.lead{font-size:19px;color:var(--muted);max-width:640px}
-.btn{display:inline-block;background:var(--deep);color:#fff;text-decoration:none;font-weight:600;padding:14px 26px;border-radius:999px;margin:20px 12px 8px 0}
-.btn.alt{background:transparent;color:var(--accent);border:2px solid var(--accent)}
-.small{font-size:14px;color:var(--muted)}
-.note{background:var(--soft);border-radius:14px;padding:14px 18px;margin:28px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:32px 0}
-figure{margin:0}figure img{width:100%;border-radius:12px;border:1px solid var(--line);display:block}
-figcaption{font-size:14px;color:var(--muted);margin-top:6px}
-ul{padding-left:20px}li{margin:4px 0}
-footer{border-top:1px solid var(--line);padding-top:18px;margin-top:40px;font-size:13px;color:var(--muted)}
-a{color:var(--accent)}
+@font-face{font-family:"Sofia Sans";src:url(fonts/sofia-sans-latin-wght-normal.woff2) format("woff2");font-weight:1 1000;font-display:swap}
+:root{color-scheme:dark;--bg:#17191d;--panel:#1d2025;--line:#2d3138;--text:#e8e9eb;--muted:#a3a9b3;--pink:#d42c73;--pink-hover:#e23a82;--link:#ff86b4}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:18px/1.55 "Sofia Sans","Segoe UI",system-ui,sans-serif}
+.wrap{max-width:1160px;margin:0 auto;padding:0 24px}
+a{color:var(--link);text-underline-offset:3px}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--link);outline-offset:3px;border-radius:4px}
+img{display:block;max-width:100%;height:auto}
+header{display:flex;align-items:center;gap:10px;padding:20px 0}
+header strong{font-size:22px;font-weight:700}
+header nav{margin-left:auto;display:flex;gap:24px}
+header nav a{color:var(--muted);text-decoration:none}
+header nav a:hover{color:var(--text)}
+.top{padding:44px 0 40px;max-width:720px}
+h1{font-size:clamp(38px,6vw,60px);line-height:1.04;font-weight:800;letter-spacing:-.015em;margin:0 0 18px;text-wrap:balance}
+.lead{font-size:21px;line-height:1.5;color:var(--muted);margin:0 0 28px;max-width:36em}
+.get{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.btn{display:inline-block;background:var(--pink);color:#fff;text-decoration:none;font-weight:700;font-size:19px;padding:13px 24px;border-radius:6px}
+.btn:hover{background:var(--pink-hover)}
+.fine{font-size:16px;color:var(--muted);margin:14px 0 0}
+.shot{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
+section{padding:76px 0 0}
+.row{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:44px;align-items:center}
+.row.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.75fr)}
+.row.flip .shot{order:2}
+h2{font-size:32px;line-height:1.15;font-weight:750;letter-spacing:-.01em;margin:0 0 12px;text-wrap:balance}
+.row p{color:var(--muted);margin:0 0 12px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+.pair h2{font-size:26px;margin:20px 0 8px}
+.pair p{color:var(--muted);margin:0}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:26px 40px;margin:26px 0 0}
+dt{font-weight:700}
+dd{margin:2px 0 0;color:var(--muted);font-size:17px;line-height:1.45}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:44px;border-top:1px solid var(--line);padding-top:52px}
+.two h2{font-size:26px}
+.two p,.two li{color:var(--muted)}
+.two ul{margin:0;padding-left:20px}
+.two li{margin:6px 0}
+.two b{color:var(--text)}
+footer{border-top:1px solid var(--line);margin-top:72px;padding:26px 0 56px;font-size:15px;line-height:1.5;color:var(--muted)}
+footer p{margin:0 0 10px;max-width:80ch}
+footer nav{display:flex;flex-wrap:wrap;gap:6px 22px}
+@media (max-width:860px){
+  .row,.row.flip,.pair,.two{grid-template-columns:minmax(0,1fr);gap:22px}
+  .row.flip .shot{order:0}
+  dl{grid-template-columns:1fr 1fr;gap:22px 26px}
+  section{padding-top:58px}
+  .top{padding:24px 0 30px}
+}
+@media (max-width:520px){body{font-size:17px}dl{grid-template-columns:1fr}.btn{width:100%;text-align:center}header nav{gap:18px}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
+<div class="wrap">
+<header>
+<img src="logo.svg" alt="" width="34" height="34">
+<strong>Entry</strong>
+<nav><a href="https://x.com/EntryAppli">X</a><a href="https://github.com/Paul1xxz/entry">GitHub</a></nav>
+</header>
+
 <main>
-<h1><img src="logo.svg" alt="" width="52" height="52" style="vertical-align:-8px;margin-right:10px">Entry</h1>
-<p class="lead">A free Windows companion for VALORANT. Ranks for everyone in your match, your match history and ranked history, 2D replays, a strategy board, the store, settings sync between accounts, and a neon aim game for the queue.</p>
+<div class="top">
+<h1>See everyone's rank while you play</h1>
+<p class="lead">Entry is a free VALORANT companion for Windows. It shows ranks, K/D and recent games for all ten players, and keeps your matches, replays and store in one place.</p>
+<div class="get">
 <a class="btn" href="https://github.com/Paul1xxz/entry/releases/latest/download/Entry-Setup.exe">Download for Windows</a>
-<a class="btn alt" href="https://github.com/Paul1xxz/entry/releases/latest">All downloads</a>
-<a class="btn alt" href="https://x.com/EntryAppli">Follow on X</a>
-<p class="small">Windows 10 or 11, 64-bit. Installs for your user only (no admin) and updates itself. Prefer one file with nothing to install? <a href="https://github.com/Paul1xxz/entry/releases/latest/download/Entry.exe">Portable version</a> (no automatic updates).</p>
-
-<div class="note"><strong>First launch:</strong> Windows shows “Windows protected your PC” because the app isn't code-signed yet. Click <strong>More info</strong>, then <strong>Run anyway</strong>. Then open VALORANT or the Riot Client.</div>
-
-<div class="grid">
-<figure><img src="img/live.jpg" alt="Live match page"><figcaption>Live match: ranks, peak, K/D and recent games for every player.</figcaption></figure>
-<figure><img src="img/matches.jpg" alt="Matches page"><figcaption>Match history with full scoreboards.</figcaption></figure>
-<figure><img src="img/ranked.jpg" alt="Ranked history page"><figcaption>Ranked history and session record.</figcaption></figure>
-<figure><img src="img/rush.jpg" alt="Neon Rush aim game"><figcaption>Neon Rush: an endless aim game.</figcaption></figure>
+<a href="https://github.com/Paul1xxz/entry/releases/latest/download/Entry.exe">Or get the version with nothing to install</a>
+</div>
+<p class="fine">Windows 10 or 11. The installer needs no admin rights and updates itself.<br>Windows may say "Windows protected your PC" because Entry isn't code-signed yet. Click More info, then Run anyway.</p>
 </div>
 
-<h2>What it does</h2>
-<ul>
-<li>Live match, Matches, Ranked history, Dodge log</li>
-<li>2D Replays with notes, and a Strategy board</li>
-<li>Store with Night Market and account worth</li>
-<li>Settings sync between your accounts, with undo</li>
-<li>Crosshair builder, Aim routines, Reaction test and Neon Rush</li>
-<li>Friends, Auto-pause for music, 8 languages</li>
-</ul>
+<img class="shot" src="img/live.webp" width="1920" height="1080" alt="Live match on Ascent: both teams with rank, peak, K/D, ADR, ACS and last 10 games for each player">
 
-<h2>Safe by design</h2>
+<section class="row">
+<img class="shot" src="img/replay.webp" width="1600" height="1000" loading="lazy" alt="A 2D replay of a round on Ascent with both teams, their guns and a list of kills">
+<div>
+<h2>Watch your rounds again from above</h2>
+<p>Any match in your history opens as a 2D replay. Zoom in, click a kill to jump to it, draw on the map and leave yourself notes.</p>
+<p>Positions are exact at every kill, the plant and the defuse. In between, Entry estimates the way each player took.</p>
+</div>
+</section>
+
+<section class="row flip">
+<img class="shot" src="img/board.webp" width="1600" height="1000" loading="lazy" alt="The strategy board with an A split on Ascent">
+<div>
+<h2>Plan it before the next game</h2>
+<p>Drag agents and abilities onto any map, draw, and play your plan back in up to ten steps. Send it to your team as a picture or a file.</p>
+<p>You can open a round from a replay on the board too.</p>
+</div>
+</section>
+
+<section class="pair">
+<div><img class="shot" src="img/career.webp" width="1400" height="875" loading="lazy" alt="Career: a list of recent matches with score, RR, K/D and headshot percentage"><h2>Your career</h2><p>Every match with its full scoreboard, the RR it gave or took, and how you did.</p></div>
+<div><img class="shot" src="img/names.webp" width="1400" height="875" loading="lazy" alt="Past names: five earlier names of one account with when each was last seen"><h2>Past names</h2><p>Type a name#tag and see what else that account has been called. It needs a free HenrikDev key.</p></div>
+</section>
+
+<section>
+<h2>Also in Entry</h2>
+<dl>
+<div><dt>Store</dt><dd>Your daily offers, the Night Market and what your skins are worth.</dd></div>
+<div><dt>Dodge log</dt><dd>What each dodge cost you, and when you can queue again.</dd></div>
+<div><dt>Settings sync</dt><dd>Copy your game settings from one account to another.</dd></div>
+<div><dt>Friends</dt><dd>Who's in a match, in queue or in the menus.</dd></div>
+<div><dt>Crosshair</dt><dd>Build one, see it at real size and copy the code.</dd></div>
+<div><dt>Aim routines</dt><dd>KovaaK's playlists that pros use.</dd></div>
+<div><dt>Queue games</dt><dd>Five quick games that pause when your match is found.</dd></div>
+<div><dt>Auto-pause</dt><dd>Pauses Spotify or YouTube when a match starts.</dd></div>
+<div><dt>17 languages</dt><dd>English, Español, Français, Deutsch, 日本語, 한국어 and more.</dd></div>
+</dl>
+</section>
+
+<section>
+<div class="two">
+<div>
+<h2>What it does with your game</h2>
 <ul>
-<li>Never signs in for you; uses the Riot Client already signed in.</li>
-<li>Read-only, except two buttons you press yourself (Dodge, on by default and can be switched off, and Settings sync).</li>
-<li>No game memory reading, no overlays, no injection.</li>
-<li>No accounts, no analytics. See <a href="https://github.com/Paul1xxz/entry/blob/main/PRIVACY.md">privacy</a>.</li>
+<li>It uses the Riot Client you're already signed in to. It never asks for your password.</li>
+<li>It only reads, except for two buttons you press yourself: Dodge and Settings sync.</li>
+<li>It doesn't touch the game's memory, and there's no overlay.</li>
+<li>If a player hides their name, it stays hidden in Live match.</li>
 </ul>
-<p class="small">Riot doesn't approve or support third-party use of the game client's interface. Use at your own risk.</p>
+</div>
+<div>
+<h2>Good to know</h2>
+<p>There's no account to make and no tracking. What Entry saves stays on your PC. Details are on the <a href="https://github.com/Paul1xxz/entry/blob/main/PRIVACY.md">privacy page</a>.</p>
+<p>Riot doesn't approve or support apps that use the game client this way. Use Entry at your own risk.</p>
+</div>
+</div>
+</section>
+</main>
 
 <footer>
-Entry isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
-<br><a href="https://x.com/EntryAppli">Follow @EntryAppli on X</a> · <a href="https://github.com/Paul1xxz/entry">Source on GitHub</a> · <a href="https://github.com/Paul1xxz/entry/issues">Report a problem</a>
+<p>Entry isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
+<p>Player names in the pictures are made up.</p>
+<nav><a href="https://github.com/Paul1xxz/entry/releases/latest">All downloads and what's new</a><a href="https://github.com/Paul1xxz/entry/issues">Report a problem</a><a href="https://x.com/EntryAppli">@EntryAppli on X</a></nav>
 </footer>
-</main>
+</div>
 </body>
 </html>

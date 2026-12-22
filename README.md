@@ -58,8 +58,7 @@ The live match, rank, store and dodge features use the game client's own interfa
 ## Status
 
 - Tested against a simulated Riot client and with test data (`npm test`), and every screen was checked in light and dark.
-- The Windows `.exe` was built on Linux and has **not** been started on a Windows PC.
-- It has **not** been run against the live game, including Riot-Client-only mode, Dodge, Settings sync, penalties and "Stay signed in". Riot changes these endpoints without notice, so expect to fix small things on first contact.
+- Used on Windows with the live game. Riot can change its endpoints without notice, so a part of Entry can stop working until it's updated.
 
 ## Layout
 
