@@ -3,6 +3,13 @@
 
 const WHATSNEW = Object.freeze([
   {
+    version: '1.3.7',
+    items: [
+      'Fixed: Past names could miss a name that was only used for a short time. It now checks every day the account played before it says it’s done.',
+      'Names still show within seconds, but the whole search takes longer: a few minutes for most accounts, more for one that plays every day. You can press Stop once you see the name you’re after.',
+    ],
+  },
+  {
     version: '1.3.6',
     items: [
       'A new look for the whole app: plain greys, a clearer font, and no more pills, glows or gradients. Everything is still where it was.',

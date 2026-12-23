@@ -1626,7 +1626,7 @@ if (!app.requestSingleInstanceLock()) {
           if (e.sender.isDestroyed()) return run.abort();
           if (pastNamesRun !== run || run.signal.aborted) return;
           const num = (v) => (Number.isFinite(v) ? v : null);
-          e.sender.send('pastnames:progress', { stage: p.stage, checked: num(p.checked), total: num(p.total), read: num(p.read), left: num(p.left), complete: p.complete === true, secsLeft: num(p.secsLeft), waiting: num(p.waiting) || 0, names: Array.isArray(p.names) ? p.names.slice(0, 200).map((n) => ({ name: n.name, tag: n.tag, current: !!n.current, lastSeen: n.lastSeen, act: n.act, matches: n.matches, sure: n.sure !== false })) : [] });
+          e.sender.send('pastnames:progress', { stage: p.stage, checked: num(p.checked), total: num(p.total), read: num(p.read), left: num(p.left), days: p.days ? { done: num(p.days.done), of: num(p.days.of) } : null, complete: p.complete === true, secsLeft: num(p.secsLeft), waiting: num(p.waiting) || 0, names: Array.isArray(p.names) ? p.names.slice(0, 200).map((n) => ({ name: n.name, tag: n.tag, current: !!n.current, lastSeen: n.lastSeen, act: n.act, matches: n.matches, sure: n.sure !== false, counted: n.counted !== false })) : [] });
         };
         return await pn.lookup(text, typeof region === 'string' ? region : null, progress, run.signal);
       } catch (err) {

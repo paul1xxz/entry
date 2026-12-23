@@ -7,9 +7,9 @@
   // by, newest first, with the date and act each was last seen. The main process asks
   // HenrikDev's public API (stored matches); this page only shows names, dates and acts.
   //   pastNamesStatus()            → { ok, hasKey, canSaveKey, region, regions }
-  //   pastNamesLookup(text, region) → { ok, id: {name, tag}, region, names: [{ name, tag, current, lastSeen, act, matches, sure }],
+  //   pastNamesLookup(text, region) → { ok, id: {name, tag}, region, names: [{ name, tag, current, lastSeen, act, matches, sure, counted }],
   //                                     matches, partial, stopped, limit, waited } or { ok: false, code, message, retryIn? }
-  //   onPastNamesProgress(cb)       → { stage, checked, total, read, left, complete, secsLeft, waiting, names } while one runs
+  //   onPastNamesProgress(cb)       → { stage, checked, total, read, left, days: { done, of }, complete, secsLeft, waiting, names } while one runs
   //                                     (complete: every name is there, only exact dates are missing)
   //   pastNamesStop()               ends it with the names found so far
   //   setHenrikKey(key|'')          → the status (the key itself never comes back)
@@ -40,7 +40,7 @@
       if (!S.busy || !p || typeof p !== 'object') return;
       const num = (v) => (Number.isFinite(v) ? v : null);
       const had = S.progress && S.progress.names ? S.progress.names : [];
-      S.progress = { stage: p.stage === 'names' ? 'names' : 'list', total: num(p.total), read: num(p.read) || 0, left: num(p.left), complete: p.complete === true, secsLeft: num(p.secsLeft), waiting: num(p.waiting) || 0, names: Array.isArray(p.names) && p.names.length ? p.names : had };
+      S.progress = { stage: p.stage === 'names' ? 'names' : 'list', total: num(p.total), read: num(p.read) || 0, left: num(p.left), days: p.days && num(p.days.of) > 0 && num(p.days.done) !== null ? { done: p.days.done, of: p.days.of } : null, complete: p.complete === true, secsLeft: num(p.secsLeft), waiting: num(p.waiting) || 0, names: Array.isArray(p.names) && p.names.length ? p.names : had };
       if (S.progress.waiting) startCountdown(S.progress.waiting);
       else stopCountdown();
       paintSoon();
@@ -95,7 +95,7 @@
   }
   /** sure: the whole date; not yet: the month it was seen in. */
   const dateText = (t, sure) => (Number.isFinite(t) && t > 0 ? new Date(t).toLocaleDateString(loc(), sure ? { year: 'numeric', month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short' }) : '');
-  const countText = (n) => (n.matches > 0 ? (n.sure === false ? '~' : '') + n.matches.toLocaleString(loc()) : '');
+  const countText = (n) => (n.matches > 0 ? (n.sure === false || n.counted === false ? '~' : '') + n.matches.toLocaleString(loc()) : '');
 
   async function copy(text, which) {
     try {
@@ -237,7 +237,7 @@
     if (!going) {
       const text = h('span', { class: 'pn-num', role: 'status' });
       const fill = h('span', { class: 'pn-fill' });
-      const note = h('p', { class: 'note', hidden: true, text: tr('pn.usable', null, 'You can use these already. Entry is still checking exact dates and names that were only used briefly.') });
+      const note = h('p', { class: 'note', hidden: true, text: tr('pn.usable', null, 'You can use these already. Entry is still checking the other days, for names that were only used for a short time.') });
       const names = h('div');
       const root = h(
         'div',
@@ -250,18 +250,19 @@
     }
     const p = S.progress;
     const found = cleanNames(p && p.names);
-    const reading = !!p && p.stage === 'names' && p.left !== null && p.read + p.left > 0;
+    const days = p && p.stage === 'names' ? p.days : null;
     let text = p ? tr('pn.getList', null, 'Getting the match list…') : tr('pn.lookingUp', null, 'Looking up…');
-    if (reading) text = tr('pn.reading', { d: p.read, t: p.read + p.left }, 'Reading names: {d} of about {t} games');
+    if (days) text = tr('pn.reading', { d: days.done, t: days.of }, 'Checking names: {d} of {t} days played');
     if (p && p.complete && p.left > 0) {
       text = tr('pn.allFound', null, 'All names found, getting exact dates');
       if (p.secsLeft > 75) text += ', ' + tr('pn.leftMin', { m: Math.round(p.secsLeft / 60) }, 'about {m} min left');
     } else if (p && p.waiting > 0) {
       text = tr('pn.goesOn', { s: p.waiting }, 'HenrikDev’s limit reached, goes on in {s}s');
+      if (days) text = tr('pn.reading', { d: days.done, t: days.of }, 'Checking names: {d} of {t} days played') + '. ' + text;
       if (p.secsLeft > 75) text += ', ' + tr('pn.leftMin', { m: Math.round(p.secsLeft / 60) }, 'about {m} min left');
     }
     if (going.text.textContent !== text) going.text.textContent = text;
-    going.fill.style.setProperty('--fill', reading ? `${Math.round((100 * p.read) / (p.read + p.left))}%` : '0%');
+    going.fill.style.setProperty('--fill', days ? `${Math.round((100 * days.done) / days.of)}%` : '0%');
     // from the first wait until every name is in
     if (p && p.waiting > 0 && found.length) going.note.hidden = false;
     if (p && p.complete) going.note.hidden = true;

@@ -5,8 +5,8 @@
 // played under older names are included too.
 // The list labels every match with the name used today, so the older names are read from full
 // matches (GET /valorant/v4/match/{region}/{id}), which keep the names of the day. A key only
-// allows so many requests a minute (30 for a free one), so as few matches as possible are
-// opened: see names() for which, and why no name is missed.
+// allows so many requests a minute (30 for a free one), so the matches most likely to show another
+// name are opened first, then one for every day the account played: see names().
 //
 // Only what the user types is looked up: a name#tag they already know. Nothing is
 // looked up on its own, and hidden (streamer-mode) players are never looked up.
@@ -25,17 +25,20 @@ const MAX_TAG = 5;
 const BIG_PAGE = 1000; // matches asked for at once; HenrikDev may send fewer
 const PAGE_SIZE = 100; // and what is asked for if it won't take that
 const MAX_MATCHES = 12000; // stored matches gone through per account
-const MAX_WAIT_S = 1800; // keep waiting out HenrikDev's limit for up to 30 minutes per lookup
+const MAX_WAIT_S = 7200; // keep waiting out HenrikDev's limit for up to 2 hours per lookup (Stop ends it any time)
 const AT_ONCE = 8; // requests on their way at the same time
-const SPARE = 8; // requests left over for the next lookup when a finished one double-checks
 
-// How often a Riot ID can be changed: every 30 days until 20 November 2023, every 90 days since
-// (riotgames.com, "Reworking the Riot ID transition plan"); that day everyone got a free change.
-// Two matches under the same name that are closer together than that can't hide another name.
+// How often a Riot ID can normally be changed: every 30 days until 20 November 2023, every 90 days
+// since (riotgames.com, "Reworking the Riot ID transition plan"); that day everyone got a free change.
+// Real accounts don't always follow it (names held for days or weeks turn up in the middle of another
+// one), so it only says where to look first. It never says that the search is finished.
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
 const NEW_RULE = Date.UTC(2023, 10, 20);
 const soonest = (at) => (at < NEW_RULE ? 30 : 90) * DAY;
+// Matches that start within this time of the first one count as one day of play: one of them says its name.
+const ONE_DAY = 18 * HOUR;
+const LONG = 30 * DAY; // stretches between two reads that are longer than this come before exact dates
 
 /** "name#tag" → { name, tag }, or null. Riot IDs: 3–16 character names, 3–5 character tags. */
 function parseRiotId(text) {
@@ -138,8 +141,8 @@ function groupNames(data) {
   return { names, matches: count };
 }
 
-/** One name as the window gets it. sure: its dates and count are final. */
-const row = (n, o) => Object.assign({ name: n.name, tag: n.tag, current: false, lastSeen: null, firstSeen: null, act: null, matches: 0, sure: true }, o);
+/** One name as the window gets it. sure: its dates are final; counted: so is its number of matches. */
+const row = (n, o) => Object.assign({ name: n.name, tag: n.tag, current: false, lastSeen: null, firstSeen: null, act: null, matches: 0, sure: true, counted: true }, o);
 const stopped = (signal) => !!(signal && signal.aborted);
 const whenStopped = (signal) =>
   new Promise((r) => {
@@ -163,6 +166,8 @@ class PastNames {
     this.busyUntil = 0; // after a 429, wait until then
     // what HenrikDev says is left of this minute's requests (left: null until it has said)
     this.quota = { limit: null, left: null, resetAt: 0 };
+    this.sent = 0; // requests so far
+    this.open = 0; // and how many are on their way
   }
 
   /**
@@ -185,7 +190,7 @@ class PastNames {
     if (key) headers.Authorization = key;
 
     // one lookup's state: how far it is, and how long it has waited
-    const job = { headers, signal, waited: 0, began: this.now(), sent: 0, cost: 1.3, state: { stage: 'list', checked: 0, total: null, waiting: 0, read: 0, left: null, complete: false, secsLeft: null, names: [] } };
+    const job = { headers, signal, waited: 0, began: this.now(), sent: 0, cost: 1.3, state: { stage: 'list', checked: 0, total: null, waiting: 0, read: 0, left: null, days: null, complete: false, secsLeft: null, names: [] } };
     job.tell = (patch) => {
       Object.assign(job.state, { waiting: 0 }, patch);
       try {
@@ -226,7 +231,7 @@ class PastNames {
       const r = await this.names(list.all, puuid, reg, now, job);
       // no full match could be read: the list's own names
       out = { names: r.names.length ? r.names : groupNames(list.all).names, matches: list.all.length, partial: list.partial || r.partial, stopped: r.stopped || !!list.stopped };
-      this.debug({ step: 'done', requests: job.sent, reads: r.reads, unread: r.unread, names: out.names.length, namesIn: r.namesIn, matches: out.matches, seconds: Math.round((this.now() - job.began) / 1000), waited: job.waited, limit: this.quota.limit, partial: out.partial, stopped: out.stopped });
+      this.debug({ step: 'done', requests: job.sent, reads: r.reads, unread: r.unread, days: r.days, names: out.names.length, namesIn: r.namesIn, matches: out.matches, seconds: Math.round((this.now() - job.began) / 1000), waited: job.waited, limit: this.quota.limit, partial: out.partial, stopped: out.stopped });
     }
     if (!out || !out.names.length) {
       // the account couldn't be found first, or its list has no names (an older HenrikDev
@@ -250,8 +255,8 @@ class PastNames {
     if (q.left !== null && t >= q.resetAt) Object.assign(q, { left: q.limit, resetAt: t + 60000 }); // a new minute
     return q.left !== null && q.left <= 0 ? q.resetAt - t : 0;
   }
-  /** What an answer says about this minute's requests. */
-  learn(res) {
+  /** What an answer says about this minute's requests. later: how many were sent after the one it's for. */
+  learn(res, later = 0) {
     const num = (k) => {
       const v = res.headers && res.headers.get ? res.headers.get(k) : null;
       const n = v == null || v === '' ? NaN : Number(v);
@@ -264,9 +269,10 @@ class PastNames {
     if (!(limit > 0) || Number.isNaN(left) || !(reset <= 3600)) return;
     const q = this.quota;
     const resetAt = this.now() + reset * 1000;
-    // answers come back in any order: within one minute the lowest count is the latest
-    if (q.left === null || resetAt > q.resetAt + 5000) Object.assign(q, { left, resetAt });
-    else q.left = Math.min(q.left, left);
+    // It doesn't know about the ones still on their way to it, and answers come back in any order:
+    // within one minute the lowest count is the latest. With nothing else on its way it's exact.
+    if (q.left === null || resetAt > q.resetAt + 5000) Object.assign(q, { left: Math.max(0, left - later), resetAt });
+    else q.left = this.open <= 1 ? left : Math.min(q.left, Math.max(0, left - later));
     q.limit = limit;
   }
   /** Waits until a request may go out, saying so. False: stopped, or out of patience. */
@@ -375,19 +381,19 @@ class PastNames {
 
   /**
    * The names behind a list of matches, from as few full matches as will do. In this order:
-   *   1. every name: the newest and the oldest match, then matches in between wherever a name
-   *      could still hide, the widest stretches first. A name lasts at least 30 days (90 since
-   *      November 2023), and so do the ones before and after it: see room(). When it fits nowhere
-   *      any more, all names are there and `complete` is set;
-   *   2. exact dates: wherever two reads disagree, a match between them, again and again, until
+   *   1. the names that kept to Riot's rule: the newest and the oldest match, then matches in
+   *      between wherever such a name could still be, the widest stretches first. A name normally
+   *      lasts at least 30 days (90 since November 2023), and so do the ones around it: see room();
+   *   2. long stretches under one name are halved until none is over 30 days;
+   *   3. exact dates: wherever two reads disagree, a match between them, again and again, until
    *      the exact match where the name changed. Names change between two evenings of playing,
    *      hardly ever in the middle of one, so that is where it looks first; what it finds is
-   *      still checked match by match. A name used only briefly (a change by support ticket)
-   *      turns up on the way, because the two ends of its gap differ;
-   *   3. if this minute has requests to spare, the longest gaps are halved once more. This never
-   *      waits for the limit.
+   *      still checked match by match;
+   *   4. every other day the account played, the widest stretches first, for names it had only for
+   *      a short time. `days` says how many of them are done. Only when a match from every day has
+   *      been read are all names there, and `complete` is set.
    * Several matches are read at once, and what to read next is worked out again after every answer.
-   * → { names, reads, partial, stopped }
+   * → { names, reads, unread, days, partial, stopped }
    */
   async names(all, puuid, reg, now, job) {
     // the matches in time order, oldest first; ones that turn out unreadable are taken out
@@ -402,12 +408,25 @@ class PastNames {
     let partial = false;
     const same = (a, b) => idKey(a.name, a.tag) === idKey(b.name, b.tag);
 
-    /** The names so far, newest first. sure: no unread match could still move its dates or count. */
+    // The days it played, numbered. Counted again when unreadable matches are taken out.
+    const number = () => {
+      let day = -1;
+      let from = -Infinity;
+      for (const x of live) {
+        if (x.at - from >= ONE_DAY) (day++, (from = x.at));
+        x.day = day;
+      }
+    };
+    number();
+    /** Is there a whole day of play between a and b that nothing was read from? */
+    const unseenDays = (run, a, b) => b.day - a.day > 1 && run.some((y) => !y.dead && y.day > a.day && y.day < b.day);
+
+    /** The names so far, newest first. sure: no unread match could still move its dates; counted: or its count. */
     const view = (done) => {
       const groups = new Map();
       const of = (n) => {
         const k = idKey(n.name, n.tag);
-        if (!groups.has(k)) groups.set(k, { name: n.name, tag: n.tag, lastSeen: -Infinity, firstSeen: Infinity, act: null, matches: 0, sure: true });
+        if (!groups.has(k)) groups.set(k, { name: n.name, tag: n.tag, lastSeen: -Infinity, firstSeen: Infinity, act: null, matches: 0, sure: true, counted: true });
         return groups.get(k);
       };
       const seen = (x, n) => {
@@ -431,12 +450,13 @@ class PastNames {
         if (!prev || same(prev.name, x.name)) {
           for (const y of run) seen(y, x.name);
           of(x.name).matches += run.length;
+          if (prev && unseenDays(run, prev, x)) of(x.name).counted = false; // another name could still be in there
         } else if (run.length) {
           // the name changed somewhere in here: half each until that's known, and no dates from it
           const half = Math.ceil(run.length / 2);
           of(prev.name).matches += half;
           of(x.name).matches += run.length - half;
-          if (run.some((y) => !y.dead)) of(prev.name).sure = of(x.name).sure = false;
+          if (run.some((y) => !y.dead)) of(prev.name).sure = of(x.name).sure = of(prev.name).counted = of(x.name).counted = false;
         }
         of(x.name).matches++;
         seen(x, x.name);
@@ -455,22 +475,11 @@ class PastNames {
       }
       const rows = [...groups.entries()]
         .sort((a, b) => b[1].lastSeen - a[1].lastSeen)
-        .map(([k, g]) => row(g, { current: k === cur, lastSeen: g.lastSeen, firstSeen: g.firstSeen, act: g.act, matches: g.matches, sure: done || g.sure }));
-      if (now && cur && !groups.has(cur)) rows.unshift(row(now, { current: true, sure: done })); // no match read (or played) under it yet
+        .map(([k, g]) => row(g, { current: k === cur, lastSeen: g.lastSeen, firstSeen: g.firstSeen, act: g.act, matches: g.matches, sure: done || g.sure, counted: done || g.counted }));
+      if (now && cur && !groups.has(cur)) rows.unshift(row(now, { current: true, sure: done, counted: done })); // no match read (or played) under it yet
       return rows;
     };
 
-    /** The gaps between read matches: [{ lo, hi, span }]. */
-    const gaps = () => {
-      const out = [];
-      let prev = -1;
-      for (let i = 0; i < live.length; i++) {
-        if (!live[i].name) continue;
-        if (prev >= 0 && i - prev > 1) out.push({ lo: prev, hi: i, span: live[i].at - live[prev].at });
-        prev = i;
-      }
-      return out;
-    };
     /** The last match no later than t, or the first one after lo. */
     const byTime = (t, lo, hi) => {
       let a = lo;
@@ -549,10 +558,10 @@ class PastNames {
       return out;
     };
 
-    /** What to read next, best first; about how many reads are left; and whether every name is there. */
+    /** What to read next, best first; about how many reads are left; how many days are done; and whether every name is there. */
     const plan = () => {
       const n = live.length;
-      if (!n) return { next: [], left: 0, complete: true };
+      if (!n) return { next: [], left: 0, days: { done: 0, of: 0 }, complete: true };
       const free = (i) => !live[i].busy && !live[i].name;
       const ends = [];
       if (free(n - 1)) ends.push(n - 1);
@@ -611,17 +620,46 @@ class PastNames {
       // (a name hides more often between two different ones than in the middle of the same one)
       const first = [...cover, ...hide.map(([r, lo, hi]) => [r * 2, between(lo, hi, 2, o)[0]])].sort((x, y) => y[0] - x[0]).map((x) => x[1]);
       const next = [...new Set([...ends, ...first.filter(free)])];
-      const complete = !ends.length && !hidden && !inTheMiddle && !!live[0].name && !!live[n - 1].name;
-      // exact dates; with requests to spare, three places at once instead of one
-      const fast = spare - left > (pin.length + hide.length) * 6;
-      for (const [, lo, hi] of pin) for (const m of between(lo, hi, fast && hi - lo > 4 ? 4 : 2, o)) if (free(m)) next.push(m);
-      // everything is settled: halve the longest gaps while this minute has requests to spare
-      if (!next.length && !pin.length && !hide.length && !inTheMiddle && this.quota.left !== null && this.quota.left > SPARE && this.wait() === 0) {
-        const long = gaps().filter((g) => g.span > 30 * DAY).sort((x, y) => y.span - x.span).slice(0, Math.min(AT_ONCE, this.quota.left - SPARE));
-        for (const g of long) next.push(byTime((live[g.lo].at + live[g.hi].at) / 2, g.lo, g.hi));
-        return { next, left: 0, complete };
+      // Days nothing was read from yet, between two reads (or matches being read) that don't disagree.
+      let undone = 0;
+      const stretches = [];
+      for (let k = 1; k < marks.length; k++) {
+        const lo = marks[k - 1];
+        const hi = marks[k];
+        const whole = live[hi].day - live[lo].day - 1; // whole days in between
+        if (whole < 1) continue;
+        undone += whole;
+        const a = live[lo].name;
+        const b = live[hi].name;
+        if (!(a && b && !same(a, b))) stretches.push([live[hi].at - live[lo].at, lo, hi]);
       }
-      return { next, left, complete };
+      const hunt = [];
+      stretches.sort((x, y) => y[0] - x[0]);
+      while (stretches.length && hunt.length < AT_ONCE * 2) {
+        const [wide, lo, hi] = stretches.shift();
+        // the match nearest to the middle that isn't from the day at either end
+        let m = byTime((live[lo].at + live[hi].at) / 2, lo, hi);
+        while (m < hi - 1 && live[m].day === live[lo].day) m++;
+        while (m > lo + 1 && live[m].day === live[hi].day) m--;
+        if (live[m].day === live[lo].day || live[m].day === live[hi].day) continue;
+        if (free(m)) hunt.push([wide, m]);
+        for (const [x, y] of [[lo, m], [m, hi]]) {
+          if (live[y].day - live[x].day < 2) continue;
+          const g = live[y].at - live[x].at;
+          let at = stretches.findIndex((z) => z[0] < g);
+          if (at < 0) at = stretches.length;
+          stretches.splice(at, 0, [g, x, y]);
+        }
+      }
+      for (const [wide, m] of hunt) if (wide > LONG) next.push(m);
+      // exact dates; with requests to spare, three places at once instead of one
+      const fast = spare - left - undone > (pin.length + hide.length) * 6;
+      for (const [, lo, hi] of pin) for (const m of between(lo, hi, fast && hi - lo > 4 ? 4 : 2, o)) if (free(m)) next.push(m);
+      for (const [wide, m] of hunt) if (wide <= LONG) next.push(m);
+      const of = live[n - 1].day + 1;
+      const days = { done: Math.max(0, of - undone - ends.length), of };
+      const complete = !ends.length && !hidden && !undone && !inTheMiddle && !!live[0].name && !!live[n - 1].name;
+      return { next: [...new Set(next)], left: left - cover.length + Math.max(cover.length, undone), days, complete };
     };
 
     const secsLeft = (left) => {
@@ -637,11 +675,13 @@ class PastNames {
     let found = 0;
     let foundAt = 0;
     let complete = false;
-    const say = (left, all = false) => {
+    let days = null;
+    const say = (left, all = false, d = null) => {
       complete = complete || all;
+      if (d) days = d;
       const names = view(false);
       if (names.length > found) (found = names.length), (foundAt = this.now());
-      job.tell({ stage: 'names', read: reads, left, complete, secsLeft: Math.round(secsLeft(left)), names });
+      job.tell({ stage: 'names', read: reads, left, days, complete, secsLeft: Math.round(secsLeft(left)), names });
     };
 
     const flying = new Set();
@@ -673,6 +713,7 @@ class PastNames {
       while (b < whole.length - 1 && whole[b + 1].dead) b++;
       if (b - a >= 2) for (let k = 1, n = b - a + 1; k <= n; k++) for (const y of [whole[a - k], whole[b + k]]) if (y && !y.name && !y.busy) y.dead = true;
       live = live.filter((y) => !y.dead);
+      number();
     };
 
     say(null);
@@ -688,6 +729,7 @@ class PastNames {
       let full = false;
       for (const i of next) {
         if (flying.size >= AT_ONCE) break;
+        if (flying.size && this.quota.left !== null && this.quota.left <= flying.size) break; // one on its way may count twice: see what's left first
         if (this.wait() > 0) {
           full = true;
           break;
@@ -698,18 +740,18 @@ class PastNames {
       }
       if (flying.size) await Promise.race(flying);
       else if (full) {
-        say(left, p.complete);
+        say(left, p.complete, p.days);
         if (!(await this.turn(job))) {
           partial = true;
           break;
         }
       }
       const then = plan();
-      say(then.left, then.complete);
+      say(then.left, then.complete, then.days);
     }
     if (flying.size && !stopped(job.signal)) await Promise.all(flying);
     const ended = stopped(job.signal);
-    return { names: view(!ended && !partial).filter((n) => reads || n.matches), reads, unread, namesIn: Math.round((foundAt - job.began) / 100) / 10, partial: partial || ended, stopped: ended };
+    return { names: view(!ended && !partial).filter((n) => reads || n.matches), reads, unread, days: days ? `${days.done}/${days.of}` : null, namesIn: Math.round((foundAt - job.began) / 100) / 10, partial: partial || ended, stopped: ended };
   }
 
   /** One full match → { players: [{ puuid, name, tag }], tries }, { limited: true } after a 429, { stopped: true }, or { players: null, tries, lost }. */
@@ -765,9 +807,11 @@ class PastNames {
     else if (signal) signal.addEventListener('abort', end, { once: true });
     if (job) job.sent++;
     if (this.quota.left !== null) this.quota.left--;
+    const no = ++this.sent;
+    this.open++;
     try {
       res = await this.fetch(url, { headers, signal: ctl.signal });
-      this.learn(res);
+      this.learn(res, this.sent - no);
       if (res.status >= 200 && res.status < 300) {
         try {
           body = await res.json();
@@ -779,6 +823,7 @@ class PastNames {
     } catch {
       return down();
     } finally {
+      this.open--;
       clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', end);
     }

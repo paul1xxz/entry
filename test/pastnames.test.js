@@ -204,14 +204,14 @@ const res = (status, body, headers = {}) => ({ status, json: async () => body, h
     assert.equal(r.names[0].current, true);
     assert.equal(r.names[1].matches, 5, 'two months of mid#two');
     assert.deepEqual(r.names[1].act, { episode: 10, act: 1 });
-    assert.ok(opened.length < 14, `a few reads, not one per match (${opened.length})`);
+    assert.equal(opened.length, 14, 'one match a day: each of them is opened before it says it is done');
     assert.deepEqual([...opened].slice(0, 2).map((x) => x.slice(0, 7)), ['2026-06', '2024-01'], 'the newest and the oldest match are read first');
     assert.equal(new Set(opened).size, opened.length, 'no match is read twice');
     assert.ok(prog.some((p) => p.names.length > 0 && p.stage === 'names'), 'names come with the progress');
   }
 
-  // A name used only briefly (a support-ticket change) between two reads is found,
-  // and every change is pinned to the exact match
+  // A name used only briefly between two reads is found, every change is pinned to the exact
+  // match, and one match for each day of play is enough
   {
     const N = 120;
     const nameFor = (i) => (i < 50 ? 'alpha' : i < 54 ? 'brief' : 'gamma'); // i = 0 is the oldest
@@ -234,7 +234,7 @@ const res = (status, body, headers = {}) => ({ status, json: async () => body, h
     const r = await mk({ fetch: fx }).lookup('gamma#x', 'na');
     assert.deepEqual(r.names.map((n) => `${n.name}:${n.matches}`), ['gamma:66', 'brief:4', 'alpha:50']);
     assert.equal(r.names[1].lastSeen, Date.UTC(2026, 0, 1) + 53 * 12 * 3600000, 'exact last match with the brief name');
-    assert.ok(reads < 30, `far fewer reads than matches (${reads})`);
+    assert.ok(reads < 75, `two matches a day: about one of them (${reads})`);
   }
 
   // Network failure

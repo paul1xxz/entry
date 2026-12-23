@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.7
+
+- **Fixed: Past names could miss names.** 1.3.6 took Riot's rule (a change every 90 days, 30 before November 2023) as proof that no other name could fit between two matches it had read, and stopped. Real accounts have names that lasted days or weeks. The rule now only decides where to look first. After that a match from every day the account played is read, and only then does the page say it's done.
+- The page shows how many of the days played are checked, about how long is left, and a `~` in front of a match count that can still change. Names still show within seconds, and Stop keeps what was found. With a free HenrikDev key it checks about 25 days a minute; a search can now go on for up to two hours.
+- Requests still on their way count against HenrikDev's limit, so a long search doesn't run over it at the end of each minute.
+
 ## 1.3.6
 
 - **New look for the whole app.** Neutral greys in both themes, Sofia Sans instead of Inter, 4 to 6 px corners, words instead of tags. Colour now means something: pink is what you can press, green and red are wins and losses, a party has its own colour. No gradients, glows, pills or all-caps labels. Nothing moved: the sidebar, Settings and every page keep their layout.
